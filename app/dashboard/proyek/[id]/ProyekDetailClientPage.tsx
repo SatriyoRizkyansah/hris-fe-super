@@ -704,7 +704,7 @@ export default function ProyekDetailClientPage({ id }: { id: string }) {
   const roCashPosition = roRows.reduce((total, row) => total + (Number(financeOf(row).posisi_kas) || 0), 0);
   const roRemainingRight = roRows.reduce((total, row) => total + (Number(financeOf(row).sisa_hak_belanja ?? row.sisa_saldo) || 0), 0);
   const termTotal = termRows.reduce((sum, term) => sum + (Number(term.nilai_termin ?? term.nilai ?? term.nominal) || 0), 0);
-  const termPaid = termRows.filter((term) => String(term.status) === "CAIR").reduce((sum, term) => sum + (Number(term.nilai_termin ?? term.nilai ?? term.nominal) || 0), 0);
+  const termPaid = termRows.reduce((sum, term) => sum + (Number(term.nilai_dibayar ?? (String(term.status) === "CAIR" ? term.nilai_termin ?? term.nilai ?? term.nominal : 0)) || 0), 0);
   const termRemaining = Math.max(0, termTotal - termPaid);
   const marginDistributed = distributionRows.reduce((total, row) => total + (Number(row.debit) || 0), 0);
   const directCost = Number(project.total_direct_cost) || 0;

@@ -25,6 +25,7 @@ import type { BayarInvoiceDto, CreateInvoiceDto } from "@/lib/api/generated/api-
 
 type Row = Record<string, any>;
 type InvoiceForm = { termin_id: string; retail_job_id: string; nomor_invoice: string; kode_program: string; nsfp: string; tarif_ppn: string; tanggal_jatuh_tempo: string };
+type JobInvoiceAllocation = { job_proyek_id: string; unit_pemilik_id?: string | null; nilai_alokasi?: number | string | null; nilai_ditagihkan?: number | string; sisa_alokasi?: number | string; nomor_job?: string; nama_job?: string | null; unit_pemilik?: { nama_unit?: string } | null };
 type ReceiptForm = { rekening_id: string; tanggal_transaksi: string; nominal: string; referensi_bank: string; nama_pengirim: string; keterangan: string };
 type AlokasiRow = { ro_id: string; kode_program: string; mak_id: string; nominal: string; keterangan: string };
 type AlokasiRowRequest = { ro_id?: string; mak_id?: string; kode_program?: string; nominal: number; keterangan?: string };
@@ -204,6 +205,7 @@ export default function InvoicePageClient() {
   const [detailInvoice, setDetailInvoice] = useState<Row | null>(null);
   const [detailLoadingId, setDetailLoadingId] = useState("");
   const [invoiceForm, setInvoiceForm] = useState<InvoiceForm>(blankInvoice);
+  const [jobInvoiceAllocations, setJobInvoiceAllocations] = useState<Record<string, string>>({});
   const [receiptForm, setReceiptForm] = useState<ReceiptForm>(blankReceipt);
   const [receiptProof, setReceiptProof] = useState<File | null>(null);
   const [alokasiRows, setAlokasiRows] = useState<AlokasiRow[]>([]);
@@ -361,10 +363,31 @@ export default function InvoicePageClient() {
       return apiData(endpoint({ query: { page: 1, limit: 100 }, format: "json" }));
     },
   });
-  const terminRows = listRows(terminQuery.data).filter((item) => {
-    if (item.proyek?.status_proyek !== "DISETUJUI_PIMPINAN" || item.status !== "MENUNGGU_INVOICE" || item.invoice) return false;
-    return !(item.proyek?.termin_list ?? []).some((term: Row) => Number(term.nomor_termin) < Number(item.nomor_termin) && term.status !== "CAIR");
-  });
+  const terminRows = listRows(terminQuery.data).filter((item) =>
+    item.proyek?.status_proyek === "DISETUJUI_PIMPINAN" &&
+    item.can_issue_invoice === true && Number(item.sisa_kuota ?? 0) > 0,
+  );
+  const selectedProjectTerm = terminRows.find((item) => String(item.id) === invoiceForm.termin_id);
+  const projectJobs = (Array.isArray(selectedProjectTerm?.proyek?.job_list) ? selectedProjectTerm.proyek.job_list : []) as JobInvoiceAllocation[];
+  const invoiceableProjectJobs = projectJobs.filter((job) => Boolean(job.unit_pemilik_id) && Number(job.sisa_alokasi ?? 0) > 0 && Number(job.nilai_alokasi ?? 0) > 0);
+  const projectJobsMissingOwner = projectJobs.some((job) => !job.unit_pemilik_id);
+  const selectedJobInvoiceAllocations = projectJobs
+    .map((job) => ({ ...job, amount: Number(jobInvoiceAllocations[job.job_proyek_id] ?? 0) }))
+    .filter((job) => job.amount > 0);
+  const projectInvoiceNetto = selectedJobInvoiceAllocations.reduce((sum, job) => sum + job.amount, 0);
+  const remainingTermQuota = Number(selectedProjectTerm?.sisa_kuota ?? 0);
+  const invoiceAllocationError = selectedProjectTerm && (
+    projectInvoiceNetto <= 0 ||
+    projectInvoiceNetto > remainingTermQuota ||
+    selectedJobInvoiceAllocations.some((job) => !Number.isSafeInteger(job.amount)) ||
+    selectedJobInvoiceAllocations.some((job) => job.amount > Number(job.sisa_alokasi ?? 0))
+  );
+  useEffect(() => {
+    setJobInvoiceAllocations({});
+  }, [creating, invoiceSource]);
+  const projectInvoiceReady = invoiceSource !== "project" || Boolean(
+    selectedProjectTerm && invoiceableProjectJobs.length > 0 && !invoiceAllocationError,
+  );
   const retailJobsQuery = use_query({
     tag: "retail",
     method: "retailJobsReadyForInvoice",
@@ -384,12 +407,12 @@ export default function InvoicePageClient() {
   // Pratinjau pajak dari nilai tagihan netto termin/job retail terpilih.
   const invoicePreview = useMemo(() => {
     const netto =
-      invoiceSource === "retail" ? Number(retailJobRows.find((item) => String(item.id) === invoiceForm.retail_job_id)?.nilai_layanan ?? 0) : Number(terminRows.find((item) => String(item.id) === invoiceForm.termin_id)?.nilai_termin ?? 0);
+      invoiceSource === "retail" ? Number(retailJobRows.find((item) => String(item.id) === invoiceForm.retail_job_id)?.nilai_layanan ?? 0) : projectInvoiceNetto;
     if (!netto) return null;
     const tarif = invoiceForm.tarif_ppn.trim() === "" ? 12 : Number(invoiceForm.tarif_ppn);
     if (!Number.isFinite(tarif)) return null;
     return hitungPajak(netto, tarif);
-  }, [invoiceForm.retail_job_id, invoiceForm.tarif_ppn, invoiceForm.termin_id, invoiceSource, retailJobRows, terminRows]);
+  }, [invoiceForm.retail_job_id, invoiceForm.tarif_ppn, invoiceSource, projectInvoiceNetto, retailJobRows]);
   // Pratinjau nomor invoice & kwitansi yang akan dibuat sistem (tanpa memakai
   // urutan, jadi aman dibuka berulang kali).
   const nomorPreviewQuery = use_query({
@@ -596,6 +619,25 @@ export default function InvoicePageClient() {
       setError(`${invoiceSource === "retail" ? "Job retail" : "Termin"} wajib dipilih.`);
       return;
     }
+    if (invoiceSource === "project") {
+      if (!selectedProjectTerm || selectedJobInvoiceAllocations.length === 0) {
+        setError("Pilih minimal satu Job dan isi nilai netto invoice.");
+        return;
+      }
+      if (selectedJobInvoiceAllocations.some((job) => !Number.isSafeInteger(job.amount) || job.amount <= 0)) {
+        setError("Nilai alokasi setiap Job harus berupa nominal rupiah bulat lebih dari nol.");
+        return;
+      }
+      if (projectInvoiceNetto > remainingTermQuota) {
+        setError(`Total invoice melebihi sisa kuota termin ${formatRupiah(remainingTermQuota)}.`);
+        return;
+      }
+      const exceedsJob = selectedJobInvoiceAllocations.find((job) => job.amount > Number(job.sisa_alokasi ?? 0));
+      if (exceedsJob) {
+        setError(`Nilai invoice untuk ${exceedsJob.nomor_job ?? "Job"} melebihi sisa alokasi ${formatRupiah(exceedsJob.sisa_alokasi)}.`);
+        return;
+      }
+    }
     const tarifPpn = invoiceForm.tarif_ppn.trim() === "" ? 12 : Number(invoiceForm.tarif_ppn);
     if (!Number.isFinite(tarifPpn) || tarifPpn < 0 || tarifPpn > 100) {
       setError("Tarif PPN harus berupa angka 0-100.");
@@ -619,7 +661,12 @@ export default function InvoicePageClient() {
       await createMutation.mutateAsync(
         invoiceSource === "retail"
           ? ({ jenis: "RETAIL", retail_job_id: invoiceForm.retail_job_id, ...shared } as unknown as CreateInvoiceDto)
-          : ({ jenis: "PROYEK", termin_id: invoiceForm.termin_id, ...shared } as unknown as CreateInvoiceDto),
+          : ({
+              jenis: "PROYEK",
+              termin_id: invoiceForm.termin_id,
+              job_allocations: selectedJobInvoiceAllocations.map((job) => ({ job_proyek_id: job.job_proyek_id, nilai_netto: job.amount })),
+              ...shared,
+            } as unknown as CreateInvoiceDto),
       );
     } catch (cause) {
       setError(apiErrorMessage(cause, "Invoice gagal dibuat."));
@@ -1514,7 +1561,7 @@ export default function InvoicePageClient() {
             <Button variant="outline" onClick={() => setCreating(false)}>
               Batal
             </Button>
-            <Button disabled={createMutation.isPending || (invoiceSource === "retail" ? retailJobsQuery.isLoading : terminQuery.isLoading)} onClick={createInvoice}>
+            <Button disabled={createMutation.isPending || !projectInvoiceReady || (invoiceSource === "retail" ? retailJobsQuery.isLoading : terminQuery.isLoading)} onClick={createInvoice}>
               {createMutation.isPending && <LoaderCircle className="animate-spin" size={16} />} Terbitkan Invoice
             </Button>
           </>
@@ -1540,17 +1587,59 @@ export default function InvoicePageClient() {
           ) : (
             <>
               Termin proyek *
-              <select className="h-10 rounded-md border border-input bg-background px-3 text-sm" value={invoiceForm.termin_id} onChange={(event) => setInvoiceForm((current) => ({ ...current, termin_id: event.target.value }))}>
+              <select className="h-10 rounded-md border border-input bg-background px-3 text-sm" value={invoiceForm.termin_id} onChange={(event) => { setJobInvoiceAllocations({}); setError(""); setInvoiceForm((current) => ({ ...current, termin_id: event.target.value })); }}>
                 <option value="">Pilih termin</option>
                 {terminRows.map((item) => (
                   <option key={String(item.id)} value={String(item.id)}>
-                    {String(item.proyek?.no_kontrak ?? "Proyek")} · Termin {String(item.nomor_termin)} · {formatRupiah(item.nilai_termin)}
+                    {String(item.proyek?.no_kontrak ?? "Proyek")} · Termin {String(item.nomor_termin)} · Sisa {formatRupiah(item.sisa_kuota)}
                   </option>
                 ))}
               </select>
             </>
           )}
         </label>
+        {invoiceSource === "project" && selectedProjectTerm && (
+          <section className="space-y-3 rounded-lg border bg-muted/20 p-3">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-semibold">Alokasi invoice ke Job</h3>
+                <p className="text-xs text-muted-foreground">Invoice mengurangi kuota termin berdasarkan total nilai netto yang dialokasikan.</p>
+              </div>
+              <div className="text-right text-xs">
+                <p className="text-muted-foreground">Sisa kuota termin</p>
+                <p className="font-semibold tabular-nums">{formatRupiah(remainingTermQuota)}</p>
+              </div>
+            </div>
+            {invoiceableProjectJobs.length ? (
+              <div className="space-y-2">
+                {invoiceableProjectJobs.map((job) => (
+                  <div key={job.job_proyek_id} className="grid gap-2 rounded-md border bg-background p-3 sm:grid-cols-[minmax(0,1fr)_minmax(12rem,0.8fr)] sm:items-center">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium">{job.nomor_job} · {job.nama_job || "Job belum diberi nama"}</p>
+                      <p className="text-xs text-muted-foreground">{job.unit_pemilik?.nama_unit ?? "DPM belum ditentukan"} · Alokasi {formatRupiah(job.nilai_alokasi)} · Sudah ditagihkan {formatRupiah(job.nilai_ditagihkan ?? 0)}</p>
+                      <p className="text-xs font-medium text-emerald-700">Sisa alokasi Job: {formatRupiah(job.sisa_alokasi)}</p>
+                    </div>
+                    <label className="grid gap-1 text-xs font-medium">
+                      Nilai netto invoice dari Job ini
+                      <MoneyInput aria-label={`Nilai invoice ${job.nomor_job}`} value={jobInvoiceAllocations[job.job_proyek_id] ?? ""} onValueChange={(value) => { setError(""); setJobInvoiceAllocations((current) => ({ ...current, [job.job_proyek_id]: value })); }} />
+                    </label>
+                  </div>
+                ))}
+              </div>
+            ) : projectJobsMissingOwner ? (
+              <Alert>
+                <AlertDescription>DPM pemilik salah satu atau beberapa Job belum ditetapkan. Minta administrator meninjau data Job sebelum menerbitkan invoice.</AlertDescription>
+              </Alert>
+            ) : (
+              <p className="rounded-md border border-dashed bg-background p-3 text-sm text-muted-foreground">Semua alokasi Job proyek ini sudah ditagihkan atau belum memiliki nilai alokasi.</p>
+            )}
+            <div className={`flex flex-wrap items-center justify-between gap-2 rounded-md px-3 py-2 text-sm ${invoiceAllocationError ? "bg-amber-50 text-amber-900" : "bg-background"}`}>
+              <span>Total netto invoice ini</span>
+              <strong className="tabular-nums">{formatRupiah(projectInvoiceNetto)}</strong>
+              {projectInvoiceNetto > remainingTermQuota && <span className="w-full text-xs">Kurangi alokasi agar tidak melebihi sisa kuota termin.</span>}
+            </div>
+          </section>
+        )}
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="grid gap-1 text-sm">
             Nomor invoice (opsional)
@@ -1665,6 +1754,7 @@ export default function InvoicePageClient() {
             const lebihSelesai = summary ? Number(summary.lebih_bayar_diselesaikan ?? 0) : 0;
             const penyelesaian = Array.isArray(detailInvoice.penyelesaian_selisih) ? (detailInvoice.penyelesaian_selisih as Row[]) : [];
             const project = nested(nested(detailInvoice, "termin") ?? {}, "proyek");
+            const jobAllocations = Array.isArray(detailInvoice.alokasi_job_list) ? (detailInvoice.alokasi_job_list as Row[]) : [];
             const retailJob = nested(detailInvoice, "retail_job");
             const retailLines = Array.isArray(retailJob?.rincian_layanan) ? (retailJob.rincian_layanan as Row[]) : [];
             const payments = Array.isArray(detailInvoice.pembayaran) ? (detailInvoice.pembayaran as Row[]) : [];
@@ -1714,6 +1804,54 @@ export default function InvoicePageClient() {
                     </p>
                   </div>
                 </ModalSection>
+                {String(detailInvoice.jenis) === "PROYEK" && (
+                  <ModalSection
+                    title="Alokasi invoice per Job"
+                    description="Rincian menunjukkan bagian nilai netto invoice yang mengurangi alokasi tiap Job dan kuota termin proyek."
+                  >
+                    {jobAllocations.length ? (
+                      <div className="overflow-x-auto rounded-md border bg-white">
+                        <table className="w-full min-w-[34rem] text-left text-xs">
+                          <thead className="bg-muted/50 text-muted-foreground">
+                            <tr>
+                              <th className="p-2.5">Nomor / nama Job</th>
+                              <th className="p-2.5">DPM pemilik</th>
+                              <th className="p-2.5 text-right">Nilai netto invoice</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {jobAllocations.map((allocation, index) => {
+                              const job = nested(allocation, "job_proyek");
+                              const owner = nested(job ?? {}, "unit_pemilik");
+                              return (
+                                <tr key={String(allocation.id ?? index)} className="border-t">
+                                  <td className="p-2.5">
+                                    <span className="font-medium">{String(job?.nomor_job ?? "Job")}</span>
+                                    <span className="block text-muted-foreground">{String(job?.nama_job ?? "Tanpa nama")}</span>
+                                  </td>
+                                  <td className="p-2.5">{String(owner?.nama_unit ?? "DPM belum ditentukan")}</td>
+                                  <td className="p-2.5 text-right font-medium tabular-nums">{formatRupiah(allocation.nilai_netto)}</td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                          <tfoot className="border-t bg-muted/20">
+                            <tr>
+                              <td colSpan={2} className="p-2.5 font-semibold">Total dialokasikan</td>
+                              <td className="p-2.5 text-right font-semibold tabular-nums">
+                                {formatRupiah(jobAllocations.reduce((sum, allocation) => sum + Number(allocation.nilai_netto ?? 0), 0))}
+                              </td>
+                            </tr>
+                          </tfoot>
+                        </table>
+                      </div>
+                    ) : (
+                      <p className="rounded-md border border-dashed bg-white p-3 text-sm text-muted-foreground">
+                        Alokasi Job belum tercatat. Invoice lama perlu ditinjau sebelum digunakan untuk penagihan Job berikutnya.
+                      </p>
+                    )}
+                  </ModalSection>
+                )}
                 {retailJob && (
                   <ModalSection title="Order retail dan rincian layanan" description="Detail klien, laporan hasil uji, dan nilai tagihan layanan retail.">
                     <dl className="mb-3 grid gap-x-8 sm:grid-cols-2">

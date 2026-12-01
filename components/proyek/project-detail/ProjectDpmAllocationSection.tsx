@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { LoaderCircle, Plus, Send, Trash2 } from "lucide-react";
+import { ChevronDown, Clock3, LoaderCircle, Plus, Save, Send, Trash2 } from "lucide-react";
 import { Modal } from "@/components/modal/Modal";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/Button";
 import { FilterCombobox } from "@/components/ui/filter-combobox";
 import { Input } from "@/components/ui/input";
@@ -29,7 +30,7 @@ type Lookup = {
   nomor_rekening?: string;
 };
 type AllocationRo = { key: string; mak_id: string; plafon: string; rekening_id: string; unit_penanggung_jawab_id: string; unit_kolaborasi_ids: string[] };
-type AllocationJob = { key: string; job_proyek_id: string; nomor_job?: string; nomor_job_reservasi_id?: string; nama_job: string; kategori_job: string; ros: AllocationRo[] };
+type AllocationJob = { key: string; job_proyek_id: string; nomor_job?: string; nomor_job_reservasi_id?: string; unit_pemilik_id: string; nilai_alokasi: string; nama_job: string; kategori_job: string; ros: AllocationRo[] };
 type ProjectInfoForm = {
   nama_proyek: string;
   no_kontrak: string;
@@ -39,21 +40,45 @@ type ProjectInfoForm = {
   pj_1: string;
   pj_2: string;
   nilai_kontrak: string;
-  direct_cost_mode: "OTOMATIS" | "MANUAL";
-  total_direct_cost: string;
   termin_list: Array<{ key: string; persentase: string }>;
 };
+type AllocationDraftSnapshot = {
+  versi: 1;
+  unitId: string;
+  disimpan_pada: string;
+  addedCollaboratorIds: string[];
+  projectInfo?: ProjectInfoForm;
+  jobs: AllocationJob[];
+};
+type AllocationDraftStore = Record<string, AllocationDraftSnapshot>;
+
+function allocationDraftStorageKey(projectId: string, userId: string) {
+  return `lemigas:proyek:alokasi-dpm-local:v1:${userId}:${projectId}`;
+}
+
+function readAllocationDrafts(projectId: string, userId: string): AllocationDraftStore {
+  try {
+    const value = localStorage.getItem(allocationDraftStorageKey(projectId, userId));
+    const parsed: unknown = value ? JSON.parse(value) : {};
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? parsed as AllocationDraftStore
+      : {};
+  } catch {
+    return {};
+  }
+}
 const categories = [
   ["LABORATORIUM", "Laboratorium"], ["STUDI", "Studi"], ["KAJIAN", "Kajian"],
   ["DOMINAN_LAB", "Dominan Lab"], ["DOMINAN_STUDI", "Dominan Studi"],
 ] as const;
+const categoryOptions: Option[] = categories.map(([value, label]) => ({ value, label }));
 
 function newRo(ownerUnitId = ""): AllocationRo {
   return { key: createClientId(), mak_id: "", plafon: "", rekening_id: "", unit_penanggung_jawab_id: ownerUnitId, unit_kolaborasi_ids: [] };
 }
 
 function newJob(ownerUnitId = ""): AllocationJob {
-  return { key: createClientId(), job_proyek_id: "", nama_job: "", kategori_job: "", ros: [newRo(ownerUnitId)] };
+  return { key: createClientId(), job_proyek_id: "", unit_pemilik_id: ownerUnitId, nilai_alokasi: "", nama_job: "", kategori_job: "", ros: [newRo(ownerUnitId)] };
 }
 
 function projectInfoFrom(project: ProjectDetail): ProjectInfoForm {
@@ -67,8 +92,6 @@ function projectInfoFrom(project: ProjectDetail): ProjectInfoForm {
     pj_1: String(project.pj_1 ?? ""),
     pj_2: String(project.pj_2 ?? ""),
     nilai_kontrak: project.nilai_kontrak ? String(project.nilai_kontrak) : "",
-    direct_cost_mode: "OTOMATIS",
-    total_direct_cost: String(project.total_direct_cost ?? ""),
     termin_list: existingTerms.length
       ? existingTerms.map((term) => ({ key: createClientId(), persentase: String(term.persentase) }))
       : [{ key: createClientId(), persentase: "100" }],
@@ -109,12 +132,18 @@ export function ProjectDpmAllocationSection({
   const [addedCollaboratorIds, setAddedCollaboratorIds] = useState<string[]>([]);
   const [jobs, setJobs] = useState<AllocationJob[]>([]);
   const [projectInfo, setProjectInfo] = useState<ProjectInfoForm>(() => projectInfoFrom(project));
+  const [localAllocationDrafts, setLocalAllocationDrafts] = useState<AllocationDraftStore>({});
+  const [closePromptOpen, setClosePromptOpen] = useState(false);
   const [contractFile, setContractFile] = useState<File | null>(null);
   const [rabFile, setRabFile] = useState<File | null>(null);
   const [error, setError] = useState("");
   const reservationRequests = useRef(new Set<string>());
   const contractReservation = useRef<{ id: string; number: string } | null>(null);
   const participants = project.unit_terlibat ?? [];
+
+  useEffect(() => {
+    setLocalAllocationDrafts(readAllocationDrafts(project.id, identity.userId));
+  }, [project.id, identity.userId]);
   const isAdmin = identity.role === "superadmin";
   const isSubmitter = isAdmin || identity.userId === String(project.diajukan_oleh_id ?? "");
   const currentParticipant = participants.find((unit) => unit.id === (unitAkunProyekId || identity.unitKerjaId));
@@ -142,48 +171,99 @@ export function ProjectDpmAllocationSection({
   const otherUnitsTotal = (project.ro_list ?? []).filter((ro) => ro.id_unit_koordinator !== targetUnitId).reduce((sum, ro) => sum + Number(ro.plafon ?? 0), 0);
   const plannedDirectCost = targetUnitId ? otherUnitsTotal + currentUnitTotal : jobTotals;
   const contractValue = Number(projectInfo.nilai_kontrak) || 0;
-  const directCostValue = projectInfo.direct_cost_mode === "MANUAL"
-    ? Number(projectInfo.total_direct_cost) || 0
-    : plannedDirectCost;
-  const remainingDirectCost = directCostValue - plannedDirectCost;
-  const directCostOfProjectPercent = contractValue > 0
-    ? (directCostValue / contractValue) * 100
-    : null;
-  const allocatedDirectCostPercent = directCostValue > 0
-    ? (plannedDirectCost / directCostValue) * 100
-    : null;
-  const remainingDirectCostPercent = directCostValue > 0
-    ? (Math.abs(remainingDirectCost) / directCostValue) * 100
-    : null;
-  const manualAllocationBalanced = directCostValue > 0 && remainingDirectCost === 0;
+  const totalJobAllocation = isLeadUnit
+    ? jobs.reduce((sum, job) => sum + (Number(job.nilai_alokasi) || 0), 0)
+    : existingJobs.reduce((sum, job) => sum + Number(job.nilai_alokasi ?? 0), 0);
+  const directCostValue = plannedDirectCost;
   const totalMargin = contractValue - directCostValue;
   const marginOfProjectPercent = contractValue > 0
     ? (totalMargin / contractValue) * 100
     : null;
+  const directCostOfProjectPercent = contractValue > 0
+    ? (plannedDirectCost / contractValue) * 100
+    : null;
+  const directCostBarWidth = Math.min(100, Math.max(0, directCostOfProjectPercent ?? 0));
+  const marginBarWidth = Math.min(100 - directCostBarWidth, Math.max(0, marginOfProjectPercent ?? 0));
   const persistedContractValue = Number(project.nilai_kontrak ?? 0);
   const persistedDirectCost = Number(project.total_direct_cost ?? 0);
   const persistedMargin = Number(project.total_margin ?? 0);
   const persistedTermsTotal = (project.termin_list ?? []).reduce((sum, term) => sum + Number(term.persentase ?? 0), 0);
-  const persistedProjectInfoReady = Boolean(project.nama_proyek?.trim() && project.no_kontrak && persistedContractValue > 0 && persistedDirectCost > 0 && persistedMargin >= 0 && persistedTermsTotal === 100);
+  const persistedJobAllocation = existingJobs.reduce((sum, job) => sum + Number(job.nilai_alokasi ?? 0), 0);
+  const persistedProjectInfoReady = Boolean(project.nama_proyek?.trim() && project.no_kontrak && persistedContractValue > 0 && persistedTermsTotal === 100);
   const savedTotalsMatch = persistedContractValue > 0
     && persistedDirectCost === jobTotals
+    && persistedContractValue === persistedJobAllocation
     && persistedContractValue === persistedDirectCost + persistedMargin;
   const termsTotal = projectInfo.termin_list.reduce((sum, term) => sum + (Number(term.persentase) || 0), 0);
   const termsComplete = projectInfo.termin_list.every((term) => term.persentase.trim() !== "" && Number(term.persentase) > 0);
   const termsValid = termsComplete && termsTotal === 100;
   const termsDifference = Math.abs(100 - termsTotal);
-  const projectInfoValid = Boolean(projectInfo.nama_proyek.trim() && projectInfo.no_kontrak && contractValue > 0 && directCostValue > 0 && directCostValue <= contractValue && totalMargin >= 0 && termsValid && (Boolean(projectInfo.mulai_kontrak) === Boolean(projectInfo.berakhir_kontrak)) && (!projectInfo.mulai_kontrak || projectInfo.berakhir_kontrak >= projectInfo.mulai_kontrak));
-  const assignedCollaboratorIds = new Set(jobs.flatMap((job) => job.ros.flatMap((ro) => ro.unit_kolaborasi_ids)));
+  const projectInfoValid = Boolean(projectInfo.nama_proyek.trim() && projectInfo.no_kontrak && (project.no_kontrak || projectInfo.no_kontrak_reservasi_id) && contractValue > 0 && termsValid && (Boolean(projectInfo.mulai_kontrak) === Boolean(projectInfo.berakhir_kontrak)) && (!projectInfo.mulai_kontrak || projectInfo.berakhir_kontrak >= projectInfo.mulai_kontrak));
   const allocationFieldsValid = Boolean(targetUnitId)
     && jobs.length > 0
     && jobs.every((job) => {
-      const jobValid = job.job_proyek_id || (job.nomor_job_reservasi_id && job.nama_job.trim() && job.kategori_job);
-      return Boolean(jobValid)
-        && job.ros.length > 0
-        && job.ros.every((ro) => Boolean(ro.mak_id) && Number(ro.plafon) > 0 && participantIds.has(ro.unit_penanggung_jawab_id));
+      const ownerIsParticipant = participantIds.has(job.unit_pemilik_id);
+      const isOwnedHere = job.unit_pemilik_id === targetUnitId;
+      const jobIdentityValid = Boolean(job.job_proyek_id || job.nomor_job_reservasi_id)
+        && (!isLeadUnit || (ownerIsParticipant && Number(job.nilai_alokasi) > 0));
+      const detailsValid = !isOwnedHere || (Boolean(job.nama_job.trim() && job.kategori_job) && job.ros.length > 0);
+      return jobIdentityValid
+        && detailsValid
+        && (!isOwnedHere || job.ros.every((ro) => Boolean(ro.mak_id) && Number(ro.plafon) > 0 && participantIds.has(ro.unit_penanggung_jawab_id)));
     })
-    && addedCollaboratorIds.every((unitId) => assignedCollaboratorIds.has(unitId))
-    && (!isLeadUnit || (projectInfoValid && (projectInfo.direct_cost_mode !== "MANUAL" || plannedDirectCost === directCostValue)));
+    && addedCollaboratorIds.every((unitId) => jobs.some((job) => job.unit_pemilik_id === unitId))
+    && (!isLeadUnit || (projectInfoValid && totalJobAllocation === contractValue && participantsAsOptions.every((option) => jobs.some((job) => job.unit_pemilik_id === option.value))));
+  const allocationValidationIssues = (() => {
+    const issues: string[] = [];
+    if (!targetUnitId) issues.push("Pilih unit DPM yang akan mengisi alokasi.");
+    if (jobs.length === 0) issues.push("Tambahkan atau tetapkan minimal satu Job untuk unit ini.");
+
+    jobs.forEach((job, index) => {
+      const jobLabel = `Job ${String(index + 1).padStart(2, "0")}`;
+      const ownerIsParticipant = participantIds.has(job.unit_pemilik_id);
+      const isOwnedHere = job.unit_pemilik_id === targetUnitId;
+      if (!job.job_proyek_id && !job.nomor_job_reservasi_id) issues.push(`${jobLabel}: nomor Job masih disiapkan oleh server.`);
+      if (!job.unit_pemilik_id) issues.push(`${jobLabel}: pilih DPM pemilik.`);
+      else if (!ownerIsParticipant) issues.push(`${jobLabel}: DPM pemilik belum ditambahkan sebagai unit terlibat.`);
+      if (isLeadUnit && ownerIsParticipant && Number(job.nilai_alokasi) <= 0) issues.push(`${jobLabel}: isi nilai alokasi Job lebih dari Rp 0.`);
+      if (isOwnedHere) {
+        if (!job.nama_job.trim()) issues.push(`${jobLabel}: isi nama Job.`);
+        if (!job.kategori_job) issues.push(`${jobLabel}: pilih kategori Job.`);
+        if (job.ros.length === 0) issues.push(`${jobLabel}: tambahkan minimal satu alokasi RO.`);
+      }
+      if (isOwnedHere) {
+        job.ros.forEach((ro, roIndex) => {
+          const roLabel = `${jobLabel}, RO ${String(roIndex + 1).padStart(2, "0")}`;
+          if (!ro.mak_id) issues.push(`${roLabel}: pilih MAK.`);
+          if (Number(ro.plafon) <= 0) issues.push(`${roLabel}: isi plafon lebih dari Rp 0.`);
+          if (!participantIds.has(ro.unit_penanggung_jawab_id)) issues.push(`${roLabel}: pilih DPM penanggung jawab dari unit yang terlibat.`);
+        });
+      }
+    });
+
+    addedCollaboratorIds.forEach((unitId) => {
+      if (!jobs.some((job) => job.unit_pemilik_id === unitId)) {
+        const unitLabel = participantsAsOptions.find((option) => option.value === unitId)?.label ?? "DPM kolaborator";
+        issues.push(`${unitLabel}: tetapkan sebagai pemilik minimal satu Job.`);
+      }
+    });
+
+    if (isLeadUnit) {
+      if (!projectInfo.nama_proyek.trim()) issues.push("Isi nama proyek.");
+      if (!projectInfo.no_kontrak) issues.push("Nomor kontrak otomatis belum berhasil disiapkan.");
+      if (!project.no_kontrak && projectInfo.no_kontrak && !projectInfo.no_kontrak_reservasi_id) issues.push("Nomor kontrak belum terhubung ke reservasi server. Muat ulang form alokasi untuk menyiapkannya kembali.");
+      if (contractValue <= 0) issues.push("Isi nilai kontrak lebih dari Rp 0.");
+      if (!termsComplete) issues.push("Lengkapi persentase pada setiap termin.");
+      else if (termsTotal !== 100) issues.push(`Jumlah rencana termin harus tepat 100% (saat ini ${termsTotal}%).`);
+      if (Boolean(projectInfo.mulai_kontrak) !== Boolean(projectInfo.berakhir_kontrak)) issues.push("Isi kedua tanggal kontrak atau kosongkan keduanya.");
+      else if (projectInfo.mulai_kontrak && projectInfo.berakhir_kontrak < projectInfo.mulai_kontrak) issues.push("Tanggal berakhir kontrak tidak boleh sebelum tanggal mulai.");
+      if (contractValue > 0 && totalJobAllocation !== contractValue) issues.push(`Total nilai alokasi Job harus sama dengan nilai kontrak (alokasi ${formatRupiah(totalJobAllocation)} dari ${formatRupiah(contractValue)}).`);
+      participantsAsOptions.forEach((option) => {
+        if (!jobs.some((job) => job.unit_pemilik_id === option.value)) issues.push(`${option.label}: tetapkan sebagai pemilik minimal satu Job.`);
+      });
+    }
+    return [...new Set(issues)];
+  })();
   const readyToSubmit = allSubmitted && persistedProjectInfoReady && savedTotalsMatch;
   const pendingUnits = participants.filter((unit) => !unit.alokasi_dikirim_pada);
   async function reserveJobNumber(key: string) {
@@ -217,19 +297,24 @@ export function ProjectDpmAllocationSection({
     setTargetUnitId(unitId);
     setAddedCollaboratorIds([]);
     const participant = participants.find((unit) => unit.id === unitId);
-    const nextProjectInfo = { ...projectInfoFrom(project), direct_cost_mode: projectInfo.direct_cost_mode };
+    const nextProjectInfo = projectInfoFrom(project);
     if (participant?.peran?.toUpperCase() === "PENGUSUL" && !project.no_kontrak && contractReservation.current) {
       nextProjectInfo.no_kontrak = contractReservation.current.number;
       nextProjectInfo.no_kontrak_reservasi_id = contractReservation.current.id;
     }
     setProjectInfo(nextProjectInfo);
+    const isLead = participant?.peran?.toUpperCase() === "PENGUSUL";
     const rows: AllocationJob[] = existingJobs.flatMap((job) => {
       const ownedRos = (job.ro_list ?? []).filter((ro) => ro.id_unit_koordinator === unitId);
-      if (!ownedRos.length) return [];
+      const legacyOwners = [...new Set((job.ro_list ?? []).map((ro) => ro.id_unit_koordinator))];
+      const ownerId = job.unit_pemilik_id ?? (legacyOwners.length === 1 ? legacyOwners[0] : "");
+      if (isLead ? false : ownerId !== unitId) return [];
       return [{
         key: createClientId(),
         job_proyek_id: job.id,
         nomor_job: job.nomor_job,
+        unit_pemilik_id: ownerId,
+        nilai_alokasi: job.nilai_alokasi == null ? "" : String(job.nilai_alokasi),
         nama_job: job.nama_job ?? "",
         kategori_job: job.kategori_job ?? "",
         ros: ownedRos.map((ro) => ({
@@ -244,13 +329,81 @@ export function ProjectDpmAllocationSection({
         })),
       }];
     });
-    const initialJobs = rows.length ? rows : [newJob(unitId)];
-    setJobs(initialJobs);
+    const initialJobs = rows.length ? rows : (isLead ? [newJob(unitId)] : []);
+    const candidateDraft = readAllocationDrafts(project.id, identity.userId)[unitId];
+    const localDraft = candidateDraft?.unitId === unitId ? candidateDraft : undefined;
+    const draftJobs = Array.isArray(localDraft?.jobs) ? localDraft.jobs : null;
+    const nextJobs = draftJobs ?? initialJobs;
+    if (localDraft) {
+      setAddedCollaboratorIds(Array.isArray(localDraft.addedCollaboratorIds) ? localDraft.addedCollaboratorIds : []);
+      if (localDraft.projectInfo) {
+        setProjectInfo(localDraft.projectInfo);
+        contractReservation.current = localDraft.projectInfo.no_kontrak_reservasi_id && localDraft.projectInfo.no_kontrak
+          ? { id: localDraft.projectInfo.no_kontrak_reservasi_id, number: localDraft.projectInfo.no_kontrak }
+          : null;
+      }
+    }
+    setJobs(nextJobs);
     setError("");
-    for (const job of initialJobs) if (!job.job_proyek_id && !job.nomor_job_reservasi_id) void reserveJobNumber(job.key);
+    for (const job of nextJobs) if (!job.job_proyek_id && !job.nomor_job_reservasi_id) void reserveJobNumber(job.key);
     if (participant?.peran?.toUpperCase() === "PENGUSUL" && !project.no_kontrak && !contractReservation.current) {
       void reserveProjectContractNumber().catch((cause) => setError(apiErrorMessage(cause, "Nomor kontrak belum dapat disiapkan.")));
     }
+  }
+
+  function requestCloseAllocation() {
+    if (allocationSavePending) return;
+    setClosePromptOpen(true);
+  }
+
+  function saveLocalAllocationDraftAndClose() {
+    if (!targetUnitId) {
+      setError("Pilih unit DPM sebelum menyimpan draft lokal.");
+      return;
+    }
+    const snapshot: AllocationDraftSnapshot = {
+      versi: 1,
+      unitId: targetUnitId,
+      disimpan_pada: new Date().toISOString(),
+      addedCollaboratorIds,
+      ...(isLeadUnit ? { projectInfo } : {}),
+      jobs,
+    };
+    try {
+      const nextDrafts = { ...readAllocationDrafts(project.id, identity.userId), [targetUnitId]: snapshot };
+      localStorage.setItem(allocationDraftStorageKey(project.id, identity.userId), JSON.stringify(nextDrafts));
+      setLocalAllocationDrafts(nextDrafts);
+      setClosePromptOpen(false);
+      setOpen(false);
+    } catch {
+      setError("Draft lokal tidak dapat disimpan. Periksa ruang penyimpanan browser.");
+      setClosePromptOpen(false);
+    }
+  }
+
+  function discardLocalAllocationDraftAndClose() {
+    const nextDrafts = readAllocationDrafts(project.id, identity.userId);
+    if (targetUnitId) delete nextDrafts[targetUnitId];
+    try {
+      localStorage.setItem(allocationDraftStorageKey(project.id, identity.userId), JSON.stringify(nextDrafts));
+    } catch {
+      // Closing and discarding the unsaved form should still work if storage is unavailable.
+    }
+    setLocalAllocationDrafts(nextDrafts);
+    setClosePromptOpen(false);
+    setOpen(false);
+  }
+
+  function clearLocalAllocationDraft(unitId: string) {
+    const nextDrafts = readAllocationDrafts(project.id, identity.userId);
+    if (!nextDrafts[unitId]) return;
+    delete nextDrafts[unitId];
+    try {
+      localStorage.setItem(allocationDraftStorageKey(project.id, identity.userId), JSON.stringify(nextDrafts));
+    } catch {
+      // In-memory state still clears for this session.
+    }
+    setLocalAllocationDrafts(nextDrafts);
   }
 
   useEffect(() => {
@@ -264,15 +417,17 @@ export function ProjectDpmAllocationSection({
     mutationFn: async () => {
       setBrowserToken();
       const job_list = jobs.map((job) => ({
-        ...(job.job_proyek_id ? { job_proyek_id: job.job_proyek_id } : { nomor_job_reservasi_id: job.nomor_job_reservasi_id, nama_job: job.nama_job.trim(), kategori_job: job.kategori_job }),
-        ro_list: job.ros.map((ro) => ({
+        ...(job.job_proyek_id ? { job_proyek_id: job.job_proyek_id } : { nomor_job_reservasi_id: job.nomor_job_reservasi_id }),
+        ...(isLeadUnit ? { unit_pemilik_id: job.unit_pemilik_id, nilai_alokasi: Number(job.nilai_alokasi) } : {}),
+        ...(job.unit_pemilik_id === targetUnitId ? { nama_job: job.nama_job.trim(), kategori_job: job.kategori_job } : {}),
+        ro_list: job.unit_pemilik_id === targetUnitId ? job.ros.map((ro) => ({
           mak_id: ro.mak_id,
           id_unit_koordinator: targetUnitId,
           plafon: Number(ro.plafon),
           ...(ro.rekening_id ? { rekening_id: ro.rekening_id } : {}),
           unit_penanggung_jawab_id: ro.unit_penanggung_jawab_id,
           unit_kolaborasi_ids: ro.unit_kolaborasi_ids,
-        })),
+        })) : [],
       }));
       const informasi_proyek = isLeadUnit ? {
         nama_proyek: projectInfo.nama_proyek.trim(),
@@ -282,7 +437,6 @@ export function ProjectDpmAllocationSection({
         pj_1: projectInfo.pj_1.trim() || undefined,
         pj_2: projectInfo.pj_2.trim() || undefined,
         nilai_kontrak: Number(projectInfo.nilai_kontrak),
-        total_direct_cost: directCostValue,
         termin_list: projectInfo.termin_list.map((term, index) => ({ nomor_termin: index + 1, persentase: Number(term.persentase) })),
       } : undefined;
       return requestHrisApi(`/api/proyek/${project.id}/alokasi-unit`, { method: "PUT", body: JSON.stringify({ ...(isAdmin ? { unit_kerja_id: targetUnitId } : {}), ...(informasi_proyek ? { informasi_proyek, unit_kolaborasi_ids: addedCollaboratorIds } : {}), job_list }) });
@@ -290,6 +444,7 @@ export function ProjectDpmAllocationSection({
     successMessage: "Alokasi Job dan RO unit berhasil dikirim.",
     invalidateKeys: [["api", "masterProyek"]],
     onSuccess: async () => {
+      clearLocalAllocationDraft(targetUnitId);
       if (isLeadUnit) contractReservation.current = null;
       await onChanged();
       setOpen(false);
@@ -303,7 +458,6 @@ export function ProjectDpmAllocationSection({
       setBrowserToken();
       return requestHrisApi(`/api/proyek/${project.id}/kirim-validasi`, {
         method: "POST",
-        body: JSON.stringify({ total_direct_cost: jobTotals }),
       });
     },
     successMessage: "Proyek dikirim ke pemeriksaan Koordinator Layanan.",
@@ -338,9 +492,20 @@ export function ProjectDpmAllocationSection({
   });
 
   const allocationSavePending = saveAllocation.isPending || uploadContract.isPending || uploadRab.isPending;
+  const visibleValidationIssues = uploadContract.isPending || uploadRab.isPending
+    ? [...allocationValidationIssues, "Tunggu unggahan dokumen proyek selesai."]
+    : allocationValidationIssues;
 
   function updateJob(key: string, field: keyof AllocationJob, value: string) {
     setJobs((current) => current.map((job) => job.key === key ? { ...job, [field]: value } : job));
+  }
+
+  function changeJobOwner(key: string, unitId: string) {
+    setJobs((current) => current.map((job) => job.key !== key ? job : {
+      ...job,
+      unit_pemilik_id: unitId,
+      ros: job.ros.map((ro) => ({ ...ro, unit_penanggung_jawab_id: unitId })),
+    }));
   }
 
   function updateRo(jobKey: string, roKey: string, field: keyof AllocationRo, value: string) {
@@ -354,7 +519,7 @@ export function ProjectDpmAllocationSection({
   }
 
   function addRo(jobKey: string) {
-    setJobs((current) => current.map((job) => job.key === jobKey ? { ...job, ros: [...job.ros, newRo(targetUnitId)] } : job));
+    setJobs((current) => current.map((job) => job.key === jobKey ? { ...job, ros: [...job.ros, newRo(job.unit_pemilik_id)] } : job));
   }
 
   function addRoCollaborator(jobKey: string, roKey: string, unitId: string) {
@@ -362,6 +527,16 @@ export function ProjectDpmAllocationSection({
     setJobs((current) => current.map((job) => job.key !== jobKey ? job : {
       ...job,
       ros: job.ros.map((ro) => ro.key !== roKey || ro.unit_kolaborasi_ids.includes(unitId) ? ro : { ...ro, unit_kolaborasi_ids: [...ro.unit_kolaborasi_ids, unitId] }),
+    }));
+  }
+
+  function removeRoCollaborator(jobKey: string, roKey: string, unitId: string) {
+    setJobs((current) => current.map((job) => job.key !== jobKey ? job : {
+      ...job,
+      ros: job.ros.map((ro) => ro.key !== roKey ? ro : {
+        ...ro,
+        unit_kolaborasi_ids: ro.unit_kolaborasi_ids.filter((id) => id !== unitId),
+      }),
     }));
   }
 
@@ -385,13 +560,15 @@ export function ProjectDpmAllocationSection({
   function submitAllocation() {
     setError("");
     if (!targetUnitId || !jobs.length) return setError("Pilih unit DPM dan tambahkan minimal satu Job.");
-    if (jobs.some((job) => !job.ros.length || job.ros.some((ro) => !ro.mak_id || Number(ro.plafon) <= 0))) return setError("Setiap RO harus memiliki MAK dan plafon lebih dari nol.");
-    if (jobs.some((job) => job.ros.some((ro) => !participantIds.has(ro.unit_penanggung_jawab_id)))) return setError("Pilih DPM penanggung jawab RO dari unit yang terlibat dalam proyek.");
-    const assignedCollaboratorIds = new Set(jobs.flatMap((job) => job.ros.flatMap((ro) => ro.unit_kolaborasi_ids)));
-    if (addedCollaboratorIds.some((unitId) => !assignedCollaboratorIds.has(unitId))) return setError("Pilih setiap DPM kolaborator pada minimal satu RO sebelum menyimpan alokasi.");
-    if (jobs.some((job) => !job.job_proyek_id && (!job.nomor_job_reservasi_id || !job.nama_job.trim() || !job.kategori_job))) return setError("Lengkapi nama, kategori, dan nomor Job otomatis.");
-    if (isLeadUnit && !projectInfoValid) return setError("Lengkapi informasi proyek, kontrak, nilai, dan termin. Plafon RO tidak boleh melebihi nilai kontrak.");
-    if (isLeadUnit && projectInfo.direct_cost_mode === "MANUAL" && plannedDirectCost > directCostValue) return setError("Total plafon seluruh RO tidak boleh melebihi Direct Cost manual.");
+    if (jobs.some((job) => job.unit_pemilik_id === targetUnitId && (!job.ros.length || job.ros.some((ro) => !ro.mak_id || Number(ro.plafon) <= 0)))) return setError("Setiap RO pada Job DPM ini harus memiliki MAK dan plafon lebih dari nol.");
+    if (jobs.some((job) => job.unit_pemilik_id === targetUnitId && job.ros.some((ro) => !participantIds.has(ro.unit_penanggung_jawab_id)))) return setError("Pilih DPM penanggung jawab RO dari unit yang terlibat dalam proyek.");
+    if (jobs.some((job) => !job.job_proyek_id && !job.nomor_job_reservasi_id)) return setError("Tunggu sampai nomor Job otomatis selesai disiapkan.");
+    if (jobs.some((job) => !job.unit_pemilik_id || !participantIds.has(job.unit_pemilik_id))) return setError("Pilih DPM pemilik untuk setiap Job.");
+    if (jobs.some((job) => job.unit_pemilik_id === targetUnitId && (!job.nama_job.trim() || !job.kategori_job || !job.ros.length))) return setError("Lengkapi nama, kategori, dan minimal satu RO untuk setiap Job milik unit ini.");
+    if (isLeadUnit && jobs.some((job) => Number(job.nilai_alokasi) <= 0)) return setError("Isi alokasi nilai kontrak untuk setiap Job.");
+    if (isLeadUnit && totalJobAllocation !== contractValue) return setError("Jumlah alokasi seluruh Job harus sama dengan nilai kontrak.");
+    if (isLeadUnit && participantsAsOptions.some((option) => !jobs.some((job) => job.unit_pemilik_id === option.value))) return setError("Setiap DPM yang terlibat harus ditetapkan sebagai pemilik minimal satu Job.");
+    if (isLeadUnit && !projectInfoValid) return setError("Lengkapi informasi proyek, kontrak, nilai, dan rencana termin 100%.");
     if (uploadContract.isPending || uploadRab.isPending) return setError("Tunggu unggahan dokumen selesai sebelum menyimpan alokasi.");
     void saveAllocation.mutateAsync().catch((cause) => setError(apiErrorMessage(cause, "Alokasi unit gagal disimpan.")));
   }
@@ -403,7 +580,7 @@ export function ProjectDpmAllocationSection({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="font-semibold">Alokasi Job dan RO per unit DPM</h2>
-          <p className="mt-1 max-w-3xl text-sm text-muted-foreground">Setiap DPM mengisi Job dan RO miliknya. Pilih Job yang sudah ada jika alokasi ini merupakan pecahan dari Job yang sama.</p>
+          <p className="mt-1 max-w-3xl text-sm text-muted-foreground">DPM utama membagi nilai kontrak per Job dan menetapkan pemiliknya. Setiap DPM mengisi rincian Job serta RO/MAK bagiannya.</p>
         </div>
         <StatusBadge status="warn">Draft menunggu alokasi</StatusBadge>
       </div>
@@ -411,30 +588,124 @@ export function ProjectDpmAllocationSection({
       <div className="grid gap-2">
         {participants.map((unit) => {
           const submitted = Boolean(unit.alokasi_dikirim_pada);
+          const unitJobs = existingJobs.filter((job) => job.unit_pemilik_id === unit.id || job.unit_pemilik?.id === unit.id);
+          const unitRoCount = unitJobs.reduce((total, job) => total + (job.ro_list?.length ?? 0), 0);
+          const localDraft = localAllocationDrafts[unit.id];
+          const localDraftRoCount = localDraft?.jobs.reduce((total, job) => total + job.ros.length, 0) ?? 0;
           // The backend resolves Subkoordinator accounts to their parent DPM.
           const isCurrentUnit = (unitAkunProyekId || identity.unitKerjaId) === unit.id;
           return (
-            <article key={unit.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 sm:px-4">
-              <div className="flex min-w-0 flex-1 items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-medium" title={[unit.kode_unit, unit.nama_unit].filter(Boolean).join(" — ")}>{unit.nama_unit}</p>
-                  <p className="mt-0.5 text-xs text-muted-foreground">{unit.kode_unit} · {unit.peran === "PENGUSUL" ? "DPM utama" : "DPM terlibat"}</p>
+            <article key={unit.id} className="space-y-3 rounded-lg border p-3 sm:px-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium" title={[unit.kode_unit, unit.nama_unit].filter(Boolean).join(" — ")}>{unit.nama_unit}</p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">{unit.kode_unit} · {unit.peran === "PENGUSUL" ? "DPM utama" : "DPM terlibat"}</p>
+                  </div>
+                  <span className={`shrink-0 rounded-full px-2 py-1 text-xs ${submitted ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800"}`}>{submitted ? "Terkirim" : "Menunggu"}</span>
                 </div>
-                <span className={`shrink-0 rounded-full px-2 py-1 text-xs ${submitted ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800"}`}>{submitted ? "Terkirim" : "Menunggu"}</span>
+                <div className="flex flex-wrap items-center gap-2">
+                  {submitted && <p className="text-xs text-muted-foreground">Dikirim {formatDate(unit.alokasi_dikirim_pada)}</p>}
+                  {(isAdmin || (mayEdit && isCurrentUnit)) && (
+                    <Button type="button" variant={localDraft ? "default" : "outline"} size="sm" onClick={() => { loadUnitAllocation(unit.id); setOpen(true); }}>
+                      {localDraft ? <><Save size={14} /> Lanjutkan draft</> : submitted ? "Perbarui alokasi" : "Isi alokasi Job/RO"}
+                    </Button>
+                  )}
+                </div>
               </div>
-              {submitted && <p className="text-xs text-muted-foreground">Dikirim {formatDate(unit.alokasi_dikirim_pada)}</p>}
-              {(isAdmin || (mayEdit && isCurrentUnit)) && (
-                <Button type="button" variant="outline" size="sm" onClick={() => { loadUnitAllocation(unit.id); setOpen(true); }}>
-                  {submitted ? "Perbarui alokasi" : "Isi alokasi Job/RO"}
-                </Button>
-              )}
+
+              {localDraft && <div className="rounded-md border border-amber-200 bg-amber-50/50 px-3 py-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <Clock3 size={14} className="shrink-0 text-amber-700" />
+                    <p className="text-xs font-semibold text-amber-950">Draft lokal tersimpan di browser ini</p>
+                    <span className="text-xs text-muted-foreground">{formatDate(localDraft.disimpan_pada)} · {localDraft.jobs.length} Job · {localDraftRoCount} RO</span>
+                  </div>
+                  {(isAdmin || (mayEdit && isCurrentUnit)) && <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs text-muted-foreground" onClick={() => clearLocalAllocationDraft(unit.id)}>Hapus draft</Button>}
+                </div>
+                {localDraft.jobs.length > 0 && <div className="mt-2 divide-y border-t border-amber-200/70">
+                  {localDraft.jobs.map((job, index) => <div key={job.key} className="grid gap-1 py-2 text-xs sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_auto] sm:items-center sm:gap-3">
+                    <div className="min-w-0">
+                      <p className="truncate font-medium text-foreground">{job.nomor_job || `Job ${String(index + 1).padStart(2, "0")}`} · {job.nama_job || "Nama Job belum diisi"}</p>
+                      <p className="truncate text-muted-foreground">{job.ros.length ? job.ros.map((ro) => maks.find((mak) => mak.id === ro.mak_id)?.nama_mak || (ro.mak_id ? "MAK terpilih" : "MAK belum dipilih")).join(", ") : "Belum ada rincian RO"}</p>
+                    </div>
+                    <p className="truncate text-muted-foreground">{job.ros.map((ro) => formatRupiah(Number(ro.plafon) || 0)).join(" + ") || "Plafon belum diisi"}</p>
+                    {isLeadUnit && <p className="font-semibold tabular-nums sm:text-right">Alokasi {formatRupiah(Number(job.nilai_alokasi) || 0)}</p>}
+                  </div>)}
+                </div>}
+              </div>}
+
+              {unitJobs.length > 0 ? (
+                <details open className="group overflow-hidden rounded-lg border bg-muted/10">
+                  <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-sm hover:bg-muted/30 [&::-webkit-details-marker]:hidden">
+                    <span className="font-medium">Rincian Job dan RO</span>
+                    <span className="flex items-center gap-2 text-xs text-muted-foreground">
+                      {unitJobs.length} Job · {unitRoCount} RO
+                      <ChevronDown size={16} className="transition-transform group-open:rotate-180" />
+                    </span>
+                  </summary>
+                  <div className="space-y-3 border-t p-3">
+                    {unitJobs.map((job) => {
+                      const jobRos = job.ro_list?.length ? job.ro_list : (project.ro_list ?? []).filter((ro) => ro.job_proyek_id === job.id || ro.nomor_job === job.nomor_job);
+                      const directCost = jobRos.reduce((sum, ro) => sum + Number(ro.plafon ?? 0), 0);
+                      const allocation = Number(job.nilai_alokasi ?? job.ringkasan_keuangan?.nilai_alokasi ?? 0);
+                      const margin = Number(job.ringkasan_keuangan?.margin ?? allocation - directCost);
+                      const marginPercent = allocation > 0
+                        ? Number(job.ringkasan_keuangan?.persentase_margin ?? (margin / allocation) * 100)
+                        : null;
+
+                      return (
+                        <section key={job.id} className="overflow-hidden rounded-md border bg-background">
+                          <div className="flex flex-wrap items-start justify-between gap-2 border-b px-3 py-2.5">
+                            <div className="min-w-0">
+                              <p className="text-sm font-semibold">{job.nomor_job}</p>
+                              <p className="mt-0.5 text-sm text-muted-foreground">{job.nama_job || "Nama Job belum diisi"}</p>
+                            </div>
+                            {job.kategori_job && <span className="rounded-full bg-muted px-2 py-1 text-xs text-muted-foreground">{categories.find(([value]) => value === job.kategori_job)?.[1] ?? job.kategori_job}</span>}
+                          </div>
+
+                          <dl className="grid gap-2 border-b bg-muted/10 px-3 py-2 sm:grid-cols-3">
+                            <div><dt className="text-xs text-muted-foreground">Nilai alokasi Job</dt><dd className="mt-0.5 text-sm font-medium">{formatRupiah(allocation)}</dd></div>
+                            <div><dt className="text-xs text-muted-foreground">Total plafon RO</dt><dd className="mt-0.5 text-sm font-medium">{formatRupiah(directCost)}</dd></div>
+                            <div><dt className="text-xs text-muted-foreground">Margin Job</dt><dd className={`mt-0.5 text-sm font-medium ${margin < 0 ? "text-destructive" : "text-emerald-700"}`}>{formatRupiah(margin)} <span className="font-normal text-muted-foreground">({marginPercent === null ? "belum dihitung" : `${marginPercent.toFixed(2)}%`})</span></dd></div>
+                          </dl>
+
+                          {jobRos.length > 0 ? (
+                            <div className="divide-y">
+                              {jobRos.map((ro) => {
+                                const mak = ro.mak ?? maks.find((row) => row.id === ro.mak_id);
+                                const makLabel = [mak?.kode_mak, mak?.nama_mak].filter(Boolean).join(" - ") || "MAK belum tersedia";
+                                const responsibleUnit = participants.find((participant) => participant.id === ro.unit_penanggung_jawab_id);
+                                const collaborators = (ro.unit_kolaborasi_ids ?? []).map((id) => participants.find((participant) => participant.id === id)?.nama_unit).filter(Boolean);
+                                return (
+                                  <div key={ro.id} className="grid gap-1 px-3 py-2 text-sm sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-3">
+                                    <div className="min-w-0">
+                                      <p className="truncate font-medium">{makLabel}</p>
+                                      <p className="text-xs text-muted-foreground">{responsibleUnit?.nama_unit ? `DPM penanggung jawab: ${responsibleUnit.nama_unit}` : ro.pj ? `Penanggung jawab: ${ro.pj}` : "Penanggung jawab belum diisi"}{collaborators.length > 0 ? ` | Kolaborasi: ${collaborators.join(", ")}` : ""}</p>
+                                    </div>
+                                    <p className="font-medium tabular-nums sm:text-right">{formatRupiah(Number(ro.plafon ?? 0))}</p>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          ) : (
+                            <p className="px-3 py-3 text-sm text-muted-foreground">Belum ada rincian RO pada Job ini.</p>
+                          )}
+                        </section>
+                      );
+                    })}
+                  </div>
+                </details>
+              ) : submitted ? (
+                <p className="rounded-md bg-muted/20 px-3 py-2 text-xs text-muted-foreground">Alokasi sudah dikirim, tetapi rincian Job dan RO belum tersedia pada data proyek.</p>
+              ) : null}
             </article>
           );
         })}
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-muted/30 px-3 py-2 text-sm">
-        <p className="text-muted-foreground">Total plafon RO saat ini: <strong className="text-foreground">{formatRupiah(jobTotals)}</strong>.</p>
+        <p className="text-muted-foreground">Direct Cost dari seluruh plafon RO: <strong className="text-foreground">{formatRupiah(jobTotals)}</strong>.</p>
         {isSubmitter && (
           <Button type="button" size="sm" disabled={!readyToSubmit || submitFinal.isPending} onClick={() => void submitFinal.mutateAsync().catch(() => undefined)}>
             {submitFinal.isPending ? <LoaderCircle className="animate-spin" size={15} /> : <Send size={15} />}
@@ -443,62 +714,89 @@ export function ProjectDpmAllocationSection({
         )}
       </div>
       {isSubmitter && !allSubmitted && <p className="text-xs text-amber-800">Menunggu alokasi dari {pendingUnits.length} unit DPM.</p>}
-      {allSubmitted && !persistedProjectInfoReady && <p className="text-xs text-amber-800">DPM utama perlu melengkapi informasi kontrak, Direct Cost, nilai proyek, dan termin.</p>}
-      {allSubmitted && !savedTotalsMatch && <p className="text-xs text-destructive">Total plafon seluruh RO harus sama dengan Direct Cost. Nilai saat ini: plafon RO {formatRupiah(jobTotals)} dan Direct Cost {formatRupiah(persistedDirectCost)}.</p>}
+      {allSubmitted && !persistedProjectInfoReady && <p className="text-xs text-amber-800">DPM utama perlu melengkapi informasi kontrak, pembagian nilai per Job, dan rencana termin.</p>}
+      {allSubmitted && !savedTotalsMatch && <p className="text-xs text-destructive">Periksa total alokasi nilai Job dan Direct Cost yang dihitung dari seluruh plafon RO.</p>}
 
       <Modal
         open={open}
-        onClose={() => !saveAllocation.isPending && !uploadContract.isPending && !uploadRab.isPending && setOpen(false)}
+        onClose={requestCloseAllocation}
         title="Isi alokasi Job dan RO"
         description="Nomor Job dibuat oleh sistem. RO yang memakai Job yang sama akan tercatat sebagai split alokasi."
         size="xl"
         bodyClassName="space-y-4"
         footer={<>
-          <Button type="button" variant="outline" disabled={allocationSavePending} onClick={() => setOpen(false)}>Batal</Button>
+          {!allocationFieldsValid && <p className="mr-auto min-w-0 flex-1 basis-full text-xs font-medium text-rose-800 sm:basis-auto">Belum bisa disimpan: {visibleValidationIssues[0] ?? "Periksa data wajib yang ditandai."}</p>}
+          {allocationFieldsValid && (uploadContract.isPending || uploadRab.isPending) && <p className="mr-auto min-w-0 flex-1 basis-full text-xs font-medium text-rose-800 sm:basis-auto">Tunggu unggahan dokumen proyek selesai.</p>}
+          <Button type="button" variant="outline" disabled={allocationSavePending} onClick={requestCloseAllocation}>Batal</Button>
           <Button type="button" disabled={!allocationFieldsValid || allocationSavePending} onClick={submitAllocation}>{saveAllocation.isPending && <LoaderCircle className="animate-spin" size={15} />} {isLeadUnit ? "Simpan data proyek & alokasi" : "Kirim alokasi unit"}</Button>
         </>}
       >
-        <section className="space-y-2 rounded-lg border bg-muted/20 p-3">
-          <p className="text-sm font-medium">Unit DPM</p>
-          {isAdmin ? <FilterCombobox options={participantsAsOptions} value={targetUnitId} onValueChange={loadUnitAllocation} label="Pilih unit DPM" /> : <p className="text-sm text-muted-foreground">{selectedUnitLabel}</p>}
-          <p className="text-xs text-muted-foreground">RO yang dibuat pada formulir ini otomatis dimiliki unit tersebut.</p>
-        </section>
-
-        {isLeadUnit && <section className="space-y-3 rounded-lg border border-violet-200 bg-violet-50/40 p-4">
+        <section className="space-y-4 rounded-lg border p-4">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
-              <h3 className="text-sm font-semibold">DPM yang terlibat dalam proyek</h3>
-              <p className="mt-1 text-xs text-muted-foreground">Tambahkan DPM kolaborator di sini. DPM yang tercantum kemudian tersedia pada pilihan kolaborasi tiap RO.</p>
+              <h3 className="text-sm font-semibold">Unit DPM dalam proyek</h3>
+              <p className="mt-1 text-xs text-muted-foreground">Pilih unit yang sedang mengisi alokasi, lalu tambahkan unit kolaborator bila diperlukan.</p>
             </div>
-            <span className="rounded-full bg-background px-2 py-1 text-xs text-muted-foreground">{participantsAsOptions.length} DPM</span>
+            <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground">{participantsAsOptions.length} unit</span>
           </div>
-          <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] sm:items-end">
-            <label className="grid gap-1.5 text-sm font-medium">
-              <span>Tambah DPM kolaborator</span>
-              {unitsLoading ? (
-                <span className="flex h-9 items-center gap-2 rounded-md border bg-background px-3 text-xs font-normal text-muted-foreground"><LoaderCircle size={14} className="animate-spin" /> Memuat daftar DPM…</span>
-              ) : unitsError ? (
-                <span className="flex h-9 items-center justify-between gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 text-xs font-normal text-amber-900"><span>Daftar DPM belum dapat dimuat.</span><Button type="button" size="sm" variant="outline" onClick={reloadUnits}>Coba lagi</Button></span>
-              ) : units.length === 0 ? (
-                <span className="flex h-9 items-center justify-between gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 text-xs font-normal text-amber-900"><span>Belum ada unit DPM yang tersedia.</span><Button type="button" size="sm" variant="outline" onClick={reloadUnits}>Muat ulang</Button></span>
-              ) : availableProjectCollaborators.length > 0 ? (
-                <FilterCombobox options={availableProjectCollaborators} value="" onValueChange={addProjectCollaborator} label="Pilih DPM untuk ditambahkan" />
-              ) : (
-                <span className="flex h-9 items-center rounded-md border border-dashed bg-background px-3 text-xs font-normal text-muted-foreground">Semua DPM yang tersedia sudah terlibat.</span>
-              )}
-            </label>
-            <p className="pb-2 text-xs text-muted-foreground">Setiap DPM baru harus dipilih sebagai kolaborator pada minimal satu RO sebelum alokasi dikirim.</p>
+
+          <div className={`grid gap-3 ${isLeadUnit ? "sm:grid-cols-2" : ""}`}>
+            <div className="min-w-0 space-y-1.5 rounded-md bg-muted/30 p-3">
+              <p className="text-xs font-medium text-muted-foreground">Unit DPM yang sedang diisi</p>
+              {isAdmin ? <FilterCombobox options={participantsAsOptions} value={targetUnitId} onValueChange={loadUnitAllocation} label="Pilih unit DPM" invalid={!targetUnitId} /> : <p className="truncate text-sm font-medium">{selectedUnitLabel}</p>}
+              <p className="text-xs text-muted-foreground">RO baru pada formulir ini otomatis dimiliki unit tersebut.</p>
+            </div>
+
+            {isLeadUnit && <div className="min-w-0 space-y-1.5 rounded-md bg-muted/30 p-3">
+              <label className="grid gap-1.5 text-xs font-medium">
+                <span>Tambah DPM kolaborator</span>
+                {unitsLoading ? (
+                  <span className="flex h-10 items-center gap-2 rounded-lg border bg-background px-3 font-normal text-muted-foreground"><LoaderCircle size={14} className="animate-spin" /> Memuat daftar DPM…</span>
+                ) : unitsError ? (
+                  <span className="flex h-10 items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 font-normal text-amber-900"><span>Daftar DPM belum dapat dimuat.</span><Button type="button" size="sm" variant="outline" onClick={reloadUnits}>Coba lagi</Button></span>
+                ) : units.length === 0 ? (
+                  <span className="flex h-10 items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 font-normal text-amber-900"><span>Belum ada unit DPM yang tersedia.</span><Button type="button" size="sm" variant="outline" onClick={reloadUnits}>Muat ulang</Button></span>
+                ) : availableProjectCollaborators.length > 0 ? (
+                  <FilterCombobox options={availableProjectCollaborators} value="" onValueChange={addProjectCollaborator} label="Pilih DPM untuk ditambahkan" />
+                ) : (
+                  <span className="flex h-10 items-center rounded-lg border border-dashed bg-background px-3 font-normal text-muted-foreground">Semua DPM yang tersedia sudah terlibat.</span>
+                )}
+              </label>
+              <p className="text-xs text-muted-foreground">Setiap unit kolaborator perlu ditetapkan sebagai pemilik minimal satu Job.</p>
+            </div>}
           </div>
-          <div className="flex flex-wrap gap-2">
-            {participantsAsOptions.map((option) => {
-              const isPending = addedCollaboratorIds.includes(option.value);
-              return <div key={option.value} className={`inline-flex max-w-full items-center gap-2 rounded-full border px-3 py-1.5 text-xs ${isPending ? "border-violet-200 bg-background" : "bg-background/70"}`}>
-                <span className="max-w-[min(60vw,32rem)] truncate">{option.label}</span>
-                {isPending ? <button type="button" aria-label={`Hapus ${option.label}`} onClick={() => removeProjectCollaborator(option.value)} className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"><Trash2 size={12} /></button> : <span className="text-muted-foreground">Terdaftar</span>}
-              </div>;
-            })}
-          </div>
-        </section>}
+
+          {isLeadUnit && <div className="space-y-2 border-t pt-3">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-medium text-muted-foreground">Daftar unit terlibat</p>
+              <span className="text-xs text-muted-foreground">{participantsAsOptions.length} unit</span>
+            </div>
+            {participantsAsOptions.length ? <div className="grid gap-2 sm:grid-cols-2">
+              {participantsAsOptions.map((option) => {
+                const isPending = addedCollaboratorIds.includes(option.value);
+                const participant = participants.find((unit) => unit.id === option.value);
+                const isSubmitter = participant?.peran?.toUpperCase() === "PENGUSUL";
+                return <div key={option.value} className="flex min-w-0 items-center justify-between gap-2 rounded-md border bg-background px-3 py-2">
+                  <span className="min-w-0 truncate text-xs font-medium">{option.label}</span>
+                  <span className="flex shrink-0 items-center gap-2">
+                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${isSubmitter ? "bg-slate-100 text-slate-700" : isPending ? "bg-amber-50 text-amber-800" : "bg-emerald-50 text-emerald-700"}`}>
+                      {isSubmitter ? "Pengusul" : isPending ? "Baru" : "Kolaborator"}
+                    </span>
+                    {isPending && <Button type="button" variant="ghost" size="sm" aria-label={`Hapus ${option.label}`} title={`Hapus ${option.label}`} className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive" onClick={() => removeProjectCollaborator(option.value)}><Trash2 size={13} /></Button>}
+                  </span>
+                </div>;
+              })}
+            </div> : <p className="rounded-md border border-dashed px-3 py-4 text-center text-xs text-muted-foreground">Belum ada unit terlibat.</p>}
+          </div>}
+        </section>
+
+        {!allocationFieldsValid && <div role="status" aria-live="polite" className="space-y-2 rounded-lg border border-rose-300 bg-rose-50/80 p-3 text-rose-950">
+          <p className="text-sm font-semibold">Data belum bisa disimpan. Periksa bagian berikut:</p>
+          <ul className="grid gap-1 pl-5 text-xs leading-relaxed sm:grid-cols-2">
+            {allocationValidationIssues.slice(0, 8).map((issue) => <li key={issue} className="list-disc">{issue}</li>)}
+          </ul>
+          {allocationValidationIssues.length > 8 && <p className="text-xs font-medium">Masih ada {allocationValidationIssues.length - 8} hal lain yang perlu dilengkapi.</p>}
+        </div>}
 
         {isLeadUnit && <section className="space-y-4 rounded-lg border p-4">
           <div>
@@ -506,14 +804,14 @@ export function ProjectDpmAllocationSection({
             <p className="mt-1 text-xs text-muted-foreground">DPM utama melengkapi identitas proyek, kontrak, nilai, dan termin.</p>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className="grid gap-1.5 text-sm font-medium sm:col-span-2"><span>Nama proyek *</span><Input value={projectInfo.nama_proyek} onChange={(event) => setProjectInfo((current) => ({ ...current, nama_proyek: event.target.value }))} /></label>
-            <label className="grid gap-1.5 text-sm font-medium"><span>Nomor kontrak *</span><Input value={projectInfo.no_kontrak} readOnly className="bg-muted/30 font-mono" placeholder="Menyiapkan nomor kontrak..." /></label>
+            <label className="grid gap-1.5 text-sm font-medium sm:col-span-2"><span className={!projectInfo.nama_proyek.trim() ? "text-rose-800" : undefined}>Nama proyek *</span><Input aria-invalid={!projectInfo.nama_proyek.trim()} value={projectInfo.nama_proyek} onChange={(event) => setProjectInfo((current) => ({ ...current, nama_proyek: event.target.value }))} /></label>
+            <label className="grid gap-1.5 text-sm font-medium"><span className={!projectInfo.no_kontrak || (!project.no_kontrak && !projectInfo.no_kontrak_reservasi_id) ? "text-rose-800" : undefined}>Nomor kontrak *</span><Input aria-invalid={!projectInfo.no_kontrak || (!project.no_kontrak && !projectInfo.no_kontrak_reservasi_id)} value={projectInfo.no_kontrak} readOnly className="bg-muted/30 font-mono" placeholder="Menyiapkan nomor kontrak..." /></label>
             <p className="self-end pb-2 text-xs text-muted-foreground">Nomor dibuat otomatis untuk DPM utama.</p>
-            <label className="grid gap-1.5 text-sm font-medium"><span>Mulai kontrak</span><Input type="date" value={projectInfo.mulai_kontrak} onChange={(event) => setProjectInfo((current) => ({ ...current, mulai_kontrak: event.target.value }))} /></label>
-            <label className="grid gap-1.5 text-sm font-medium"><span>Berakhir kontrak</span><Input type="date" value={projectInfo.berakhir_kontrak} onChange={(event) => setProjectInfo((current) => ({ ...current, berakhir_kontrak: event.target.value }))} /></label>
+            <label className="grid gap-1.5 text-sm font-medium"><span className={(Boolean(projectInfo.mulai_kontrak) !== Boolean(projectInfo.berakhir_kontrak)) || Boolean(projectInfo.mulai_kontrak && projectInfo.berakhir_kontrak < projectInfo.mulai_kontrak) ? "text-rose-800" : undefined}>Mulai kontrak</span><Input type="date" aria-invalid={(Boolean(projectInfo.mulai_kontrak) !== Boolean(projectInfo.berakhir_kontrak)) || Boolean(projectInfo.mulai_kontrak && projectInfo.berakhir_kontrak < projectInfo.mulai_kontrak)} value={projectInfo.mulai_kontrak} onChange={(event) => setProjectInfo((current) => ({ ...current, mulai_kontrak: event.target.value }))} /></label>
+            <label className="grid gap-1.5 text-sm font-medium"><span className={(Boolean(projectInfo.mulai_kontrak) !== Boolean(projectInfo.berakhir_kontrak)) || Boolean(projectInfo.mulai_kontrak && projectInfo.berakhir_kontrak < projectInfo.mulai_kontrak) ? "text-rose-800" : undefined}>Berakhir kontrak</span><Input type="date" aria-invalid={(Boolean(projectInfo.mulai_kontrak) !== Boolean(projectInfo.berakhir_kontrak)) || Boolean(projectInfo.mulai_kontrak && projectInfo.berakhir_kontrak < projectInfo.mulai_kontrak)} value={projectInfo.berakhir_kontrak} onChange={(event) => setProjectInfo((current) => ({ ...current, berakhir_kontrak: event.target.value }))} /></label>
             <label className="grid gap-1.5 text-sm font-medium"><span>PJ 1</span><Input value={projectInfo.pj_1} onChange={(event) => setProjectInfo((current) => ({ ...current, pj_1: event.target.value }))} /></label>
             <label className="grid gap-1.5 text-sm font-medium"><span>PJ 2</span><Input value={projectInfo.pj_2} onChange={(event) => setProjectInfo((current) => ({ ...current, pj_2: event.target.value }))} /></label>
-            <label className="grid gap-1.5 text-sm font-medium"><span>Nilai kontrak *</span><MoneyInput value={projectInfo.nilai_kontrak} onValueChange={(value) => setProjectInfo((current) => ({ ...current, nilai_kontrak: value }))} /></label>
+            <label className="grid gap-1.5 text-sm font-medium"><span className={contractValue <= 0 ? "text-rose-800" : undefined}>Nilai kontrak *</span><MoneyInput aria-invalid={contractValue <= 0} value={projectInfo.nilai_kontrak} onValueChange={(value) => setProjectInfo((current) => ({ ...current, nilai_kontrak: value }))} /></label>
           </div>
           <div className={`space-y-2 rounded-md border p-3 transition-colors ${termsValid ? "border-emerald-200 bg-emerald-50/40" : "border-rose-300 bg-rose-50/70 ring-1 ring-rose-200"}`}>
             <div className="flex items-center justify-between gap-2">
@@ -550,90 +848,106 @@ export function ProjectDpmAllocationSection({
           </div>
         </section>}
 
-        <section className="space-y-3 rounded-lg border bg-muted/20 p-4">
-          <div>
-            <h3 className="text-sm font-semibold">Direct Cost dan margin</h3>
-            <p className="mt-1 text-xs text-muted-foreground">Margin dihitung dari nilai kontrak dikurangi Direct Cost.</p>
-          </div>
-          {isLeadUnit ? (
-            <fieldset className="space-y-2">
-              <legend className="text-sm font-medium">Metode Direct Cost *</legend>
-              <div className="grid gap-2 sm:grid-cols-2">
-                <label className={`flex cursor-pointer items-start gap-2 rounded-md border p-3 text-sm ${projectInfo.direct_cost_mode === "OTOMATIS" ? "border-primary bg-primary/5" : "bg-background"}`}>
-                  <input type="radio" name="direct-cost-mode" value="OTOMATIS" checked={projectInfo.direct_cost_mode === "OTOMATIS"} onChange={() => setProjectInfo((current) => ({ ...current, direct_cost_mode: "OTOMATIS" }))} className="mt-0.5 accent-primary" />
-                  <span><span className="block font-medium">Otomatis dari plafon RO</span><span className="mt-0.5 block text-xs text-muted-foreground">Nilai Direct Cost mengikuti jumlah plafon semua RO.</span></span>
-                </label>
-                <label className={`flex cursor-pointer items-start gap-2 rounded-md border p-3 text-sm ${projectInfo.direct_cost_mode === "MANUAL" ? "border-primary bg-primary/5" : "bg-background"}`}>
-                  <input type="radio" name="direct-cost-mode" value="MANUAL" checked={projectInfo.direct_cost_mode === "MANUAL"} onChange={() => setProjectInfo((current) => ({ ...current, direct_cost_mode: "MANUAL", total_direct_cost: String(plannedDirectCost) }))} className="mt-0.5 accent-primary" />
-                  <span><span className="block font-medium">Input manual</span><span className="mt-0.5 block text-xs text-muted-foreground">Jumlah plafon seluruh RO wajib sama dengan nilai ini.</span></span>
-                </label>
-              </div>
-            </fieldset>
-          ) : (
-            <p className="rounded-md border bg-background px-3 py-2 text-sm">Metode: <strong>{projectInfo.direct_cost_mode === "MANUAL" ? "Input manual" : "Otomatis dari plafon RO"}</strong></p>
-          )}
-          <div className="grid gap-3">
-            {projectInfo.direct_cost_mode === "MANUAL" && isLeadUnit ? (
-              <label className="grid gap-1.5 text-sm font-medium"><span>Direct Cost manual *</span><MoneyInput value={projectInfo.total_direct_cost} onValueChange={(value) => setProjectInfo((current) => ({ ...current, total_direct_cost: value }))} /></label>
-            ) : (
-              <div className="grid gap-1.5 text-sm font-medium"><span>Direct Cost</span><MoneyInput value={String(directCostValue)} onValueChange={() => undefined} readOnly /></div>
-            )}
-          </div>
-          <div className="grid gap-3 rounded-md border bg-background p-3 sm:grid-cols-3">
-            <div><p className="text-xs text-muted-foreground">Nilai kontrak</p><p className="mt-1 text-sm font-semibold tabular-nums">{formatRupiah(contractValue)}</p></div>
+        <section className="relative isolate space-y-4 overflow-hidden rounded-xl border border-sky-200 bg-gradient-to-br from-sky-50/80 via-background to-emerald-50/60 p-4 shadow-sm sm:p-5">
+          <div className="pointer-events-none absolute -right-12 -top-16 -z-10 size-48 rounded-full bg-sky-100/70 blur-3xl" />
+          <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <p className="text-xs text-muted-foreground">Direct Cost · {projectInfo.direct_cost_mode === "MANUAL" ? "Manual" : "Otomatis"}</p>
-              <p className="mt-1 text-sm font-semibold tabular-nums">{formatRupiah(directCostValue)}</p>
+              <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-sky-800">Ringkasan anggaran</p>
+              <h3 className="mt-1 text-base font-semibold">Nilai proyek</h3>
+              <p className="mt-1 max-w-3xl text-xs leading-relaxed text-muted-foreground">Nilai kontrak dibagi ke Job. Direct Cost saat ini dihitung dari plafon RO yang sudah diisi dan dapat berubah saat DPM lain melengkapi alokasinya; margin adalah nilai kontrak dikurangi Direct Cost saat ini.</p>
             </div>
-            <div>
-              <p className="text-xs text-muted-foreground">Margin</p>
-              <p className={`mt-1 text-sm font-semibold tabular-nums ${totalMargin < 0 ? "text-destructive" : "text-emerald-700"}`}>{formatRupiah(totalMargin)}</p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                {marginOfProjectPercent === null
-                  ? "Persentase belum tersedia karena nilai proyek masih Rp 0."
-                  : `${marginOfProjectPercent.toFixed(2)}% dari nilai proyek`}
-              </p>
+            <span className="rounded-full border border-sky-200 bg-white/80 px-3 py-1 text-[11px] font-medium text-sky-900">Kontrak = Direct Cost + Margin</span>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="min-w-0 rounded-lg border border-slate-200 border-t-2 border-t-slate-500 bg-white/90 p-3.5 shadow-sm sm:p-4">
+              <p className="text-xs font-medium text-muted-foreground">Nilai kontrak</p>
+              <p className="mt-2 break-words text-xl font-bold tracking-tight tabular-nums text-slate-950 sm:text-2xl">{formatRupiah(contractValue)}</p>
+              <p className="mt-1 text-[11px] text-muted-foreground">Nilai dasar pembagian proyek</p>
+            </div>
+            <div className="min-w-0 rounded-lg border border-sky-200 border-t-2 border-t-sky-600 bg-sky-50/80 p-3.5 shadow-sm sm:p-4">
+              <p className="text-xs font-medium text-sky-900">Direct Cost saat ini</p>
+              <p className="mt-2 break-words text-xl font-bold tracking-tight tabular-nums text-sky-950 sm:text-2xl">{formatRupiah(plannedDirectCost)}</p>
+              <p className="mt-1 text-[11px] text-sky-800">{directCostOfProjectPercent === null ? "Persentase tersedia setelah nilai kontrak diisi" : `${directCostOfProjectPercent.toFixed(2)}% dari nilai kontrak`}</p>
+            </div>
+            <div className={`min-w-0 rounded-lg border border-t-2 bg-white/90 p-3.5 shadow-sm sm:p-4 ${totalMargin < 0 ? "border-rose-200 border-t-rose-600" : "border-emerald-200 border-t-emerald-600"}`}>
+              <p className={`text-xs font-medium ${totalMargin < 0 ? "text-rose-900" : "text-emerald-900"}`}>Margin proyek</p>
+              <p className={`mt-2 break-words text-xl font-bold tracking-tight tabular-nums sm:text-2xl ${totalMargin < 0 ? "text-rose-700" : "text-emerald-700"}`}>{formatRupiah(totalMargin)}</p>
+              <p className={`mt-1 text-[11px] ${totalMargin < 0 ? "text-rose-800" : "text-emerald-800"}`}>{marginOfProjectPercent === null ? "Persentase tersedia setelah nilai kontrak diisi" : `${marginOfProjectPercent.toFixed(2)}% dari nilai kontrak`}</p>
             </div>
           </div>
-          {projectInfo.direct_cost_mode === "MANUAL" && directCostValue !== plannedDirectCost ? (
-            <p className="text-xs text-amber-800">Plafon RO {plannedDirectCost < directCostValue ? "belum mencapai" : "melebihi"} Direct Cost sebesar {formatRupiah(Math.abs(directCostValue - plannedDirectCost))}. Samakan nilainya sebelum mengirim proyek ke pemeriksaan.</p>
-          ) : (
-            <p className={`text-xs ${totalMargin < 0 ? "text-destructive" : "text-muted-foreground"}`}>
-              {totalMargin < 0 ? "Direct Cost tidak boleh melebihi nilai kontrak." : projectInfo.direct_cost_mode === "MANUAL" ? "Total plafon RO sudah sama dengan Direct Cost manual." : "Direct Cost otomatis dihitung dari total plafon seluruh RO."}
-            </p>
-          )}
+
+          <div className="rounded-lg border border-white/80 bg-white/75 px-3.5 py-3">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <span className="font-medium text-slate-700">Komposisi nilai kontrak</span>
+              <span className="text-muted-foreground">100% nilai proyek</span>
+            </div>
+            <div className="flex h-3.5 overflow-hidden rounded-full bg-slate-200" role="img" aria-label={`Komposisi: Direct Cost ${directCostOfProjectPercent === null ? 0 : directCostOfProjectPercent.toFixed(2)} persen, margin ${marginOfProjectPercent === null ? 0 : marginOfProjectPercent.toFixed(2)} persen`}>
+              <div className="h-full bg-sky-600 transition-[width]" style={{ width: `${directCostBarWidth}%` }} />
+              <div className="h-full bg-emerald-500 transition-[width]" style={{ width: `${marginBarWidth}%` }} />
+            </div>
+            <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-[11px] text-muted-foreground">
+              <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full bg-sky-600" />Direct Cost</span>
+              <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full bg-emerald-500" />Margin</span>
+            </div>
+          </div>
+          {isLeadUnit && <div className={`flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm ${totalJobAllocation === contractValue && contractValue > 0 ? "border-emerald-200 bg-emerald-50/60 text-emerald-800" : "border-rose-300 bg-rose-50/80 text-rose-900"}`}>
+            <span>Total alokasi nilai Job</span>
+            <strong className="tabular-nums">{formatRupiah(totalJobAllocation)} / {formatRupiah(contractValue)}</strong>
+            <span className="text-xs">{totalJobAllocation === contractValue && contractValue > 0 ? "Pembagian nilai kontrak seimbang" : `Selisih ${formatRupiah(contractValue - totalJobAllocation)} untuk dibagi atau disesuaikan`}</span>
+          </div>}
+          {totalMargin < 0 && <p className="text-xs text-amber-800">Direct Cost saat ini lebih besar dari alokasi nilai proyek. Kondisi ini tetap dapat dikirim untuk ditinjau pada tahap validasi.</p>}
         </section>
 
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div><h3 className="text-sm font-semibold">Job dan alokasi RO</h3><p className="text-xs text-muted-foreground">Gunakan Job baru atau pilih Job untuk berbagi nomor Job dengan unit lain.</p></div>
-          <Button type="button" size="sm" variant="outline" onClick={addJob}><Plus size={14} /> Tambah Job</Button>
+          <div><h3 className="text-sm font-semibold">Job dan alokasi RO</h3><p className="text-xs text-muted-foreground">Setiap Job memiliki satu DPM pemilik dan dapat memuat beberapa RO.</p></div>
+          {isLeadUnit && <Button type="button" size="sm" variant="outline" onClick={addJob}><Plus size={14} /> Tambah Job</Button>}
         </div>
 
         {jobs.map((job, index) => {
           const selectedExisting = existingJobs.find((item) => item.id === job.job_proyek_id);
+          const jobOwnedHere = job.unit_pemilik_id === targetUnitId;
+          const savedDirectCost = (selectedExisting?.ro_list ?? []).reduce((sum, ro) => sum + Number(ro.plafon ?? 0), 0);
+          const jobDirectCost = jobOwnedHere
+            ? job.ros.reduce((sum, ro) => sum + (Number(ro.plafon) || 0), 0)
+            : savedDirectCost;
+          const jobAllocation = Number(job.nilai_alokasi) || 0;
+          const jobMargin = jobAllocation - jobDirectCost;
+          const jobMarginPercent = jobAllocation > 0 ? (jobMargin / jobAllocation) * 100 : null;
+          const owner = participantsAsOptions.find((option) => option.value === job.unit_pemilik_id);
+          const ownerHasSavedRos = Boolean(selectedExisting?.ro_list?.length);
           return (
-            <article key={job.key} className="space-y-3 rounded-lg border p-3">
-              <div className="flex items-center justify-between gap-2"><h4 className="text-sm font-semibold">Job {String(index + 1).padStart(2, "0")}</h4>{jobs.length > 1 && <Button type="button" variant="ghost" size="sm" onClick={() => setJobs((current) => current.filter((item) => item.key !== job.key))}><Trash2 size={14} /> Hapus</Button>}</div>
-              <label className="grid gap-1.5 text-sm font-medium"><span>Nomor Job bersama</span>
-                <select className="h-9 rounded-md border bg-background px-3 text-sm font-normal" value={job.job_proyek_id} onChange={(event) => {
-                  const selected = existingJobs.find((item) => item.id === event.target.value);
-                  if (selected) setJobs((current) => current.map((item) => item.key === job.key ? { ...item, job_proyek_id: selected.id, nomor_job: selected.nomor_job, nama_job: selected.nama_job ?? "", kategori_job: selected.kategori_job ?? "" } : item));
-                  else { const next = { ...job, job_proyek_id: "", nomor_job: undefined, nama_job: "", kategori_job: "", nomor_job_reservasi_id: undefined }; setJobs((current) => current.map((item) => item.key === job.key ? next : item)); void reserveJobNumber(job.key); }
-                }}>
-                  <option value="">Buat Job baru</option>
-                  {existingJobs.filter((item) => !jobs.some((other) => other.key !== job.key && other.job_proyek_id === item.id)).map((item) => <option key={item.id} value={item.id}>{item.nomor_job} · {item.nama_job ?? "Job proyek"}</option>)}
-                </select>
-              </label>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="grid gap-1.5 text-sm font-medium"><span>Nomor Job</span><Input readOnly value={selectedExisting?.nomor_job ?? job.nomor_job ?? "Menyiapkan nomor..."} className="bg-muted/30 font-mono" /></label>
-                {!job.job_proyek_id && <>
-                  <label className="grid gap-1.5 text-sm font-medium"><span>Nama Job *</span><Input value={job.nama_job} onChange={(event) => updateJob(job.key, "nama_job", event.target.value)} /></label>
-                  <label className="grid gap-1.5 text-sm font-medium"><span>Kategori Job *</span><select className="h-9 rounded-md border bg-background px-3 text-sm font-normal" value={job.kategori_job} onChange={(event) => updateJob(job.key, "kategori_job", event.target.value)}><option value="">Pilih kategori</option>{categories.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-                </>}
-                {job.job_proyek_id && <div className="self-end text-sm text-muted-foreground">{selectedExisting?.nama_job} · {selectedExisting?.kategori_job}</div>}
+            <article key={job.key} className="space-y-3 rounded-lg border p-3 sm:p-4">
+              <div className="flex flex-wrap items-start justify-between gap-2 border-b pb-3">
+                <div className="min-w-0">
+                  <h4 className="text-sm font-semibold">Job {String(index + 1).padStart(2, "0")}</h4>
+                  <p className={`mt-0.5 break-all font-mono text-xs ${!job.job_proyek_id && !job.nomor_job_reservasi_id ? "font-medium text-rose-800" : "text-muted-foreground"}`}>{selectedExisting?.nomor_job ?? job.nomor_job ?? "Menyiapkan nomor Job…"}</p>
+                </div>
+                {isLeadUnit && !job.job_proyek_id && jobs.length > 1 && <Button type="button" variant="ghost" size="sm" onClick={() => setJobs((current) => current.filter((item) => item.key !== job.key))}><Trash2 size={14} /> Hapus Job</Button>}
               </div>
 
-              {job.ros.map((ro, roIndex) => {
+              {isLeadUnit && <div className="grid gap-3 sm:grid-cols-2">
+                <label className="grid min-w-0 gap-1.5 text-sm font-medium">
+                  <span className={!job.unit_pemilik_id || !participantIds.has(job.unit_pemilik_id) ? "text-rose-800" : undefined}>DPM pemilik Job *</span>
+                  {ownerHasSavedRos
+                    ? <div className="flex min-h-9 items-center rounded-md border bg-muted/30 px-3 text-sm font-normal">{owner?.label ?? "DPM tidak ditemukan"}</div>
+                    : <FilterCombobox options={participantsAsOptions} value={job.unit_pemilik_id} onValueChange={(value) => changeJobOwner(job.key, value)} label="Pilih DPM pemilik" invalid={!job.unit_pemilik_id || !participantIds.has(job.unit_pemilik_id)} />}
+                  {ownerHasSavedRos && <span className="text-xs text-muted-foreground">Pemilik dikunci karena Job ini sudah memiliki alokasi RO.</span>}
+                </label>
+                <label className="grid min-w-0 gap-1.5 text-sm font-medium"><span className={Number(job.nilai_alokasi) <= 0 ? "text-rose-800" : undefined}>Nilai alokasi Job *</span><MoneyInput aria-label="Nilai alokasi Job" aria-invalid={Number(job.nilai_alokasi) <= 0} value={job.nilai_alokasi} onValueChange={(value) => updateJob(job.key, "nilai_alokasi", value)} /></label>
+              </div>}
+
+              {!isLeadUnit && <div className="grid gap-3 sm:grid-cols-2">
+                <div className="min-w-0"><p className="text-xs text-muted-foreground">DPM pemilik Job</p><p className="mt-1 truncate text-sm font-medium">{owner?.label ?? selectedExisting?.unit_pemilik?.nama_unit ?? "DPM belum ditentukan"}</p></div>
+                <div><p className="text-xs text-muted-foreground">Nilai alokasi Job</p><p className="mt-1 text-sm font-semibold tabular-nums">{formatRupiah(jobAllocation)}</p></div>
+              </div>}
+
+              {jobOwnedHere ? <>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="grid min-w-0 gap-1.5 text-sm font-medium"><span className={!job.nama_job.trim() ? "text-rose-800" : undefined}>Nama Job *</span><Input aria-invalid={!job.nama_job.trim()} value={job.nama_job} onChange={(event) => updateJob(job.key, "nama_job", event.target.value)} /></label>
+                  <label className="grid min-w-0 gap-1.5 text-sm font-medium"><span className={!job.kategori_job ? "text-rose-800" : undefined}>Kategori Job *</span><FilterCombobox options={categoryOptions} value={job.kategori_job} onValueChange={(value) => updateJob(job.key, "kategori_job", value)} label="Pilih kategori" invalid={!job.kategori_job} /></label>
+                </div>
+                {job.ros.map((ro, roIndex) => {
                 const collaborators = participantsAsOptions.filter((option, optionIndex, options) =>
                   option.value !== targetUnitId &&
                   !ro.unit_kolaborasi_ids.includes(option.value) &&
@@ -643,20 +957,20 @@ export function ProjectDpmAllocationSection({
                   <div className="flex items-center justify-between"><p className="text-sm font-medium">Alokasi RO {String(roIndex + 1).padStart(2, "0")}</p>{job.ros.length > 1 && <Button type="button" variant="ghost" size="sm" onClick={() => setJobs((current) => current.map((item) => item.key === job.key ? { ...item, ros: item.ros.filter((row) => row.key !== ro.key) } : item))}><Trash2 size={13} /> Hapus RO</Button>}</div>
                   <div className="grid gap-3 sm:grid-cols-2">
                     <label className="grid gap-1.5 text-sm font-medium">
-                      <span>MAK *</span>
+                      <span className={!ro.mak_id ? "text-rose-800" : undefined}>MAK *</span>
                       {maksLoading ? (
                         <span className="flex h-9 items-center gap-2 rounded-md border bg-background px-3 text-xs font-normal text-muted-foreground"><LoaderCircle size={14} className="animate-spin" /> Memuat daftar MAK...</span>
                       ) : maksError ? (
                         <span className="flex h-9 items-center justify-between gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 text-xs font-normal text-amber-900"><span>Daftar MAK belum dapat dimuat.</span><Button type="button" size="sm" variant="outline" onClick={reloadMaks}>Coba lagi</Button></span>
                       ) : makOptions.length ? (
-                        <FilterCombobox options={makOptions} value={ro.mak_id} onValueChange={(value) => updateRo(job.key, ro.key, "mak_id", value)} label="Pilih MAK" />
+                        <FilterCombobox options={makOptions} value={ro.mak_id} onValueChange={(value) => updateRo(job.key, ro.key, "mak_id", value)} label="Pilih MAK" invalid={!ro.mak_id} />
                       ) : (
                         <span className="flex h-9 items-center rounded-md border border-dashed bg-background px-3 text-xs font-normal text-muted-foreground">Belum ada data MAK aktif.</span>
                       )}
                     </label>
-                    <label className="grid gap-1.5 text-sm font-medium"><span>Plafon RO *</span><MoneyInput aria-label="Plafon RO" value={ro.plafon} onValueChange={(value) => updateRo(job.key, ro.key, "plafon", value)} /></label>
+                    <label className="grid gap-1.5 text-sm font-medium"><span className={Number(ro.plafon) <= 0 ? "text-rose-800" : undefined}>Plafon RO *</span><MoneyInput aria-label="Plafon RO" aria-invalid={Number(ro.plafon) <= 0} value={ro.plafon} onValueChange={(value) => updateRo(job.key, ro.key, "plafon", value)} /></label>
                     <label className="grid gap-1.5 text-sm font-medium"><span>Rekening tujuan</span><FilterCombobox options={accountOptions} value={ro.rekening_id} onValueChange={(value) => updateRo(job.key, ro.key, "rekening_id", value)} label="Pilih rekening (opsional)" /></label>
-                    <label className="grid gap-1.5 text-sm font-medium"><span>DPM penanggung jawab RO *</span><FilterCombobox options={participantsAsOptions} value={ro.unit_penanggung_jawab_id} onValueChange={(value) => updateRo(job.key, ro.key, "unit_penanggung_jawab_id", value)} label="Pilih DPM penanggung jawab" /></label>
+                    <label className="grid gap-1.5 text-sm font-medium"><span className={!participantIds.has(ro.unit_penanggung_jawab_id) ? "text-rose-800" : undefined}>DPM penanggung jawab RO *</span><FilterCombobox options={participantsAsOptions} value={ro.unit_penanggung_jawab_id} onValueChange={(value) => updateRo(job.key, ro.key, "unit_penanggung_jawab_id", value)} label="Pilih DPM penanggung jawab" invalid={!participantIds.has(ro.unit_penanggung_jawab_id)} /></label>
                     <div className="grid gap-1.5 text-sm font-medium">
                       <span>Unit kolaborasi RO</span>
                       <FilterCombobox
@@ -666,54 +980,33 @@ export function ProjectDpmAllocationSection({
                         label="Pilih DPM yang sudah ditambahkan"
                       />
                       <p className="text-xs text-muted-foreground">Hanya DPM yang sudah terlibat di proyek yang dapat dipilih.</p>
-                      {ro.unit_kolaborasi_ids.length > 0 && <p className="text-xs text-muted-foreground">{ro.unit_kolaborasi_ids.map((id) => participantsAsOptions.find((option) => option.value === id)?.label ?? units.find((unit) => unit.id === id)?.nama_unit ?? id).join(" · ")}</p>}
+                      {ro.unit_kolaborasi_ids.length > 0 && <div className="flex flex-wrap gap-1.5">
+                        {ro.unit_kolaborasi_ids.map((id) => {
+                          const label = participantsAsOptions.find((option) => option.value === id)?.label ?? units.find((unit) => unit.id === id)?.nama_unit ?? id;
+                          return <span key={id} className="inline-flex max-w-full items-center gap-1 rounded-full border bg-background px-2 py-1 text-xs text-muted-foreground">
+                            <span className="max-w-[min(24rem,65vw)] truncate">{label}</span>
+                            <Button type="button" variant="ghost" size="sm" aria-label={`Hapus unit kolaborasi ${label}`} title={`Hapus ${label}`} className="h-5 w-5 shrink-0 p-0 text-muted-foreground hover:text-destructive" onClick={() => removeRoCollaborator(job.key, ro.key, id)}>
+                              <Trash2 size={12} />
+                            </Button>
+                          </span>;
+                        })}
+                      </div>}
                     </div>
                   </div>
                 </div>;
-              })}
-              <Button type="button" variant="outline" size="sm" onClick={() => addRo(job.key)}><Plus size={14} /> Tambah RO split</Button>
+                })}
+                <div className="grid gap-2 rounded-md border bg-muted/20 p-3 sm:grid-cols-3">
+                  <div><p className="text-xs text-muted-foreground">Nilai alokasi Job</p><p className="mt-1 text-sm font-semibold tabular-nums">{formatRupiah(jobAllocation)}</p></div>
+                  <div><p className="text-xs text-muted-foreground">Direct Cost</p><p className="mt-1 text-sm font-semibold tabular-nums">{formatRupiah(jobDirectCost)}</p></div>
+                  <div><p className="text-xs text-muted-foreground">Margin Job</p><p className={`mt-1 text-sm font-semibold tabular-nums ${jobMargin < 0 ? "text-destructive" : "text-emerald-700"}`}>{formatRupiah(jobMargin)}</p><p className="mt-0.5 text-xs text-muted-foreground">{jobMarginPercent === null ? "Persentase tersedia setelah alokasi Job diisi" : `${jobMarginPercent.toFixed(2)}% dari nilai alokasi Job`}</p></div>
+                </div>
+                <Button type="button" variant="outline" size="sm" onClick={() => addRo(job.key)}><Plus size={14} /> Tambah RO</Button>
+              </> : <div className="rounded-md border border-dashed bg-muted/20 px-3 py-3 text-sm text-muted-foreground">
+                Job ini ditugaskan kepada <span className="font-medium text-foreground">{owner?.label ?? "DPM terpilih"}</span>. DPM pemilik akan mengisi nama Job, kategori, dan rincian RO/MAK pada alokasinya.
+              </div>}
             </article>
           );
         })}
-
-        {projectInfo.direct_cost_mode === "OTOMATIS" ? (
-          <div className="grid gap-2 rounded-md border border-sky-200 bg-sky-50/60 px-3 py-2.5 text-sm sm:grid-cols-2">
-            <div>
-              <p className="text-xs text-muted-foreground">Direct Cost otomatis dari plafon RO</p>
-              <p className="mt-0.5 font-semibold tabular-nums">{formatRupiah(directCostValue)}</p>
-            </div>
-            <div>
-              <p className="text-xs text-muted-foreground">Porsi Direct Cost dari nilai proyek</p>
-              <p className="mt-0.5 font-semibold tabular-nums">
-                {directCostOfProjectPercent === null ? "Belum dapat dihitung" : `${directCostOfProjectPercent.toFixed(2)}%`}
-              </p>
-            </div>
-            <p className="text-xs text-muted-foreground sm:col-span-2">Nilai Direct Cost mengikuti jumlah plafon RO yang diisi, sehingga tidak ada sisa target alokasi tetap.</p>
-          </div>
-        ) : (
-          <div className={`grid gap-2 rounded-md border px-3 py-2.5 text-sm sm:grid-cols-3 ${remainingDirectCost < 0 ? "border-rose-200 bg-rose-50" : "border-border bg-muted/20"}`}>
-            <div>
-              <p className="text-xs text-muted-foreground">Target Direct Cost</p>
-              <p className="mt-0.5 font-semibold tabular-nums">{formatRupiah(directCostValue)}</p>
-            </div>
-            <div>
-              <p className="text-xs text-muted-foreground">Dialokasikan ke RO</p>
-              <p className="mt-0.5 font-semibold tabular-nums">{formatRupiah(plannedDirectCost)}</p>
-              <p className="mt-0.5 text-xs text-muted-foreground">{allocatedDirectCostPercent === null ? "—" : `${allocatedDirectCostPercent.toFixed(2)}% dari target`}</p>
-            </div>
-            <div>
-              <p className="text-xs text-muted-foreground">{remainingDirectCost < 0 ? "Kelebihan alokasi" : manualAllocationBalanced ? "Status alokasi" : "Sisa alokasi"}</p>
-              <p className={`mt-0.5 font-semibold tabular-nums ${remainingDirectCost < 0 ? "text-rose-800" : manualAllocationBalanced ? "text-emerald-700" : "text-amber-800"}`}>
-                {remainingDirectCost < 0 ? formatRupiah(Math.abs(remainingDirectCost)) : manualAllocationBalanced ? "Sesuai target" : formatRupiah(remainingDirectCost)}
-              </p>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                {remainingDirectCostPercent === null
-                  ? "Persentase belum dapat dihitung"
-                  : `${remainingDirectCost < 0 ? "Melebihi" : "Sisa"} ${remainingDirectCostPercent.toFixed(2)}% dari target`}
-              </p>
-            </div>
-          </div>
-        )}
 
         {error && <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
 
@@ -728,6 +1021,22 @@ export function ProjectDpmAllocationSection({
           </div>
         </section>
       </Modal>
+
+      <AlertDialog open={closePromptOpen} onOpenChange={setClosePromptOpen}>
+        <AlertDialogContent className="max-w-xl">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Simpan alokasi sebagai draft lokal?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Isi form disimpan hanya di browser ini dan tidak dikirim ke server. Draft dapat dilanjutkan dari detail proyek.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="bg-background sm:flex-wrap">
+            <AlertDialogCancel type="button" className="w-full whitespace-nowrap sm:w-auto">Lanjut mengisi</AlertDialogCancel>
+            <AlertDialogAction type="button" variant="outline" className="w-full whitespace-nowrap sm:w-auto" onClick={discardLocalAllocationDraftAndClose}>Buang perubahan</AlertDialogAction>
+            <AlertDialogAction type="button" className="w-full whitespace-nowrap sm:w-auto" onClick={saveLocalAllocationDraftAndClose}><Save size={14} /> Simpan draft lokal</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </section>
   );
 }

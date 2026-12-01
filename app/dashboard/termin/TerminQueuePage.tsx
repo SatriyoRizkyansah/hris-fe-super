@@ -23,6 +23,13 @@ type TerminRow = {
   nilai?: number;
   nominal?: number;
   status: string;
+  nilai_terbit?: number;
+  nilai_dibayar?: number;
+  sisa_kuota?: number;
+  can_issue_invoice?: boolean;
+  legacy_invoice_mapping_missing?: boolean;
+  invoice_block_reason?: string | null;
+  invoice_list?: InvoiceSummary[];
   created_at?: string;
   catatan_keuangan?: string | null;
   divalidasi_keuangan_pada?: string | null;
@@ -37,9 +44,18 @@ type TerminRow = {
     nilai_kontrak?: number;
     total_direct_cost?: number;
     total_margin?: number;
-    termin_list?: { id: string; nomor_termin: number; persentase: number; nilai_termin: number; status: string }[];
+    termin_list?: { id: string; nomor_termin: number; persentase: number; nilai_termin: number; status: string; nilai_terbit?: number; nilai_dibayar?: number; sisa_kuota?: number; invoice_list?: InvoiceSummary[] }[];
+    job_list?: { id: string; job_proyek_id?: string; nomor_job: string; nama_job?: string | null; nilai_alokasi?: number | null; direct_cost?: number; nilai_ditagihkan?: number; sisa_alokasi?: number; unit_pemilik?: { id?: string; kode_unit?: string; nama_unit?: string } | null }[];
     ro_list?: { id: string; kode_ro: string; nama_ro: string; nilai_rencana: number; total_plafon: number; unit_koordinator?: { nama_unit?: string }; mak?: { kode_mak?: string; nama_mak?: string }; transaksi_list?: { debit: number }[] }[];
   };
+};
+type InvoiceSummary = {
+  id: string;
+  nomor_invoice?: string;
+  status: string;
+  nominal: number;
+  nominal_dibayar: number;
+    alokasi_job_list?: { nilai_netto: number; job_proyek?: { id?: string; nomor_job?: string; nama_job?: string | null } }[];
 };
 type RetailBillingRow = {
   id: string;
@@ -274,7 +290,7 @@ export default function TerminQueuePage() {
                       </div>
                     ),
                   },
-                  { key: "nilai", header: "Nilai tagihan", className: "min-w-[10rem] whitespace-nowrap tabular-nums", render: (row) => formatRupiah(row.nilai_termin ?? row.nilai ?? row.nominal ?? 0) },
+                  { key: "nilai", header: "Kuota termin", className: "min-w-[12rem] tabular-nums", render: (row) => <div className="space-y-0.5 whitespace-nowrap"><p>{formatRupiah(row.nilai_termin ?? row.nilai ?? row.nominal ?? 0)}</p><p className="text-xs text-muted-foreground">Terbit {formatRupiah(row.nilai_terbit ?? 0)} · Sisa {formatRupiah(row.sisa_kuota ?? row.nilai_termin ?? 0)}</p><p className="text-xs text-muted-foreground">Dibayar {formatRupiah(row.nilai_dibayar ?? 0)}</p></div> },
                   { key: "tanggal", header: "Terdaftar", className: "min-w-[8rem] whitespace-nowrap", render: (row) => formatDate(row.created_at) },
                   {
                     key: "status",
@@ -288,7 +304,7 @@ export default function TerminQueuePage() {
                     className: "min-w-[15rem] whitespace-nowrap text-right",
                     render: (row) => {
                       const blocked = priorUnpaid(row);
-                      const canProcess = row.proyek?.status_proyek === "DISETUJUI_PIMPINAN" && row.status === "MENUNGGU_INVOICE" && !row.invoice && !blocked;
+                      const canProcess = row.can_issue_invoice === true && Number(row.sisa_kuota ?? 0) > 0 && !blocked;
                       return (
                         <div className="flex justify-end gap-2">
                           <Button size="sm" variant="outline" onClick={() => setDetail(row)}>
@@ -299,8 +315,13 @@ export default function TerminQueuePage() {
                               <FilePlus2 size={14} /> Terbitkan Invoice
                             </Button>
                           )}
-                          {blocked && row.status === "MENUNGGU_INVOICE" && !row.invoice && (
+                          {blocked && Number(row.sisa_kuota ?? 0) > 0 && (
                             <span className="max-w-28 whitespace-normal text-left text-xs text-muted-foreground">Menunggu Termin {blocked.nomor_termin} cair</span>
+                          )}
+                          {row.legacy_invoice_mapping_missing && (
+                            <span className="flex max-w-44 items-start gap-1 whitespace-normal text-left text-xs text-amber-700" title="Invoice proyek lama harus ditinjau dan dipetakan ke Job sebelum invoice baru dapat diterbitkan.">
+                              <LockKeyhole size={13} className="mt-0.5 shrink-0" /> Invoice lama perlu dipetakan ke Job
+                            </span>
                           )}
                         </div>
                       );
@@ -439,19 +460,62 @@ export default function TerminQueuePage() {
                     </div>
                   </div>
                 </section>
+                {detail.legacy_invoice_mapping_missing && (
+                  <Alert>
+                    <LockKeyhole className="h-4 w-4" />
+                    <AlertTitle>Invoice lama belum dipetakan ke Job</AlertTitle>
+                    <AlertDescription>
+                      Tagihan proyek baru ditahan sampai administrator meninjau dan menetapkan Job untuk invoice lama. Sistem tidak menebak pembagian nilainya.
+                    </AlertDescription>
+                  </Alert>
+                )}
                 <section>
                   <h3 className="mb-2 font-semibold">Rincian termin dan urutan pencairan</h3>
                   <div className="space-y-2">
                     {(project?.termin_list ?? []).map((term) => (
-                      <div key={term.id} className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 ${term.id === detail.id ? "border-primary bg-primary/5" : ""}`}>
-                        <div>
-                          <p className="font-medium">
-                            Termin {term.nomor_termin} · {term.persentase}%
-                          </p>
-                          <p className="text-xs text-muted-foreground">{formatRupiah(term.nilai_termin)}</p>
+                      <article key={term.id} className={`space-y-3 rounded-lg border p-3 ${term.id === detail.id ? "border-primary bg-primary/5" : ""}`}>
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div>
+                            <p className="font-medium">Termin {term.nomor_termin} · {term.persentase}% dari kontrak</p>
+                            <p className="text-sm font-semibold tabular-nums">Kuota {formatRupiah(term.nilai_termin)}</p>
+                          </div>
+                          <StatusBadge status={projectStatusTone(term.status)}>{statusLabels[term.status] ?? humanizeStatus(term.status)}</StatusBadge>
                         </div>
-                        <StatusBadge status={projectStatusTone(term.status)}>{statusLabels[term.status] ?? humanizeStatus(term.status)}</StatusBadge>
-                      </div>
+                        <div className="grid gap-2 rounded-md bg-background/80 p-3 text-sm sm:grid-cols-3">
+                          <div><p className="text-xs text-muted-foreground">Invoice diterbitkan</p><p className="mt-0.5 font-medium tabular-nums">{formatRupiah(term.nilai_terbit ?? 0)}</p></div>
+                          <div><p className="text-xs text-muted-foreground">Sisa kuota untuk invoice</p><p className="mt-0.5 font-medium tabular-nums">{formatRupiah(term.sisa_kuota ?? term.nilai_termin)}</p></div>
+                          <div><p className="text-xs text-muted-foreground">Penerimaan tervalidasi</p><p className="mt-0.5 font-medium tabular-nums">{formatRupiah(term.nilai_dibayar ?? 0)}</p></div>
+                        </div>
+                        {term.invoice_list?.length ? (
+                          <div className="space-y-2">
+                            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Invoice pada termin ini</p>
+                            {term.invoice_list.map((invoice) => (
+                              <div key={invoice.id} className="rounded-md border bg-background p-3">
+                                <div className="flex flex-wrap items-start justify-between gap-2">
+                                  <div className="min-w-0">
+                                    <p className="break-all text-sm font-medium">{invoice.nomor_invoice || "Invoice tanpa nomor"}</p>
+                                    <p className="text-xs text-muted-foreground">Tagihan {formatRupiah(invoice.nominal)} · Dibayar {formatRupiah(invoice.nominal_dibayar)}</p>
+                                  </div>
+                                  <StatusBadge status={projectStatusTone(invoice.status)}>{statusLabels[invoice.status] ?? humanizeStatus(invoice.status)}</StatusBadge>
+                                </div>
+                                {invoice.alokasi_job_list?.length ? (
+                                  <div className="mt-2 border-t pt-2">
+                                    <p className="mb-1 text-xs text-muted-foreground">Nilai netto invoice dialokasikan ke Job</p>
+                                    <div className="space-y-1">
+                                      {invoice.alokasi_job_list.map((allocation, allocationIndex) => (
+                                        <div key={`${invoice.id}-${allocationIndex}`} className="flex flex-wrap justify-between gap-2 text-xs">
+                                          <span>{allocation.job_proyek?.nomor_job ?? "Job"} · {allocation.job_proyek?.nama_job ?? "Tanpa nama"}</span>
+                                          <strong className="tabular-nums">{formatRupiah(allocation.nilai_netto)}</strong>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  </div>
+                                ) : null}
+                              </div>
+                            ))}
+                          </div>
+                        ) : <p className="text-xs text-muted-foreground">Belum ada invoice yang diterbitkan untuk termin ini.</p>}
+                      </article>
                     ))}
                   </div>
                   {blocked ? (
@@ -464,6 +528,24 @@ export default function TerminQueuePage() {
                     </Alert>
                   ) : null}
                 </section>
+                {project?.job_list?.length ? (
+                  <section>
+                    <h3 className="mb-2 font-semibold">Alokasi nilai per Job</h3>
+                    <div className="space-y-2">
+                      {project.job_list.map((job) => (
+                        <div key={job.id} className="grid gap-2 rounded-lg border p-3 sm:grid-cols-[minmax(0,1fr)_repeat(3,minmax(8rem,auto))] sm:items-center">
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-medium">{job.nomor_job} · {job.nama_job || "Job belum diberi nama"}</p>
+                            <p className="truncate text-xs text-muted-foreground">{job.unit_pemilik?.nama_unit ?? "DPM belum ditentukan"}</p>
+                          </div>
+                          <div><p className="text-xs text-muted-foreground">Nilai Job</p><p className="text-sm font-medium tabular-nums">{formatRupiah(job.nilai_alokasi)}</p></div>
+                          <div><p className="text-xs text-muted-foreground">Sudah ditagihkan</p><p className="text-sm font-medium tabular-nums">{formatRupiah(job.nilai_ditagihkan ?? 0)}</p></div>
+                          <div><p className="text-xs text-muted-foreground">Sisa alokasi Job</p><p className="text-sm font-medium tabular-nums">{formatRupiah(job.sisa_alokasi ?? 0)}</p></div>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                ) : null}
                 <Alert className="border-sky-200 bg-sky-50/70 text-sky-950">
                   <AlertTitle>Alur invoice proyek</AlertTitle>
                   <AlertDescription>

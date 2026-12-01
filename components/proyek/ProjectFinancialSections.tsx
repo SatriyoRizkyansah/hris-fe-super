@@ -140,30 +140,57 @@ export function ProjectFinancialSections({ summary, roRows, termRows, termTotal,
         <div className="grid gap-3 p-5">
           {termRows.length ? (
             termRows.map((term) => {
-              const termStatus = String(term.status ?? "—");
-              const invoice = term.invoice && typeof term.invoice === "object" ? (term.invoice as Row) : undefined;
-              const invoiceStatus = String(invoice?.status ?? "");
-              const stage = termStatus === "CAIR" || invoiceStatus === "LUNAS"
-                ? "Cair · invoice lunas"
-                : invoiceStatus === "DITOLAK_KEUANGAN"
-                    ? "Invoice ditolak Keuangan"
-                    : invoiceStatus === "SEBAGIAN_DIBAYAR"
-                      ? "Invoice dibayar sebagian"
-                      : invoiceStatus === "DITERBITKAN"
-                        ? "Menunggu pembayaran invoice"
-                        : "Menunggu pengajuan invoice oleh Billing";
+              const termStatus = String(term.status ?? "MENUNGGU_INVOICE");
+              const invoices = Array.isArray(term.invoice_list) ? (term.invoice_list as Row[]) : [];
+              const issued = Number(term.nilai_terbit ?? invoices.reduce((sum, invoice) => sum + Number(invoice.nominal ?? 0), 0));
+              const received = Number(term.nilai_dibayar ?? invoices.reduce((sum, invoice) => sum + Number(invoice.nominal_dibayar ?? 0), 0));
+              const remaining = Number(term.sisa_kuota ?? Math.max(0, Number(term.nilai_termin ?? 0) - issued));
+              const stage = termStatus === "CAIR"
+                ? "Lunas"
+                : termStatus === "SEBAGIAN_DIBAYAR"
+                  ? "Ada pembayaran sebagian"
+                  : termStatus === "MENUNGGU_PEMBAYARAN"
+                    ? "Menunggu pembayaran invoice"
+                    : termStatus === "DITOLAK_KEUANGAN"
+                      ? "Invoice perlu diperiksa ulang"
+                      : "Menunggu invoice dari Billing";
               return (
-                <div key={String(term.id)} className="flex flex-col gap-2 rounded-xl border border-border bg-muted/10 p-4 sm:flex-row sm:items-center sm:justify-between">
-                  <div>
-                    <p className="font-medium">
-                      Termin {String(term.nomor_termin ?? "—")} · {String(term.persentase ?? 0)}%
-                    </p>
-                    <p className="text-sm font-semibold">{formatRupiah(term.nilai_termin ?? term.nilai ?? term.nominal)}</p>
-                    <p className="text-xs text-muted-foreground">
-                      Tahap: {stage}
-                      {term.dicairkan_pada ? ` · Dicairkan ${formatDate(String(term.dicairkan_pada))}` : ""}
-                    </p>
+                <div key={String(term.id)} className="space-y-3 rounded-xl border border-border bg-muted/10 p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <p className="font-medium">Termin {String(term.nomor_termin ?? "-")} - {String(term.persentase ?? 0)}%</p>
+                      <p className="text-sm font-semibold">Kuota {formatRupiah(term.nilai_termin ?? term.nilai ?? term.nominal)}</p>
+                    </div>
+                    <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${termStatus === "CAIR" ? "bg-emerald-100 text-emerald-800" : "bg-muted text-muted-foreground"}`}>{stage}</span>
                   </div>
+                  <div className="grid gap-2 rounded-lg bg-background/80 p-3 text-sm sm:grid-cols-2 xl:grid-cols-4">
+                    <div><p className="text-xs text-muted-foreground">Sudah ditagihkan</p><p className="font-medium tabular-nums">{formatRupiah(issued)}</p></div>
+                    <div><p className="text-xs text-muted-foreground">Sudah diterima</p><p className="font-medium tabular-nums">{formatRupiah(received)}</p></div>
+                    <div><p className="text-xs text-muted-foreground">Sisa kuota invoice</p><p className="font-medium tabular-nums">{formatRupiah(remaining)}</p></div>
+                    <div><p className="text-xs text-muted-foreground">Jumlah invoice</p><p className="font-medium tabular-nums">{invoices.length}</p></div>
+                  </div>
+                  {invoices.length > 0 ? (
+                    <div className="divide-y rounded-lg border bg-background">
+                      {invoices.map((invoice) => {
+                        const allocationLabels = (invoice.alokasi_job_list ?? []).map((allocation: Row) => {
+                          const job = allocation.job_proyek ?? {};
+                          return [job.nomor_job, job.nama_job].filter(Boolean).join(" - ") || "Job";
+                        });
+                        return (
+                          <div key={String(invoice.id)} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-2 text-xs">
+                            <div className="min-w-0">
+                              <p className="font-medium">{String(invoice.nomor_invoice ?? "Invoice tanpa nomor")} <span className="font-normal text-muted-foreground">- {humanizeInvoiceStatus(String(invoice.status ?? ""))}</span></p>
+                              <p className="truncate text-muted-foreground">{allocationLabels.length ? allocationLabels.join(", ") : "Belum ada alokasi Job"}</p>
+                            </div>
+                            <p className="shrink-0 text-right tabular-nums">{formatRupiah(invoice.nominal)} - diterima {formatRupiah(invoice.nominal_dibayar)}</p>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">Belum ada invoice yang diterbitkan untuk termin ini.</p>
+                  )}
+                  {term.dicairkan_pada && <p className="text-xs text-muted-foreground">Dicairkan {formatDate(String(term.dicairkan_pada))}</p>}
                 </div>
               );
             })
@@ -174,4 +201,15 @@ export function ProjectFinancialSections({ summary, roRows, termRows, termTotal,
       </section>
     </>
   );
+}
+
+
+function humanizeInvoiceStatus(status: string) {
+  const labels: Record<string, string> = {
+    DITERBITKAN: "Menunggu pembayaran",
+    SEBAGIAN_DIBAYAR: "Dibayar sebagian",
+    LUNAS: "Lunas",
+    DITOLAK_KEUANGAN: "Ditolak Keuangan",
+  };
+  return labels[status] ?? status.replaceAll("_", " ").toLowerCase();
 }

@@ -45,6 +45,18 @@ export type ProjectDetail = Omit<ProyekItemDto, "nama_client" | "client_id" | "c
     nomor_job: string;
     nama_job?: string | null;
     kategori_job?: JobDraft["kategori_job"] | null;
+    unit_pemilik_id?: string | null;
+    unit_pemilik?: { id: string; kode_unit?: string; nama_unit?: string } | null;
+    nilai_alokasi?: number | null;
+    ringkasan_keuangan?: {
+      nilai_alokasi?: number | null;
+      direct_cost?: number;
+      margin?: number | null;
+      persentase_margin?: number | null;
+      ditagihkan?: number;
+      diterima?: number;
+      piutang?: number;
+    };
     ro_list: Array<{
       id: string;
       nama_ro: string;
@@ -76,6 +88,33 @@ export type ProjectDetail = Omit<ProyekItemDto, "nama_client" | "client_id" | "c
     unit_penanggung_jawab_id?: string | null;
     unit_kolaborasi_ids?: string[];
   }>;
-  termin_list?: Array<{ id: string; nomor_termin: number; persentase: number; nilai_termin: number; has_invoice?: boolean }>;
-  unit_terlibat?: Array<{ id: string; kode_unit?: string; peran?: string; nama_unit?: string; alokasi_dikirim_pada?: string | null }>;
+  termin_list?: Array<{
+    id: string;
+    nomor_termin: number;
+    persentase: number;
+    nilai_termin: number;
+    nilai_terbit?: number;
+    nilai_dibayar?: number;
+    sisa_kuota?: number;
+    status?: string;
+    has_invoice?: boolean;
+    invoice_list?: Array<{
+      id: string;
+      nomor_invoice?: string;
+      status: string;
+      nominal: number;
+      nominal_dibayar: number;
+      alokasi_job_list?: Array<{
+        nilai_netto: number;
+        job_proyek?: { nomor_job?: string; nama_job?: string | null };
+      }>;
+    }>;
+  }>;
+  unit_terlibat?: Array<{
+    id: string;
+    kode_unit?: string;
+    peran?: string;
+    nama_unit?: string;
+    alokasi_dikirim_pada?: string | null;
+  }>;
 };
