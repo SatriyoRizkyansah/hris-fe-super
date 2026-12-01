@@ -1,3 +1,5 @@
+"use client";
+
 import { HrisResourcePage } from "@/components/hris/HrisResourcePage";
 export default function Page() {
   return (
@@ -7,6 +9,19 @@ export default function Page() {
       group="masterMak"
       method="masterMakFindAllControllerFindAll"
       requestStyle="params"
+      columns={[
+        { key: "kode_mak", header: "Kode MAK" },
+        { key: "nama_mak", header: "Nama MAK" },
+        {
+          key: "tipe_akun",
+          header: "Tipe akun",
+          render: (value) => {
+            if (value === "BELANJA") return "Belanja";
+            if (value === "PENDAPATAN") return "Pendapatan";
+            return "—";
+          },
+        },
+      ]}
       create={{
         method: "masterMakCreateControllerCreate",
         fields: [

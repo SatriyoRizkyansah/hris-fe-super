@@ -23,6 +23,7 @@ type Lookup = {
   nama_unit?: string;
   kode_mak?: string;
   nama_mak?: string;
+  tipe_akun?: string;
   nama_bank?: string;
   nama_rekening?: string;
   nomor_rekening?: string;
@@ -129,7 +130,10 @@ export function ProjectDpmAllocationSection({
   const availableProjectCollaborators = units
     .filter((unit) => !participantIds.has(unit.id) && unit.id !== targetUnitId)
     .map((unit) => ({ value: unit.id, label: [unit.kode_unit, unit.nama_unit].filter(Boolean).join(" — ") }));
-  const makOptions: Option[] = maks.map((row) => ({ value: row.id, label: [row.kode_mak, row.nama_mak].filter(Boolean).join(" — ") }));
+  const makOptions: Option[] = maks.map((row) => ({
+    value: row.id,
+    label: [row.kode_mak, row.nama_mak, row.tipe_akun === "BELANJA" ? "Belanja" : undefined].filter(Boolean).join(" — "),
+  }));
   const accountOptions: Option[] = accounts.map((row) => ({ value: row.id, label: [row.nama_bank, row.nama_rekening, row.nomor_rekening ? `(${row.nomor_rekening})` : ""].filter(Boolean).join(" — ") }));
   const existingJobs = project.job_list ?? [];
   const jobTotals = (project.ro_list ?? []).reduce((sum, ro) => sum + Number(ro.plafon ?? 0), 0);

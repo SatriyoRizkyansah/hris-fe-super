@@ -185,14 +185,14 @@ export function PurchaseRequestReviewModal({
                 items={[
                   { label: "Pagu disetujui", amount: reviewRoBalance.pagu_disetujui },
                   { label: "Belanja terealisasi", amount: reviewRoBalance.realisasi, operator: "-", tone: "text-rose-700" },
-                  { label: "Sisa hak belanja", amount: reviewRoBalance.sisa_dapat_direservasi, operator: "=", tone: "text-emerald-700" },
+                  { label: "Sisa Pagu", amount: reviewRoBalance.sisa_dapat_direservasi, operator: "=", tone: "text-emerald-700" },
                 ]}
               />
               <MoneyFlow
                 items={[
-                  { label: "Sisa hak belanja", amount: reviewRoBalance.sisa_dapat_direservasi },
+                  { label: "Sisa Pagu", amount: reviewRoBalance.sisa_dapat_direservasi },
                   { label: "Pengajuan ini", amount: reviewRequest.jumlah, operator: "-", tone: "text-amber-700" },
-                  { label: "Sisa jika disetujui", amount: reviewChecks.sisa_setelah_reservasi, operator: "=", tone: Number(reviewChecks.sisa_setelah_reservasi) < 0 ? "text-rose-700" : "text-emerald-700" },
+                  { label: "Sisa pagu jika disetujui", amount: reviewChecks.sisa_setelah_reservasi, operator: "=", tone: Number(reviewChecks.sisa_setelah_reservasi) < 0 ? "text-rose-700" : "text-emerald-700" },
                 ]}
               />
             </div>
