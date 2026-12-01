@@ -41,7 +41,7 @@ const billing = [...finance, "keu_billing"];
 const treasury = [...finance, "keu_bendahara", "keu_bendahara_pendapatan"];
 const incomingTreasury = [...finance, "keu_bendahara_pendapatan"];
 const coordinators = ["superadmin", "koordinator"];
-const clientReaders = ["superadmin", "koordinator", "subkoor", "keuangan", "keu_billing", "keu_bendahara", "keu_bendahara_pengeluaran", "keu_bendahara_pendapatan", "keu_karwas", "pimpinan", "spi"];
+const clientReaders = ["superadmin"];
 const sections = [
   { title: "Ringkasan", items: [{ href: "/dashboard", label: "Dashboard", icon: Gauge, roles: all }] },
   {
@@ -271,25 +271,25 @@ export default function Sidebar({ collapsed, open, onToggle, role = "", accesses
 
         <div className="sidebar-foot">
           {roleOptions.length > 0 && (
-            <div ref={accessPanelRef} className="relative mb-3 px-1" aria-label="Ganti role">
+            <div ref={accessPanelRef} className="relative mb-2" aria-label="Ganti role">
               {!collapsed && <p className="mb-2 px-1 text-[10px] font-bold uppercase tracking-[0.18em] text-black/55">Akses aktif</p>}
               <button
                 type="button"
                 ref={accessButtonRef}
-                className="flex h-auto min-h-12 w-full items-center gap-2.5 rounded-2xl border border-black/10 bg-black/[0.06] px-2.5 py-2 text-left shadow-sm transition-colors hover:bg-black/[0.1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black/20 disabled:opacity-60"
+                className="flex h-auto min-h-11 w-full items-center gap-2 rounded-xl border border-black/10 bg-black/[0.06] px-2.5 py-1.5 text-left shadow-sm transition-colors hover:bg-black/[0.1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black/20 disabled:opacity-60"
                 aria-label="Buka pilihan akses"
                 aria-expanded={accessPanelOpen}
                 aria-controls="sidebar-access-panel"
                 onClick={() => setAccessPanelOpen((isOpen) => !isOpen)}
                 disabled={switching}
               >
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-black text-[#ffe466] shadow-sm">
+                <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-black text-[#ffe466] shadow-sm">
                   <ArrowLeftRight size={16} />
                 </span>
                 {!collapsed && (
                   <span className="min-w-0 flex-1 py-0.5">
-                    <span className="block truncate text-sm font-bold leading-5 text-black">{roleLabels[currentAccess?.role ?? role] ?? currentAccess?.role ?? role}</span>
-                    <span className="block truncate text-[11px] font-medium leading-4 text-black/60">{roleOptions.length > 1 ? "Ganti akses" : "Satu akses tersedia"}</span>
+                    <span className="block truncate text-[13px] font-bold leading-[18px] text-black">{roleLabels[currentAccess?.role ?? role] ?? currentAccess?.role ?? role}</span>
+                    <span className="block truncate text-[10px] font-medium leading-[14px] text-black/60">{roleOptions.length > 1 ? "Ganti akses" : "Satu akses tersedia"}</span>
                   </span>
                 )}
               </button>
@@ -302,7 +302,7 @@ export default function Sidebar({ collapsed, open, onToggle, role = "", accesses
             <br />
             Ketahanan Negeri
           </p> */}
-          <Button type="button" variant="dark" size="sm" className="collapse-btn" onClick={onToggle}>
+          <Button type="button" variant="dark" size="sm" className="collapse-btn w-full" onClick={onToggle}>
             {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
             <span className="nav-label only-desktop">{collapsed ? "Perbesar" : "Perkecil"}</span>
             <span className="only-mobile">Tutup</span>

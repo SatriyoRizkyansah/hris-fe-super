@@ -739,7 +739,7 @@ export default function InvoicePageClient() {
   const modalOpen = creating || Boolean(settling) || Boolean(postingTarget) || postingBatchOpen || Boolean(selisihTarget) || Boolean(cancelTarget);
 
   return (
-    <section className="hris-page space-y-5">
+    <section className="hris-page invoice-page space-y-5">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold">Invoice</h1>
@@ -798,7 +798,7 @@ export default function InvoicePageClient() {
       )}
       {view === "invoice" && (
         <Card>
-          <CardContent className="pt-4">
+          <CardContent className="px-5 pb-5 pt-6">
             {listQuery.isLoading && <p className="py-8 text-center text-sm text-muted-foreground">Memuat invoice…</p>}
             {listQuery.isError && (
               <EmptyData
@@ -958,7 +958,7 @@ export default function InvoicePageClient() {
       {view === "rekap" && (
         <div className="space-y-4">
           <Card>
-            <CardContent className="flex flex-wrap items-end gap-3 pt-4">
+            <CardContent className="flex flex-wrap items-end gap-3 px-5 pb-5 pt-6">
               <label className="grid gap-1 text-sm">
                 Tahun
                 <Input type="number" min={2000} max={2200} className="w-32" value={rekapTahun} onChange={(event) => setRekapTahun(event.target.value)} />
@@ -997,7 +997,7 @@ export default function InvoicePageClient() {
           {!summaryQuery.isLoading && !summaryQuery.isError && (
             <>
               <Card>
-                <CardContent className="space-y-4 pt-4">
+                <CardContent className="space-y-4 px-5 pb-5 pt-6">
                   <div>
                     <h2 className="text-sm font-semibold">Ringkasan penerimaan</h2>
                     <p className="text-xs text-muted-foreground">
@@ -1029,7 +1029,7 @@ export default function InvoicePageClient() {
                 </CardContent>
               </Card>
               <Card>
-                <CardContent className="space-y-4 pt-4">
+                <CardContent className="space-y-4 px-5 pb-5 pt-6">
                   <div>
                     <h2 className="text-sm font-semibold">Status posting lunas</h2>
                     <p className="text-xs text-muted-foreground">Invoice LUNAS yang belum diposting belum tercatat sebagai bukti pembukuan.</p>
@@ -1058,7 +1058,7 @@ export default function InvoicePageClient() {
                 </CardContent>
               </Card>
               <Card>
-                <CardContent className="space-y-3 pt-4">
+                <CardContent className="space-y-3 px-5 pb-5 pt-6">
                   <div>
                     <h2 className="text-sm font-semibold">PPN titipan penerimaan</h2>
                     <p className="text-xs text-muted-foreground">PPN yang sudah dipungut dari penerimaan dan belum disetorkan ke kas negara. Beban PPN dititipkan, bukan penerimaan PNBP.</p>
@@ -1119,7 +1119,7 @@ export default function InvoicePageClient() {
                 </CardContent>
               </Card>
               <Card>
-                <CardContent className="pt-4">
+                <CardContent className="px-5 pb-5 pt-6">
                   <div className="mb-3">
                     <h2 className="text-sm font-semibold">Rincian per status invoice</h2>
                     <p className="text-xs text-muted-foreground">Nilai tagihan dan yang sudah divalidasi untuk setiap status.</p>
@@ -1162,7 +1162,7 @@ export default function InvoicePageClient() {
       {view === "laporan" && (
         <div className="space-y-4">
           <Card>
-            <CardContent className="space-y-4 pt-4">
+            <CardContent className="space-y-4 px-5 pb-5 pt-6">
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
                   <h2 className="flex items-center gap-2 text-sm font-semibold">
@@ -1265,7 +1265,7 @@ export default function InvoicePageClient() {
           {reportTab === "sptj" ? (
             <>
               <Card>
-                <CardContent className="pt-4">
+                <CardContent className="px-5 pb-5 pt-6">
                   <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
                     <div>
                       <h2 className="text-sm font-semibold">Surat Pertanggungjawaban Penerimaan (SPTJ)</h2>
@@ -1318,7 +1318,7 @@ export default function InvoicePageClient() {
                 </CardContent>
               </Card>
               <Card>
-                <CardContent className="pt-4 text-xs text-muted-foreground">
+                <CardContent className="px-5 pb-5 pt-6 text-xs text-muted-foreground">
                   <p className="font-semibold text-foreground">Catatan pertanggungjawaban</p>
                   <p className="mt-1">{SATKER.klausul_pph}</p>
                   <p className="mt-1">
@@ -1330,7 +1330,7 @@ export default function InvoicePageClient() {
             </>
           ) : (
             <Card>
-              <CardContent className="pt-4">
+              <CardContent className="px-5 pb-5 pt-6">
                 <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
                   <div>
                     <h2 className="text-sm font-semibold">Laporan Realisasi Penerimaan per MAP</h2>
@@ -1399,7 +1399,7 @@ export default function InvoicePageClient() {
       )}
       {view === "mutasi" && (
         <Card>
-          <CardContent className="pt-4">
+          <CardContent className="px-5 pb-5 pt-6">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="flex items-center gap-2 text-sm font-semibold">
@@ -1973,7 +1973,7 @@ export default function InvoicePageClient() {
             ))}
           </select>
         </label>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid items-start gap-3 sm:grid-cols-2">
           <label className="grid gap-1 text-sm">
             Tanggal transaksi *<Input type="date" value={receiptForm.tanggal_transaksi} onChange={(event) => setReceiptForm((current) => ({ ...current, tanggal_transaksi: event.target.value }))} />
           </label>

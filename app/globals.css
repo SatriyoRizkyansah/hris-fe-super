@@ -780,8 +780,8 @@ button {
   flex: 0 0 auto;
   margin-top: auto;
   display: grid;
-  gap: 8px;
-  padding-top: 8px;
+  gap: 6px;
+  padding: 8px 4px 0;
 }
 .sidebar-skyline {
   width: 100%;
@@ -861,6 +861,9 @@ button {
 }
 .hris-page [data-slot="card-content"] {
   padding: 0 22px 20px;
+}
+.hris-page.invoice-page [data-slot="card-content"] {
+  padding: 24px 22px 20px;
 }
 .hris-page .margin-settings-grid .margin-setting-card > [data-slot="card-content"] {
   padding: 20px 16px 16px;
@@ -1090,6 +1093,9 @@ button {
   .hris-page [data-slot="card-content"] {
     padding: 0 16px 16px;
   }
+  .hris-page.invoice-page [data-slot="card-content"] {
+    padding: 20px 16px 16px;
+  }
 }
 .footer {
   padding: 14px 32px 18px 24px;
@@ -1111,6 +1117,10 @@ button {
   }
   .sidebar-slot[data-collapsed="true"] .nav-link,
   .sidebar-slot[data-collapsed="true"] .collapse-btn {
+    justify-content: center;
+    padding: 0;
+  }
+  .sidebar-slot[data-collapsed="true"] .sidebar-foot [aria-label="Ganti role"] > button {
     justify-content: center;
     padding: 0;
   }
