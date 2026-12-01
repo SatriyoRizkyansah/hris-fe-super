@@ -46,6 +46,7 @@ export function ProjectFinancialSections({ summary, roRows, termRows, termTotal,
     roUsed, roCashReceived, roCashPosition, roRemainingRight,
     usedPercent, marginPercent,
   } = summary;
+  const marginOfProjectPercent = contract > 0 ? (margin / contract) * 100 : null;
   return (
     <>
       <section className="rounded-2xl border border-border bg-background p-5 shadow-sm sm:p-6">
@@ -61,7 +62,11 @@ export function ProjectFinancialSections({ summary, roRows, termRows, termTotal,
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <Card label="Nilai Kontrak" value={formatRupiah(contract)} />
           <Card label="Direct Cost" value={formatRupiah(directCost)} hint={`${roCount} RO · alokasi rencana ${formatRupiah(roPlan)}`} />
-          <Card label="Total Margin" value={formatRupiah(margin)} hint={`Distribusi ${formatRupiah(marginDistributed)}`} />
+          <Card
+            label="Total Margin"
+            value={formatRupiah(margin)}
+            hint={`${marginOfProjectPercent === null ? "Persentase dari nilai proyek belum tersedia" : `${marginOfProjectPercent.toFixed(2)}% dari nilai proyek`} · Distribusi ${formatRupiah(marginDistributed)}`}
+          />
           <Card label={hasRestrictedRos ? "Posisi kas RO unit Anda" : "Posisi kas seluruh RO"} value={formatRupiah(roCashPosition)} hint={`Kas masuk ${formatRupiah(roCashReceived)} · realisasi ${formatRupiah(roUsed)}`} />
         </div>
         <ProjectOverviewCharts roRows={roRows} termRows={termRows} />

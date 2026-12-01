@@ -145,7 +145,11 @@ export function ProjectDpmAllocationSection({
   const directCostValue = projectInfo.direct_cost_mode === "MANUAL"
     ? Number(projectInfo.total_direct_cost) || 0
     : plannedDirectCost;
+  const remainingDirectCost = directCostValue - plannedDirectCost;
   const totalMargin = contractValue - directCostValue;
+  const marginOfProjectPercent = contractValue > 0
+    ? (totalMargin / contractValue) * 100
+    : null;
   const persistedContractValue = Number(project.nilai_kontrak ?? 0);
   const persistedDirectCost = Number(project.total_direct_cost ?? 0);
   const persistedMargin = Number(project.total_margin ?? 0);
@@ -155,7 +159,21 @@ export function ProjectDpmAllocationSection({
     && persistedDirectCost === jobTotals
     && persistedContractValue === persistedDirectCost + persistedMargin;
   const termsTotal = projectInfo.termin_list.reduce((sum, term) => sum + (Number(term.persentase) || 0), 0);
-  const projectInfoValid = Boolean(projectInfo.nama_proyek.trim() && projectInfo.no_kontrak && contractValue > 0 && directCostValue > 0 && directCostValue <= contractValue && totalMargin >= 0 && termsTotal === 100 && (Boolean(projectInfo.mulai_kontrak) === Boolean(projectInfo.berakhir_kontrak)) && (!projectInfo.mulai_kontrak || projectInfo.berakhir_kontrak >= projectInfo.mulai_kontrak));
+  const termsComplete = projectInfo.termin_list.every((term) => term.persentase.trim() !== "" && Number(term.persentase) > 0);
+  const termsValid = termsComplete && termsTotal === 100;
+  const termsDifference = Math.abs(100 - termsTotal);
+  const projectInfoValid = Boolean(projectInfo.nama_proyek.trim() && projectInfo.no_kontrak && contractValue > 0 && directCostValue > 0 && directCostValue <= contractValue && totalMargin >= 0 && termsValid && (Boolean(projectInfo.mulai_kontrak) === Boolean(projectInfo.berakhir_kontrak)) && (!projectInfo.mulai_kontrak || projectInfo.berakhir_kontrak >= projectInfo.mulai_kontrak));
+  const assignedCollaboratorIds = new Set(jobs.flatMap((job) => job.ros.flatMap((ro) => ro.unit_kolaborasi_ids)));
+  const allocationFieldsValid = Boolean(targetUnitId)
+    && jobs.length > 0
+    && jobs.every((job) => {
+      const jobValid = job.job_proyek_id || (job.nomor_job_reservasi_id && job.nama_job.trim() && job.kategori_job);
+      return Boolean(jobValid)
+        && job.ros.length > 0
+        && job.ros.every((ro) => Boolean(ro.mak_id) && Number(ro.plafon) > 0 && participantIds.has(ro.unit_penanggung_jawab_id));
+    })
+    && addedCollaboratorIds.every((unitId) => assignedCollaboratorIds.has(unitId))
+    && (!isLeadUnit || (projectInfoValid && (projectInfo.direct_cost_mode !== "MANUAL" || plannedDirectCost === directCostValue)));
   const readyToSubmit = allSubmitted && persistedProjectInfoReady && savedTotalsMatch;
   const pendingUnits = participants.filter((unit) => !unit.alokasi_dikirim_pada);
   async function reserveJobNumber(key: string) {
@@ -309,6 +327,8 @@ export function ProjectDpmAllocationSection({
     onSuccess: async () => { setRabFile(null); await onChanged(); },
   });
 
+  const allocationSavePending = saveAllocation.isPending || uploadContract.isPending || uploadRab.isPending;
+
   function updateJob(key: string, field: keyof AllocationJob, value: string) {
     setJobs((current) => current.map((job) => job.key === key ? { ...job, [field]: value } : job));
   }
@@ -424,8 +444,8 @@ export function ProjectDpmAllocationSection({
         size="xl"
         bodyClassName="space-y-4"
         footer={<>
-          <Button type="button" variant="outline" disabled={saveAllocation.isPending || uploadContract.isPending || uploadRab.isPending} onClick={() => setOpen(false)}>Batal</Button>
-          <Button type="button" disabled={saveAllocation.isPending || uploadContract.isPending || uploadRab.isPending} onClick={submitAllocation}>{saveAllocation.isPending && <LoaderCircle className="animate-spin" size={15} />} {isLeadUnit ? "Simpan data proyek & alokasi" : "Kirim alokasi unit"}</Button>
+          <Button type="button" variant="outline" disabled={allocationSavePending} onClick={() => setOpen(false)}>Batal</Button>
+          <Button type="button" disabled={!allocationFieldsValid || allocationSavePending} onClick={submitAllocation}>{saveAllocation.isPending && <LoaderCircle className="animate-spin" size={15} />} {isLeadUnit ? "Simpan data proyek & alokasi" : "Kirim alokasi unit"}</Button>
         </>}
       >
         <section className="space-y-2 rounded-lg border bg-muted/20 p-3">
@@ -485,10 +505,38 @@ export function ProjectDpmAllocationSection({
             <label className="grid gap-1.5 text-sm font-medium"><span>PJ 2</span><Input value={projectInfo.pj_2} onChange={(event) => setProjectInfo((current) => ({ ...current, pj_2: event.target.value }))} /></label>
             <label className="grid gap-1.5 text-sm font-medium"><span>Nilai kontrak *</span><MoneyInput value={projectInfo.nilai_kontrak} onValueChange={(value) => setProjectInfo((current) => ({ ...current, nilai_kontrak: value }))} /></label>
           </div>
-          <div className="space-y-2 rounded-md bg-muted/30 p-3">
-            <div className="flex items-center justify-between gap-2"><div><p className="text-sm font-medium">Rencana termin *</p><p className="text-xs text-muted-foreground">Persentase termin harus berjumlah 100%.</p></div><Button type="button" size="sm" variant="outline" onClick={() => setProjectInfo((current) => ({ ...current, termin_list: [...current.termin_list, { key: createClientId(), persentase: "" }] }))}><Plus size={13} /> Tambah</Button></div>
-            {projectInfo.termin_list.map((term, index) => <div key={term.key} className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2"><label className="grid gap-1 text-sm"><span className="text-xs text-muted-foreground">Termin {String(index + 1).padStart(2, "0")} (%)</span><Input type="number" min="1" max="100" value={term.persentase} onChange={(event) => setProjectInfo((current) => ({ ...current, termin_list: current.termin_list.map((item) => item.key === term.key ? { ...item, persentase: event.target.value } : item) }))} /></label>{projectInfo.termin_list.length > 1 && <Button type="button" size="sm" variant="ghost" aria-label="Hapus termin" onClick={() => setProjectInfo((current) => ({ ...current, termin_list: current.termin_list.filter((item) => item.key !== term.key) }))}><Trash2 size={14} /></Button>}</div>)}
-            <p className={`text-xs ${termsTotal === 100 ? "text-emerald-700" : "text-amber-800"}`}>Total termin: {termsTotal}% / 100% dari nilai kontrak {formatRupiah(contractValue)}.</p>
+          <div className={`space-y-2 rounded-md border p-3 transition-colors ${termsValid ? "border-emerald-200 bg-emerald-50/40" : "border-rose-300 bg-rose-50/70 ring-1 ring-rose-200"}`}>
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <p className={`text-sm font-medium ${termsValid ? "text-foreground" : "text-rose-800"}`}>Rencana termin *</p>
+                <p className="text-xs text-muted-foreground">Persentase semua termin harus berjumlah tepat 100%.</p>
+              </div>
+              <Button type="button" size="sm" variant="outline" onClick={() => setProjectInfo((current) => ({ ...current, termin_list: [...current.termin_list, { key: createClientId(), persentase: "" }] }))}><Plus size={13} /> Tambah</Button>
+            </div>
+            {projectInfo.termin_list.map((term, index) => (
+              <div key={term.key} className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
+                <label className="grid gap-1 text-sm">
+                  <span className={`text-xs ${termsValid ? "text-muted-foreground" : "font-medium text-rose-800"}`}>Termin {String(index + 1).padStart(2, "0")} (%)</span>
+                  <Input
+                    type="number"
+                    min="1"
+                    max="100"
+                    value={term.persentase}
+                    aria-invalid={!termsValid}
+                    className={!termsValid ? "border-rose-300 focus-visible:ring-rose-300" : undefined}
+                    onChange={(event) => setProjectInfo((current) => ({ ...current, termin_list: current.termin_list.map((item) => item.key === term.key ? { ...item, persentase: event.target.value } : item) }))}
+                  />
+                </label>
+                {projectInfo.termin_list.length > 1 && <Button type="button" size="sm" variant="ghost" aria-label="Hapus termin" onClick={() => setProjectInfo((current) => ({ ...current, termin_list: current.termin_list.filter((item) => item.key !== term.key) }))}><Trash2 size={14} /></Button>}
+              </div>
+            ))}
+            <div className={`rounded-md px-2.5 py-2 text-xs ${termsValid ? "bg-emerald-100/70 text-emerald-800" : "bg-rose-100 text-rose-800"}`} role="status" aria-live="polite">
+              {termsValid
+                ? <>Total termin: <strong>{termsTotal}% / 100%</strong> dari nilai kontrak {formatRupiah(contractValue)}.</>
+                : !termsComplete
+                  ? <>Lengkapi persentase setiap termin. Total saat ini <strong>{termsTotal}% / 100%</strong>.</>
+                  : <>Total termin saat ini <strong>{termsTotal}% / 100%</strong>. {termsTotal < 100 ? "Tambahkan" : "Kurangi"} <strong>{termsDifference.toLocaleString("id-ID", { maximumFractionDigits: 2 })}%</strong> agar rencana termin seimbang.</>}
+            </div>
           </div>
         </section>}
 
@@ -514,17 +562,28 @@ export function ProjectDpmAllocationSection({
           ) : (
             <p className="rounded-md border bg-background px-3 py-2 text-sm">Metode: <strong>{projectInfo.direct_cost_mode === "MANUAL" ? "Input manual" : "Otomatis dari plafon RO"}</strong></p>
           )}
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3">
             {projectInfo.direct_cost_mode === "MANUAL" && isLeadUnit ? (
               <label className="grid gap-1.5 text-sm font-medium"><span>Direct Cost manual *</span><MoneyInput value={projectInfo.total_direct_cost} onValueChange={(value) => setProjectInfo((current) => ({ ...current, total_direct_cost: value }))} /></label>
             ) : (
               <div className="grid gap-1.5 text-sm font-medium"><span>Direct Cost</span><MoneyInput value={String(directCostValue)} onValueChange={() => undefined} readOnly /></div>
             )}
-            <div className="grid gap-1.5 text-sm font-medium"><span>Total plafon seluruh RO</span><MoneyInput value={String(plannedDirectCost)} onValueChange={() => undefined} readOnly /></div>
           </div>
-          <div className="grid gap-3 rounded-md border bg-background p-3 sm:grid-cols-2">
+          <div className="grid gap-3 rounded-md border bg-background p-3 sm:grid-cols-3">
             <div><p className="text-xs text-muted-foreground">Nilai kontrak</p><p className="mt-1 text-sm font-semibold tabular-nums">{formatRupiah(contractValue)}</p></div>
-            <div><p className="text-xs text-muted-foreground">Margin</p><p className={`mt-1 text-sm font-semibold tabular-nums ${totalMargin < 0 ? "text-destructive" : "text-emerald-700"}`}>{formatRupiah(totalMargin)}</p></div>
+            <div>
+              <p className="text-xs text-muted-foreground">Direct Cost · {projectInfo.direct_cost_mode === "MANUAL" ? "Manual" : "Otomatis"}</p>
+              <p className="mt-1 text-sm font-semibold tabular-nums">{formatRupiah(directCostValue)}</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">Margin</p>
+              <p className={`mt-1 text-sm font-semibold tabular-nums ${totalMargin < 0 ? "text-destructive" : "text-emerald-700"}`}>{formatRupiah(totalMargin)}</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {marginOfProjectPercent === null
+                  ? "Persentase belum tersedia karena nilai proyek masih Rp 0."
+                  : `${marginOfProjectPercent.toFixed(2)}% dari nilai proyek`}
+              </p>
+            </div>
           </div>
           {projectInfo.direct_cost_mode === "MANUAL" && directCostValue !== plannedDirectCost ? (
             <p className="text-xs text-amber-800">Plafon RO {plannedDirectCost < directCostValue ? "belum mencapai" : "melebihi"} Direct Cost sebesar {formatRupiah(Math.abs(directCostValue - plannedDirectCost))}. Samakan nilainya sebelum mengirim proyek ke pemeriksaan.</p>
@@ -606,6 +665,19 @@ export function ProjectDpmAllocationSection({
             </article>
           );
         })}
+
+        <div className={`grid gap-2 rounded-md border px-3 py-2.5 text-sm sm:grid-cols-2 ${remainingDirectCost < 0 ? "border-rose-200 bg-rose-50 text-rose-800" : "border-border bg-muted/20"}`}>
+          <div>
+            <p className="text-xs text-muted-foreground">Total alokasi plafon RO</p>
+            <p className="mt-0.5 font-semibold tabular-nums">{formatRupiah(plannedDirectCost)}</p>
+          </div>
+          <div>
+            <p className="text-xs text-muted-foreground">Sisa Direct Cost untuk alokasi RO</p>
+            <p className={`mt-0.5 font-semibold tabular-nums ${remainingDirectCost < 0 ? "text-rose-800" : remainingDirectCost === 0 ? "text-emerald-700" : "text-amber-800"}`}>
+              {remainingDirectCost < 0 ? `Melebihi ${formatRupiah(Math.abs(remainingDirectCost))}` : formatRupiah(remainingDirectCost)}
+            </p>
+          </div>
+        </div>
 
         {error && <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
 
