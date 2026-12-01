@@ -146,6 +146,16 @@ export function ProjectDpmAllocationSection({
     ? Number(projectInfo.total_direct_cost) || 0
     : plannedDirectCost;
   const remainingDirectCost = directCostValue - plannedDirectCost;
+  const directCostOfProjectPercent = contractValue > 0
+    ? (directCostValue / contractValue) * 100
+    : null;
+  const allocatedDirectCostPercent = directCostValue > 0
+    ? (plannedDirectCost / directCostValue) * 100
+    : null;
+  const remainingDirectCostPercent = directCostValue > 0
+    ? (Math.abs(remainingDirectCost) / directCostValue) * 100
+    : null;
+  const manualAllocationBalanced = directCostValue > 0 && remainingDirectCost === 0;
   const totalMargin = contractValue - directCostValue;
   const marginOfProjectPercent = contractValue > 0
     ? (totalMargin / contractValue) * 100
@@ -666,18 +676,44 @@ export function ProjectDpmAllocationSection({
           );
         })}
 
-        <div className={`grid gap-2 rounded-md border px-3 py-2.5 text-sm sm:grid-cols-2 ${remainingDirectCost < 0 ? "border-rose-200 bg-rose-50 text-rose-800" : "border-border bg-muted/20"}`}>
-          <div>
-            <p className="text-xs text-muted-foreground">Total alokasi plafon RO</p>
-            <p className="mt-0.5 font-semibold tabular-nums">{formatRupiah(plannedDirectCost)}</p>
+        {projectInfo.direct_cost_mode === "OTOMATIS" ? (
+          <div className="grid gap-2 rounded-md border border-sky-200 bg-sky-50/60 px-3 py-2.5 text-sm sm:grid-cols-2">
+            <div>
+              <p className="text-xs text-muted-foreground">Direct Cost otomatis dari plafon RO</p>
+              <p className="mt-0.5 font-semibold tabular-nums">{formatRupiah(directCostValue)}</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">Porsi Direct Cost dari nilai proyek</p>
+              <p className="mt-0.5 font-semibold tabular-nums">
+                {directCostOfProjectPercent === null ? "Belum dapat dihitung" : `${directCostOfProjectPercent.toFixed(2)}%`}
+              </p>
+            </div>
+            <p className="text-xs text-muted-foreground sm:col-span-2">Nilai Direct Cost mengikuti jumlah plafon RO yang diisi, sehingga tidak ada sisa target alokasi tetap.</p>
           </div>
-          <div>
-            <p className="text-xs text-muted-foreground">Sisa Direct Cost untuk alokasi RO</p>
-            <p className={`mt-0.5 font-semibold tabular-nums ${remainingDirectCost < 0 ? "text-rose-800" : remainingDirectCost === 0 ? "text-emerald-700" : "text-amber-800"}`}>
-              {remainingDirectCost < 0 ? `Melebihi ${formatRupiah(Math.abs(remainingDirectCost))}` : formatRupiah(remainingDirectCost)}
-            </p>
+        ) : (
+          <div className={`grid gap-2 rounded-md border px-3 py-2.5 text-sm sm:grid-cols-3 ${remainingDirectCost < 0 ? "border-rose-200 bg-rose-50" : "border-border bg-muted/20"}`}>
+            <div>
+              <p className="text-xs text-muted-foreground">Target Direct Cost</p>
+              <p className="mt-0.5 font-semibold tabular-nums">{formatRupiah(directCostValue)}</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">Dialokasikan ke RO</p>
+              <p className="mt-0.5 font-semibold tabular-nums">{formatRupiah(plannedDirectCost)}</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">{allocatedDirectCostPercent === null ? "—" : `${allocatedDirectCostPercent.toFixed(2)}% dari target`}</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">{remainingDirectCost < 0 ? "Kelebihan alokasi" : manualAllocationBalanced ? "Status alokasi" : "Sisa alokasi"}</p>
+              <p className={`mt-0.5 font-semibold tabular-nums ${remainingDirectCost < 0 ? "text-rose-800" : manualAllocationBalanced ? "text-emerald-700" : "text-amber-800"}`}>
+                {remainingDirectCost < 0 ? formatRupiah(Math.abs(remainingDirectCost)) : manualAllocationBalanced ? "Sesuai target" : formatRupiah(remainingDirectCost)}
+              </p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                {remainingDirectCostPercent === null
+                  ? "Persentase belum dapat dihitung"
+                  : `${remainingDirectCost < 0 ? "Melebihi" : "Sisa"} ${remainingDirectCostPercent.toFixed(2)}% dari target`}
+              </p>
+            </div>
           </div>
-        </div>
+        )}
 
         {error && <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
 
