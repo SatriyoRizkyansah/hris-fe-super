@@ -25,9 +25,11 @@ export type ProjectExtensionRow = {
   diperiksa_oleh?: { nama?: string } | null;
   catatan_pemeriksa?: string | null;
 };
-export type ProjectDetail = Omit<ProyekItemDto, "nama_client" | "job_list" | "ro_list" | "riwayat_revisi" | "status_proyek" | "unit_terlibat"> & {
+export type ProjectDetail = Omit<ProyekItemDto, "nama_client" | "client_id" | "client" | "job_list" | "ro_list" | "riwayat_revisi" | "status_proyek" | "unit_terlibat"> & {
   status_proyek: string;
   nama_client?: string | null;
+  client_id?: string | null;
+  client?: { id: string; nama: string; npwp?: string | null; alamat?: string | null } | null;
   nomor_order_pilt?: string | null;
   unit_akun_proyek_id?: string | null;
   file_bast?: string | null;

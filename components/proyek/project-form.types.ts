@@ -7,6 +7,7 @@ export type ProjectForm = {
   berakhir_kontrak: string;
   sumber_pendanaan: string;
   nama_client: string;
+  client_id: string;
   no_kontrak: string;
   no_kontrak_reservasi_id?: string;
   pj_1: string;

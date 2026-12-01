@@ -1,7 +1,8 @@
 "use client";
 
 import type { Dispatch, SetStateAction } from "react";
-import { LoaderCircle, Plus, Trash2, X } from "lucide-react";
+import Link from "next/link";
+import { ExternalLink, LoaderCircle, Plus, Trash2, X } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/input";
@@ -9,6 +10,7 @@ import { MoneyInput } from "@/components/ui/money-input";
 import { Modal } from "@/components/modal/Modal";
 import { FilterCombobox } from "@/components/ui/filter-combobox";
 import { DocumentUploadField } from "@/components/common/DocumentUploadField";
+import { ProjectClientField } from "@/components/proyek/ProjectClientField";
 import { formatRupiah } from "@/lib/hris/format";
 import type { JobDraft, JobMetadataField, ProjectForm, RoDraft, TerminDraft } from "@/components/proyek/project-form.types";
 
@@ -142,17 +144,27 @@ export function ProjectApplicationModal(props: Props) {
         {!piltInitiation && <div className="rounded-lg border bg-muted/30 p-3 text-sm text-muted-foreground">RO awal dan rencana termin wajib seimbang sebelum proyek dikirim.</div>}
         {piltInitiation ? (
           <section className="space-y-4 rounded-lg border p-4">
-            <div>
-              <h2 className="text-sm font-semibold">Informasi order</h2>
-              <p className="mt-1 text-xs text-muted-foreground">Nomor order disiapkan saat form dibuka. DPM utama melengkapi data proyek dan alokasi setelah draft dibuat.</p>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div className="min-w-0">
+                <h2 className="text-sm font-semibold">Informasi order</h2>
+                <p className="mt-1 max-w-3xl text-xs leading-5 text-muted-foreground">Nomor order disiapkan saat form dibuka. DPM utama melengkapi data proyek dan alokasi setelah draft dibuat.</p>
+              </div>
+              <Link href="/dashboard/client" target="_blank" rel="noreferrer" className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 self-start rounded-md border px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
+                Master klien <ExternalLink size={13} aria-hidden="true" />
+              </Link>
             </div>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid items-start gap-x-5 gap-y-4 sm:grid-cols-2">
               <label className="grid gap-1.5 text-sm font-medium">
                 <span>Nomor Order</span>
                 <Input value={nomorOrderPreview ?? ""} readOnly className="bg-muted/30 font-mono" placeholder="Menyiapkan preview nomor order..." />
                 <span className="text-xs font-normal text-muted-foreground">Format tahunan YYYYNNNN. Nomor dikunci saat draft dibuat.</span>
               </label>
-              <Field label="Nama klien" required value={form.nama_client} onChange={(value) => setForm((current) => ({ ...current, nama_client: value }))} />
+              <ProjectClientField
+                clientId={form.client_id}
+                name={form.nama_client}
+                required
+                onSelect={(client) => setForm((current) => ({ ...current, client_id: client?.id ?? "", nama_client: client?.nama ?? "" }))}
+              />
             </div>
           </section>
         ) : (
@@ -175,7 +187,11 @@ export function ProjectApplicationModal(props: Props) {
             </label>
             <Field label="Tahun fiscal" type="number" required value={form.tahun_fiscal} onChange={(value) => setForm((current) => ({ ...current, tahun_fiscal: value }))} />
             <Field label="Nama proyek" required value={form.nama_proyek} onChange={(value) => setForm((current) => ({ ...current, nama_proyek: value }))} />
-            <Field label="Nama client" value={form.nama_client} onChange={(value) => setForm((current) => ({ ...current, nama_client: value }))} />
+            <ProjectClientField
+              clientId={form.client_id}
+              name={form.nama_client}
+              onSelect={(client) => setForm((current) => ({ ...current, client_id: client?.id ?? "", nama_client: client?.nama ?? "" }))}
+            />
             <label className="grid gap-1.5 text-sm font-medium">
               <span>Sumber pendanaan</span>
               <Input value="BLU" readOnly className="bg-muted/30" aria-label="Sumber pendanaan BLU" />

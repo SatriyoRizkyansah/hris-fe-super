@@ -260,7 +260,7 @@ export function PurchaseRequestReviewModal({
                             <th className="p-2.5">MAK</th>
                             <th className="p-2.5 text-right">Pagu</th>
                             <th className="p-2.5 text-right">Realisasi</th>
-                            <th className="p-2.5 text-right">Sisa hak</th>
+                            <th className="p-2.5 text-right">Sisa Pagu</th>
                             <th className="p-2.5 text-right">Pengajuan menunggu</th>
                           </tr>
                         </thead>

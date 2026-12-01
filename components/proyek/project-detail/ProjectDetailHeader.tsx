@@ -33,7 +33,13 @@ export function ProjectDetailHeader({
             <ArrowLeft size={16} /> Semua Proyek
           </Button>
           <h1 className="text-2xl font-bold">{project.nama_proyek || "Menunggu nama proyek dari DPM utama"}</h1>
-          {project.nama_client && <p className="text-sm text-muted-foreground">Klien: {project.nama_client}</p>}
+          {project.nama_client && (
+            <div className="mt-1 space-y-0.5 text-sm text-muted-foreground">
+              <p>Klien: {project.client?.nama ?? project.nama_client}</p>
+              {project.client?.npwp && <p className="text-xs">NPWP: {project.client.npwp}</p>}
+              {project.client?.alamat && <p className="text-xs">Alamat: {project.client.alamat}</p>}
+            </div>
+          )}
           <p className="text-sm text-muted-foreground">Tahun {project.tahun_fiscal} | Diajukan {formatDate(project.created_at)}</p>
           <div className="mt-3 flex flex-wrap gap-2 text-xs">
             {project.nomor_order_pilt && <span className="rounded-md bg-muted px-2.5 py-1.5">Nomor order: {project.nomor_order_pilt}</span>}

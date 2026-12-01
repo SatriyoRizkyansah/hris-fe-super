@@ -60,6 +60,7 @@ const blankForm = (): ProjectForm => ({
   berakhir_kontrak: "",
   sumber_pendanaan: "BLU",
   nama_client: "",
+  client_id: "",
   no_kontrak: "",
   no_kontrak_reservasi_id: "",
   pj_1: "",
@@ -380,7 +381,7 @@ export default function ProyekClientPage() {
     );
   const contractDatesRequired = roRows.some((row) => row.detailMode === "detail");
   const contractDateRangeValid = (!form.mulai_kontrak && !form.berakhir_kontrak && !contractDatesRequired) || Boolean(form.mulai_kontrak && form.berakhir_kontrak && form.berakhir_kontrak >= form.mulai_kontrak);
-  const valid = Boolean(form.nama_client.trim() && unitPengusulId && orderReservation?.id);
+  const valid = Boolean(form.client_id && form.nama_client.trim() && unitPengusulId && orderReservation?.id);
 
   function resetForm() {
     const initialJob = blankJob("");
@@ -584,8 +585,8 @@ export default function ProyekClientPage() {
   async function submit() {
     if (!valid || create.isPending) {
       setFormError(
-        !form.nama_client.trim()
-            ? "Nama klien wajib diisi."
+        !form.client_id
+            ? "Pilih atau tambahkan klien dari master klien."
             : !unitPengusulId
               ? "Pilih DPM utama proyek."
               : "Nomor order sedang disiapkan. Tunggu sebentar lalu coba lagi.",
@@ -595,6 +596,7 @@ export default function ProyekClientPage() {
     setFormError("");
     try {
       const payload: Record<string, unknown> = {
+        client_id: form.client_id,
         nama_client: form.nama_client.trim(),
         unit_pengusul_id: normalizeUnitId(unitPengusulId),
         nomor_order_reservasi_id: orderReservation!.id,
