@@ -20,7 +20,7 @@ import { browserApi } from "@/lib/api/browser-client";
 import { setBrowserToken } from "@/lib/api/hooks";
 import { use_mutation } from "@/lib/api/use_mutation";
 import { use_query } from "@/lib/api/use_query";
-import { apiErrorMessage, bodyData, envelopeData, envelopeRows, requestHrisApi, unwrapEnvelope, uploadHrisFile } from "@/lib/hris/api";
+import { apiErrorMessage, envelopeData, envelopeRows, requestHrisApi, unwrapEnvelope, uploadHrisFile } from "@/lib/hris/api";
 import { browserIdentity } from "@/lib/hris/identity";
 import { createClientId } from "@/lib/utils/client-id";
 import type { JobDraft, JobMetadataField, KategoriJob, ProjectForm, RoDraft, TerminDraft } from "@/components/proyek/project-form.types";
@@ -28,6 +28,20 @@ import type { JobDraft, JobMetadataField, KategoriJob, ProjectForm, RoDraft, Ter
 type Workflow = ProjectWorkflowAction;
 type LookupRow = { id: string; [key: string]: unknown };
 type Option = { value: string; label: string };
+
+function responseRows<T>(response: unknown): T[] {
+  let value: unknown = response;
+  for (let depth = 0; depth < 6 && value && typeof value === "object"; depth += 1) {
+    if (Array.isArray(value)) return value as T[];
+    const record = value as Record<string, unknown>;
+    for (const key of ["list", "items", "results"]) {
+      if (Array.isArray(record[key])) return record[key] as T[];
+    }
+    value = record.data;
+  }
+  return Array.isArray(value) ? (value as T[]) : [];
+}
+
 const blankProjectForm = (): ProjectForm => ({
   no_kontrak: "",
   nama_proyek: "",
@@ -190,12 +204,11 @@ export default function ProyekDetailClientPage({ id }: { id: string }) {
   const distributionRows = envelopeRows<Row>(distribution.data);
   const settingsData = envelopeData<Row>(settings.data);
   const settingRows = Array.isArray(settingsData?.list) ? (settingsData.list as Row[]) : [];
-  // This lookup uses requestHrisApi directly, whose response is the raw
-  // `{ status, message, data, pagination }` envelope. `envelopeRows` is for
-  // generated-client responses and unwraps one layer too far here.
-  const unitOptions = (bodyData<LookupRow[]>(units.data) ?? []).filter((row) => !row.status_aktif || row.status_aktif === "AKTIF");
-  const makOptions = envelopeRows<LookupRow & { kode_mak?: string; nama_mak?: string; tipe_akun?: string }>(makLookup.data).filter((row) => !row.status_aktif || row.status_aktif === "AKTIF");
-  const rekeningOptions = envelopeRows<LookupRow>(rekeningLookup.data).filter((row) => !row.status_aktif || row.status_aktif === "AKTIF");
+  // The direct API lookup can be returned either as a raw paginated envelope
+  // or nested in the API client's `data` wrapper.
+  const unitOptions = responseRows<LookupRow>(units.data).filter((row) => !row.status_aktif || row.status_aktif === "AKTIF");
+  const makOptions = responseRows<LookupRow & { kode_mak?: string; nama_mak?: string; tipe_akun?: string }>(makLookup.data).filter((row) => !row.status_aktif || row.status_aktif === "AKTIF");
+  const rekeningOptions = responseRows<LookupRow>(rekeningLookup.data).filter((row) => !row.status_aktif || row.status_aktif === "AKTIF");
   const currentUnit = unitOptions.find((unit) => String(unit.id) === identity.unitKerjaId);
   const unitComboboxOptions: Option[] = unitOptions.map((unit) => ({ value: unit.id, label: [unit.kode_unit, unit.nama_unit].filter(Boolean).join(" — ") }));
   const makComboboxOptions: Option[] = makOptions.map((mak) => ({ value: mak.id, label: [mak.kode_mak, mak.nama_mak, mak.tipe_akun ? `(${mak.tipe_akun})` : ""].filter(Boolean).join(" — ") }));
@@ -736,6 +749,9 @@ export default function ProyekDetailClientPage({ id }: { id: string }) {
           unitsError={units.isError}
           reloadUnits={() => { void units.refetch(); }}
           maks={makOptions.map((row) => ({ id: row.id, kode_mak: String(row.kode_mak ?? ""), nama_mak: String(row.nama_mak ?? "") }))}
+          maksLoading={makLookup.isLoading}
+          maksError={makLookup.isError}
+          reloadMaks={() => { void makLookup.refetch(); }}
           accounts={rekeningOptions.map((row) => ({ id: row.id, nama_bank: String(row.nama_bank ?? ""), nama_rekening: String(row.nama_rekening ?? ""), nomor_rekening: String(row.nomor_rekening ?? "") }))}
           onChanged={invalidate}
         />

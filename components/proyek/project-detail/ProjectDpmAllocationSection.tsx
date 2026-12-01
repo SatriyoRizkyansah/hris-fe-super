@@ -83,6 +83,9 @@ export function ProjectDpmAllocationSection({
   unitsError,
   reloadUnits,
   maks,
+  maksLoading,
+  maksError,
+  reloadMaks,
   accounts,
   onChanged,
 }: {
@@ -94,6 +97,9 @@ export function ProjectDpmAllocationSection({
   unitsError: boolean;
   reloadUnits: () => void;
   maks: Lookup[];
+  maksLoading: boolean;
+  maksError: boolean;
+  reloadMaks: () => void;
   accounts: Lookup[];
   onChanged: () => Promise<void>;
 }) {
@@ -428,7 +434,7 @@ export function ProjectDpmAllocationSection({
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <h3 className="text-sm font-semibold">DPM yang terlibat dalam proyek</h3>
-              <p className="mt-1 text-xs text-muted-foreground">Tambahkan DPM kolaborator di sini, lalu tetapkan unit tersebut pada RO yang dikerjakannya.</p>
+              <p className="mt-1 text-xs text-muted-foreground">Tambahkan DPM kolaborator di sini. DPM yang tercantum kemudian tersedia pada pilihan kolaborasi tiap RO.</p>
             </div>
             <span className="rounded-full bg-background px-2 py-1 text-xs text-muted-foreground">{participantsAsOptions.length} DPM</span>
           </div>
@@ -439,6 +445,8 @@ export function ProjectDpmAllocationSection({
                 <span className="flex h-9 items-center gap-2 rounded-md border bg-background px-3 text-xs font-normal text-muted-foreground"><LoaderCircle size={14} className="animate-spin" /> Memuat daftar DPM…</span>
               ) : unitsError ? (
                 <span className="flex h-9 items-center justify-between gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 text-xs font-normal text-amber-900"><span>Daftar DPM belum dapat dimuat.</span><Button type="button" size="sm" variant="outline" onClick={reloadUnits}>Coba lagi</Button></span>
+              ) : units.length === 0 ? (
+                <span className="flex h-9 items-center justify-between gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 text-xs font-normal text-amber-900"><span>Belum ada unit DPM yang tersedia.</span><Button type="button" size="sm" variant="outline" onClick={reloadUnits}>Muat ulang</Button></span>
               ) : availableProjectCollaborators.length > 0 ? (
                 <FilterCombobox options={availableProjectCollaborators} value="" onValueChange={addProjectCollaborator} label="Pilih DPM untuk ditambahkan" />
               ) : (
@@ -553,10 +561,7 @@ export function ProjectDpmAllocationSection({
               </div>
 
               {job.ros.map((ro, roIndex) => {
-                const collaborators = [
-                  ...participantsAsOptions,
-                  ...(isLeadUnit ? availableProjectCollaborators : []),
-                ].filter((option, optionIndex, options) =>
+                const collaborators = participantsAsOptions.filter((option, optionIndex, options) =>
                   option.value !== targetUnitId &&
                   !ro.unit_kolaborasi_ids.includes(option.value) &&
                   options.findIndex((candidate) => candidate.value === option.value) === optionIndex,
@@ -564,7 +569,18 @@ export function ProjectDpmAllocationSection({
                 return <div key={ro.key} className="space-y-3 rounded-md bg-muted/20 p-3">
                   <div className="flex items-center justify-between"><p className="text-sm font-medium">Alokasi RO {String(roIndex + 1).padStart(2, "0")}</p>{job.ros.length > 1 && <Button type="button" variant="ghost" size="sm" onClick={() => setJobs((current) => current.map((item) => item.key === job.key ? { ...item, ros: item.ros.filter((row) => row.key !== ro.key) } : item))}><Trash2 size={13} /> Hapus RO</Button>}</div>
                   <div className="grid gap-3 sm:grid-cols-2">
-                    <label className="grid gap-1.5 text-sm font-medium"><span>MAK *</span><FilterCombobox options={makOptions} value={ro.mak_id} onValueChange={(value) => updateRo(job.key, ro.key, "mak_id", value)} label="Pilih MAK" /></label>
+                    <label className="grid gap-1.5 text-sm font-medium">
+                      <span>MAK *</span>
+                      {maksLoading ? (
+                        <span className="flex h-9 items-center gap-2 rounded-md border bg-background px-3 text-xs font-normal text-muted-foreground"><LoaderCircle size={14} className="animate-spin" /> Memuat daftar MAK...</span>
+                      ) : maksError ? (
+                        <span className="flex h-9 items-center justify-between gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 text-xs font-normal text-amber-900"><span>Daftar MAK belum dapat dimuat.</span><Button type="button" size="sm" variant="outline" onClick={reloadMaks}>Coba lagi</Button></span>
+                      ) : makOptions.length ? (
+                        <FilterCombobox options={makOptions} value={ro.mak_id} onValueChange={(value) => updateRo(job.key, ro.key, "mak_id", value)} label="Pilih MAK" />
+                      ) : (
+                        <span className="flex h-9 items-center rounded-md border border-dashed bg-background px-3 text-xs font-normal text-muted-foreground">Belum ada data MAK aktif.</span>
+                      )}
+                    </label>
                     <label className="grid gap-1.5 text-sm font-medium"><span>Plafon RO *</span><MoneyInput aria-label="Plafon RO" value={ro.plafon} onValueChange={(value) => updateRo(job.key, ro.key, "plafon", value)} /></label>
                     <label className="grid gap-1.5 text-sm font-medium"><span>Rekening tujuan</span><FilterCombobox options={accountOptions} value={ro.rekening_id} onValueChange={(value) => updateRo(job.key, ro.key, "rekening_id", value)} label="Pilih rekening (opsional)" /></label>
                     <label className="grid gap-1.5 text-sm font-medium"><span>DPM penanggung jawab RO *</span><FilterCombobox options={participantsAsOptions} value={ro.unit_penanggung_jawab_id} onValueChange={(value) => updateRo(job.key, ro.key, "unit_penanggung_jawab_id", value)} label="Pilih DPM penanggung jawab" /></label>
@@ -573,13 +589,10 @@ export function ProjectDpmAllocationSection({
                       <FilterCombobox
                         options={collaborators}
                         value=""
-                        onValueChange={(value) => {
-                          if (isLeadUnit && !participantIds.has(value)) addProjectCollaborator(value);
-                          addRoCollaborator(job.key, ro.key, value);
-                        }}
-                        label="Pilih atau tambahkan unit DPM"
+                        onValueChange={(value) => addRoCollaborator(job.key, ro.key, value)}
+                        label="Pilih DPM yang sudah ditambahkan"
                       />
-                      <p className="text-xs text-muted-foreground">Tambahkan DPM ke daftar proyek di bagian atas sebelum menetapkannya pada RO lain.</p>
+                      <p className="text-xs text-muted-foreground">Hanya DPM yang sudah terlibat di proyek yang dapat dipilih.</p>
                       {ro.unit_kolaborasi_ids.length > 0 && <p className="text-xs text-muted-foreground">{ro.unit_kolaborasi_ids.map((id) => participantsAsOptions.find((option) => option.value === id)?.label ?? units.find((unit) => unit.id === id)?.nama_unit ?? id).join(" · ")}</p>}
                     </div>
                   </div>
