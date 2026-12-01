@@ -11,6 +11,7 @@ import { ProjectApplicationModal } from "@/components/proyek/ProjectApplicationM
 import { ProjectDetailHeader } from "@/components/proyek/project-detail/ProjectDetailHeader";
 import { ProjectApprovalSection } from "@/components/proyek/project-detail/ProjectApprovalSection";
 import { ProjectDpmAllocationSection } from "@/components/proyek/project-detail/ProjectDpmAllocationSection";
+import { ProjectPendingValueSummary } from "@/components/proyek/project-detail/ProjectPendingValueSummary";
 import { ProjectExtensionSection } from "@/components/proyek/project-detail/ProjectExtensionSection";
 import { ProjectDocumentsSection } from "@/components/proyek/project-detail/ProjectDocumentsSection";
 import { ProjectMarginSection } from "@/components/proyek/project-detail/ProjectMarginSection";
@@ -698,6 +699,7 @@ export default function ProyekDetailClientPage({ id }: { id: string }) {
   const isNotulenUploader = isSubmitter || (workflowVersion >= 2 && isLayanan);
   const hasProjectActions = (extensionOpenForSubmission && !pendingExtension) || (isSubmitter && statusIsApproved(status)) || Boolean(pendingExtension && isSubmitter);
   const roPlan = roRows.reduce((total, row) => total + (Number(row.nilai_rencana) || Number(row.total_plafon) || 0), 0);
+  const filledRoCount = roRows.filter((row) => (Number(row.nilai_rencana) || Number(row.total_plafon) || 0) > 0).length;
   const approvedRoBudget = roRows.reduce((total, row) => total + (Number(financeOf(row).pagu_disetujui) || 0), 0);
   const roUsed = roRows.reduce((total, row) => total + (Number(financeOf(row).realisasi ?? row.total_terpakai) || 0), 0);
   const roCashReceived = roRows.reduce((total, row) => total + (Number(financeOf(row).penerimaan_kas ?? row.trx_debit) || 0), 0);
@@ -745,21 +747,24 @@ export default function ProyekDetailClientPage({ id }: { id: string }) {
         onWorkflow={openWorkflow}
       />
       {isDpmAllocationPending ? (
-        <ProjectDpmAllocationSection
-          project={project}
-          identity={identity}
-          unitAkunProyekId={String(project.unit_akun_proyek_id ?? "")}
-          units={unitOptions.map((row) => ({ id: row.id, kode_unit: String(row.kode_unit ?? ""), nama_unit: String(row.nama_unit ?? "") }))}
-          unitsLoading={units.isLoading}
-          unitsError={units.isError}
-          reloadUnits={() => { void units.refetch(); }}
-          maks={makOptions.map((row) => ({ id: row.id, kode_mak: String(row.kode_mak ?? ""), nama_mak: String(row.nama_mak ?? ""), tipe_akun: row.tipe_akun }))}
-          maksLoading={makLookup.isLoading}
-          maksError={makLookup.isError}
-          reloadMaks={() => { void makLookup.refetch(); }}
-          accounts={rekeningOptions.map((row) => ({ id: row.id, nama_bank: String(row.nama_bank ?? ""), nama_rekening: String(row.nama_rekening ?? ""), nomor_rekening: String(row.nomor_rekening ?? "") }))}
-          onChanged={invalidate}
-        />
+        <>
+          <ProjectPendingValueSummary contractValue={contract} directCost={roPlan} filledRoCount={filledRoCount} />
+          <ProjectDpmAllocationSection
+            project={project}
+            identity={identity}
+            unitAkunProyekId={String(project.unit_akun_proyek_id ?? "")}
+            units={unitOptions.map((row) => ({ id: row.id, kode_unit: String(row.kode_unit ?? ""), nama_unit: String(row.nama_unit ?? "") }))}
+            unitsLoading={units.isLoading}
+            unitsError={units.isError}
+            reloadUnits={() => { void units.refetch(); }}
+            maks={makOptions.map((row) => ({ id: row.id, kode_mak: String(row.kode_mak ?? ""), nama_mak: String(row.nama_mak ?? ""), tipe_akun: row.tipe_akun }))}
+            maksLoading={makLookup.isLoading}
+            maksError={makLookup.isError}
+            reloadMaks={() => { void makLookup.refetch(); }}
+            accounts={rekeningOptions.map((row) => ({ id: row.id, nama_bank: String(row.nama_bank ?? ""), nama_rekening: String(row.nama_rekening ?? ""), nomor_rekening: String(row.nomor_rekening ?? "") }))}
+            onChanged={invalidate}
+          />
+        </>
       ) : (
         <>
           <ProjectApprovalSection
