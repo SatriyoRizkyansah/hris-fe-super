@@ -334,6 +334,14 @@ export default function ProyekClientPage() {
       label: isPimpinanValidator ? "Tinjau persetujuan" : "Lihat antrean",
       onClick: () => showProjectQueue("MENUNGGU_VALIDASI_PIMPINAN"),
     },
+    {
+      label: "Lihat proyek berjalan",
+      onClick: () => showProjectQueue("DISETUJUI_PIMPINAN"),
+    },
+    {
+      label: "Buka proyek untuk unggah BAST",
+      onClick: () => showProjectQueue("DISETUJUI_PIMPINAN"),
+    },
   ];
 
   const create = use_mutation({

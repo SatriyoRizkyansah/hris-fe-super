@@ -4,6 +4,7 @@ import {
   BriefcaseBusiness,
   ClipboardCheck,
   CheckCircle2,
+  CirclePlay,
   FileUp,
   ShieldCheck,
   UsersRound,
@@ -73,13 +74,22 @@ const stages: WorkflowStage[] = [
     next: "Setelah disetujui, RO aktif dan proyek masuk ke tahap pelaksanaan.",
   },
   {
-    title: "Pelaksanaan dan BAST",
+    title: "Proyek berjalan",
+    owner: "PEMILIK PROYEK",
+    icon: CirclePlay,
+    color: "emerald",
+    summary: "Proyek mulai dijalankan setelah disetujui Pimpinan.",
+    result: "Berjalan · DISETUJUI_PIMPINAN",
+    next: "Pada tahap ini proyek berstatus DISETUJUI_PIMPINAN. RO aktif dan kegiatan berjalan sesuai rencana.",
+  },
+  {
+    title: "BAST & penyelesaian",
     owner: "PEMILIK PROYEK",
     icon: FileUp,
     color: "emerald",
-    summary: "Jalankan proyek dan unggah BAST setelah pekerjaan selesai.",
-    result: "Proyek selesai",
-    next: "Transaksi mengikuti modul keuangan. Pemilik proyek menutup proyek dengan mengunggah BAST di halaman detail.",
+    summary: "Unggah BAST untuk menandai pekerjaan proyek telah selesai.",
+    result: "Selesai setelah BAST diunggah",
+    next: "Setelah pekerjaan selesai, pemilik proyek mengunggah BAST di halaman detail. Status proyek kemudian menjadi SELESAI.",
   },
 ];
 
@@ -94,7 +104,8 @@ export function ProjectWorkflowDiagram({
       description="Tinjau tahapan, penanggung jawab, dan aksi yang tersedia untuk setiap proses."
       stages={stages}
       actions={actions}
-      footerNote="Pemeriksa dapat meminta revisi dengan alasan; setiap pengajuan ulang menyimpan riwayat. RO aktif setelah persetujuan Pimpinan, sedangkan proyek selesai setelah BAST diunggah."
+      compact
+      footerNote="Pemeriksa dapat meminta revisi dengan alasan; setiap pengajuan ulang menyimpan riwayat. Status DISETUJUI_PIMPINAN berarti proyek berjalan; proyek selesai setelah BAST diunggah."
     />
   );
 }

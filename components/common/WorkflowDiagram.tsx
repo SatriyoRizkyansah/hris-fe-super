@@ -28,12 +28,13 @@ const tones = {
   emerald: { icon: "bg-emerald-100 text-emerald-700", selected: "border-emerald-300 bg-emerald-50", detail: "border-emerald-200 bg-emerald-50/70", text: "text-emerald-800" },
 } as const;
 
-export function WorkflowDiagram({ title, description, stages, actions, footerNote }: {
+export function WorkflowDiagram({ title, description, stages, actions, footerNote, compact = false }: {
   title: string;
   description: string;
   stages: WorkflowStage[];
   actions: WorkflowAction[];
   footerNote?: string;
+  compact?: boolean;
 }) {
   const [activeStage, setActiveStage] = useState(0);
   const stage = stages[activeStage];
@@ -52,7 +53,11 @@ export function WorkflowDiagram({ title, description, stages, actions, footerNot
         </div>
       </CardHeader>
       <CardContent className="space-y-4">
-        <ol className="grid gap-2" style={{ gridTemplateColumns: `repeat(${stages.length}, minmax(0, 1fr))` }} aria-label={title}>
+        <ol
+          className={`grid gap-2 ${compact ? "grid-cols-2 sm:grid-cols-4 2xl:grid-cols-8" : ""}`}
+          style={!compact ? { gridTemplateColumns: `repeat(${stages.length}, minmax(0, 1fr))` } : undefined}
+          aria-label={title}
+        >
           {stages.map((item, index) => {
             const StepIcon = item.icon;
             const stepTone = tones[item.color];
@@ -60,19 +65,19 @@ export function WorkflowDiagram({ title, description, stages, actions, footerNot
             const action = actions[index];
             return (
               <li key={item.title} className="relative min-w-0">
-                <div className={`flex h-[192px] min-w-0 flex-col rounded-xl border p-2.5 transition-colors ${selected ? stepTone.selected : "border-slate-200 bg-white"}`}>
+                <div className={`flex min-w-0 flex-col rounded-xl border transition-colors ${compact ? "h-[168px] p-2" : "h-[192px] p-2.5"} ${selected ? stepTone.selected : "border-slate-200 bg-white"}`}>
                   <button type="button" aria-pressed={selected} onClick={() => setActiveStage(index)} className="flex min-h-0 w-full flex-1 flex-col text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400">
                     <span className="flex w-full items-center justify-between">
-                      <span className={`flex size-8 items-center justify-center rounded-lg ${stepTone.icon}`}><StepIcon size={16} /></span>
-                      <span className={`flex size-6 items-center justify-center rounded-full text-xs font-semibold ${selected ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-500"}`}>{index + 1}</span>
+                      <span className={`flex items-center justify-center rounded-lg ${compact ? "size-7" : "size-8"} ${stepTone.icon}`}><StepIcon size={compact ? 14 : 16} /></span>
+                      <span className={`flex items-center justify-center rounded-full font-semibold ${compact ? "size-5 text-[10px]" : "size-6 text-xs"} ${selected ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-500"}`}>{index + 1}</span>
                     </span>
-                    <span className={`mt-1.5 flex h-5 min-w-0 items-center truncate text-[10px] font-semibold uppercase leading-3 tracking-[0.1em] ${stepTone.text}`} title={item.owner}>{item.owner}</span>
-                    <span className="line-clamp-2 h-10 text-sm font-semibold leading-5 text-slate-900">{item.title}</span>
-                    <span className="mt-1 line-clamp-2 h-8 text-xs leading-4 text-slate-500">{item.summary}</span>
+                    <span className={`mt-1 flex min-w-0 items-center truncate font-semibold uppercase tracking-[0.08em] ${compact ? "h-4 text-[9px] leading-3" : "h-5 text-[10px] leading-3 tracking-[0.1em]"} ${stepTone.text}`} title={item.owner}>{item.owner}</span>
+                    <span className={`line-clamp-2 font-semibold text-slate-900 ${compact ? "h-8 text-[13px] leading-4" : "h-10 text-sm leading-5"}`}>{item.title}</span>
+                    <span className={`mt-1 line-clamp-2 leading-4 text-slate-500 ${compact ? "h-8 text-[11px]" : "h-8 text-xs"}`}>{item.summary}</span>
                   </button>
-                  {action && <WorkflowActionButton action={action} />}
+                  {action && <WorkflowActionButton action={action} compact={compact} />}
                 </div>
-                {index < stages.length - 1 && <ArrowRight aria-hidden="true" size={17} className="absolute -right-2.5 top-1/2 z-10 hidden -translate-y-1/2 text-slate-300 2xl:block" />}
+                {!compact && index < stages.length - 1 && <ArrowRight aria-hidden="true" size={17} className="absolute -right-2.5 top-1/2 z-10 hidden -translate-y-1/2 text-slate-300 2xl:block" />}
               </li>
             );
           })}
@@ -98,13 +103,14 @@ export function WorkflowDiagram({ title, description, stages, actions, footerNot
   );
 }
 
-function WorkflowActionButton({ action }: { action: WorkflowAction }) {
+function WorkflowActionButton({ action, compact = false }: { action: WorkflowAction; compact?: boolean }) {
+  const className = `mt-1.5 w-full min-w-0 justify-between border-t border-slate-200/70 px-1 pt-1.5 ${compact ? "h-7 text-[11px]" : "h-8 text-xs"}`;
   if (action.href) {
-    return <Button size="sm" variant="ghost" className="mt-1.5 h-8 w-full justify-between border-t border-slate-200/70 px-1 pt-1.5 text-xs" render={<Link href={action.href} />}>
+    return <Button size="sm" variant="ghost" className={className} render={<Link href={action.href} />}>
       <span className="truncate">{action.label}</span><ArrowRight size={14} className="shrink-0" />
     </Button>;
   }
-  return <Button size="sm" variant="ghost" className="mt-1.5 h-8 w-full justify-between border-t border-slate-200/70 px-1 pt-1.5 text-xs" onClick={action.onClick}>
+  return <Button size="sm" variant="ghost" className={className} onClick={action.onClick}>
     <span className="truncate">{action.label}</span><ArrowRight size={14} className="shrink-0" />
   </Button>;
 }
