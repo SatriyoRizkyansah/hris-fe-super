@@ -127,6 +127,9 @@ export type ActiveRoRevisionDetailRow = {
 };
 export type ProjectDetail = Omit<ProyekItemDto, "nama_client" | "client_id" | "client" | "job_list" | "ro_list" | "riwayat_revisi" | "status_proyek" | "unit_terlibat"> & {
   status_proyek: string;
+  mata_uang_kontrak?: "IDR" | "USD";
+  nilai_kontrak_valas?: number | string | null;
+  kurs_kontrak?: number | string | null;
   can_create_revisi_aktif?: boolean;
   nama_client?: string | null;
   client_id?: string | null;

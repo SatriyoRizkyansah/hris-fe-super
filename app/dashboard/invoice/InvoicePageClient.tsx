@@ -13,6 +13,7 @@ import { MoneyFlow } from "@/components/common/MoneyFlow";
 import { DocumentUploadField } from "@/components/common/DocumentUploadField";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { DataTable } from "@/components/table";
+import { InvoiceRequestBillingQueue } from "@/components/invoice/InvoiceRequestBillingQueue";
 import { EmptyData } from "@/components/loading/EmptyData";
 import { browserApi } from "@/lib/api/browser-client";
 import { apiData, getBrowserToken, setBrowserToken, useCurrentUser } from "@/lib/api/hooks";
@@ -27,7 +28,7 @@ type Row = Record<string, any>;
 type InvoiceForm = { termin_id: string; retail_job_id: string; nomor_invoice: string; kode_program: string; nsfp: string; tarif_ppn: string; tanggal_jatuh_tempo: string };
 type JobInvoiceAllocation = { job_proyek_id: string; unit_pemilik_id?: string | null; nilai_alokasi?: number | string | null; nilai_ditagihkan?: number | string; sisa_alokasi?: number | string; nomor_job?: string; nama_job?: string | null; unit_pemilik?: { nama_unit?: string } | null };
 type ProjectInvoiceAllocationMode = "PROPORTIONAL" | "EQUAL" | "PERCENT";
-type ReceiptForm = { rekening_id: string; tanggal_transaksi: string; nominal: string; referensi_bank: string; nama_pengirim: string; keterangan: string };
+type ReceiptForm = { rekening_id: string; tanggal_transaksi: string; nominal: string; nominal_valas: string; kurs_realisasi: string; referensi_bank: string; nama_pengirim: string; keterangan: string };
 type AlokasiRow = { ro_id: string; kode_program: string; mak_id: string; nominal: string; keterangan: string };
 type AlokasiRowRequest = { ro_id?: string; mak_id?: string; kode_program?: string; nominal: number; keterangan?: string };
 type PeriodFilter = { tahun: string; mode: "tahun" | "bulan" | "triwulan"; bulan: string; triwulan: string };
@@ -38,6 +39,9 @@ type CreateMutasiBankDto = {
   rekening_id: string;
   tanggal_transaksi: string;
   nominal: number;
+  mata_uang?: "IDR" | "USD";
+  nominal_valas?: number;
+  kurs_realisasi?: number;
   referensi_bank: string;
   nama_pengirim?: string;
   keterangan?: string;
@@ -98,7 +102,15 @@ function distributeInvoiceEqually(total: number, jobs: JobInvoiceAllocation[]) {
   return amounts;
 }
 const blankInvoice = (): InvoiceForm => ({ termin_id: "", retail_job_id: "", nomor_invoice: "", kode_program: "", nsfp: "", tarif_ppn: "12", tanggal_jatuh_tempo: "" });
-const blankReceipt = (): ReceiptForm => ({ rekening_id: "", tanggal_transaksi: today(), nominal: "", referensi_bank: "", nama_pengirim: "", keterangan: "" });
+const blankReceipt = (): ReceiptForm => ({ rekening_id: "", tanggal_transaksi: today(), nominal: "", nominal_valas: "", kurs_realisasi: "", referensi_bank: "", nama_pengirim: "", keterangan: "" });
+function receiptDefaults(invoice: Row): ReceiptForm {
+  if (String(invoice.mata_uang ?? "IDR") === "USD") {
+    const remaining = Math.max(0, Number(invoice.bruto_valas ?? 0) - Number(invoice.nominal_valas_dibayar ?? 0));
+    return { ...blankReceipt(), nominal_valas: String(remaining) };
+  }
+  return { ...blankReceipt(), nominal: String(sisaTagihan(invoice).brutoTersisa) };
+}
+const formatUsd = (value: unknown) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value ?? 0));
 const blankPosting = (): PostingForm => ({ no_posting: "", tanggal_posting: today(), catatan: "" });
 const blankCancel = (): CancelForm => ({ alasan_pembatalan: "" });
 const currentYear = () => new Date().getFullYear();
@@ -283,7 +295,7 @@ async function downloadReport(path: string, params: Record<string, unknown>, fal
 
 export default function InvoicePageClient() {
   const [mounted, setMounted] = useState(false);
-  const [view, setView] = useState<"invoice" | "rekap" | "mutasi" | "laporan">("invoice");
+  const [view, setView] = useState<"invoice" | "pengajuan-job" | "rekap" | "mutasi" | "laporan">("invoice");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("__all");
   const [diposting, setDiposting] = useState("__all");
@@ -445,7 +457,7 @@ export default function InvoicePageClient() {
     const invoice = rows.find((row) => String(row.id) === invoiceId);
     if (invoice && ["DITERBITKAN", "SEBAGIAN_DIBAYAR"].includes(String(invoice.status))) {
       setSettling(invoice);
-      setReceiptForm({ ...blankReceipt(), nominal: String(sisaTagihan(invoice).brutoTersisa) });
+      setReceiptForm(receiptDefaults(invoice));
       setAlokasiRows([]);
       setReceiptProof(null);
       setError("");
@@ -618,7 +630,7 @@ export default function InvoicePageClient() {
       setError("");
     },
   });
-  const receiptMutation = use_mutation<unknown, Error, { mutasi: CreateMutasiBankDto; invoiceId: string; payment: { nominal: number; catatan?: string; izinkan_selisih?: boolean; alokasi?: AlokasiRowRequest[] }; proof: File }>({
+  const receiptMutation = use_mutation<unknown, Error, { mutasi: CreateMutasiBankDto; invoiceId: string; payment: { nominal: number; nominal_valas?: number; kurs_realisasi?: number; catatan?: string; izinkan_selisih?: boolean; alokasi?: AlokasiRowRequest[] }; proof: File }>({
     tag: "keuanganInvoiceDanSettlement",
     method: "invoiceReceiptSettlement",
     invalidateKeys: invalidate,
@@ -628,6 +640,9 @@ export default function InvoicePageClient() {
         rekening_id: mutasi.rekening_id,
         tanggal_transaksi: mutasi.tanggal_transaksi,
         nominal: String(mutasi.nominal),
+        ...(mutasi.mata_uang ? { mata_uang: mutasi.mata_uang } : {}),
+        ...(mutasi.nominal_valas != null ? { nominal_valas: String(mutasi.nominal_valas) } : {}),
+        ...(mutasi.kurs_realisasi != null ? { kurs_realisasi: String(mutasi.kurs_realisasi) } : {}),
         referensi_bank: mutasi.referensi_bank,
         ...(mutasi.nama_pengirim ? { nama_pengirim: mutasi.nama_pengirim } : {}),
         ...(mutasi.keterangan ? { keterangan: mutasi.keterangan } : {}),
@@ -818,20 +833,30 @@ export default function InvoicePageClient() {
   }
   async function settle() {
     if (!settling) return;
-    const amount = Number(receiptForm.nominal);
+    const isUsd = String(settling.mata_uang ?? "IDR") === "USD";
+    const amountValas = Number(receiptForm.nominal_valas);
+    const exchangeRate = Number(receiptForm.kurs_realisasi);
+    const amount = isUsd ? Math.round(amountValas * exchangeRate) : Number(receiptForm.nominal);
     // Netto yang masih tertagih (nominal invoice) selalu netto; sisa bank
     // memakai bruto karena mutasi berisi netto + PPN.
     const { brutoTersisa } = sisaTagihan(settling);
     const nettoPortion = nettoDiterima(settling, amount);
-    if (!receiptForm.rekening_id || !receiptForm.tanggal_transaksi || !receiptForm.referensi_bank.trim() || !receiptProof || amount <= 0) {
+    if (!receiptForm.rekening_id || !receiptForm.tanggal_transaksi || !receiptForm.referensi_bank.trim() || !receiptProof || amount <= 0 || (isUsd && (!amountValas || amountValas <= 0 || !exchangeRate || exchangeRate <= 0))) {
       setError("Rekening, tanggal, referensi bank, bukti penerimaan, dan nominal positif wajib diisi.");
       return;
+    }
+    if (isUsd) {
+      const remainingUsd = Math.max(0, Number(settling.bruto_valas ?? 0) - Number(settling.nominal_valas_dibayar ?? 0));
+      if (amountValas > remainingUsd + 0.01) {
+        setError(`Nominal USD melebihi sisa tagihan ${new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(remainingUsd)}.`);
+        return;
+      }
     }
     if (receiptProof.size > 10 * 1024 * 1024) {
       setError("Ukuran bukti penerimaan maksimal 10 MB.");
       return;
     }
-    const izinkanSelisih = amount !== brutoTersisa;
+    const izinkanSelisih = !isUsd && amount !== brutoTersisa;
     // Invoice proyek dengan alokasi Job dibagi otomatis oleh backend.
     // Alokasi MAP/RO manual tetap tersedia untuk invoice retail dan legacy.
     const alokasi = settlingJobInvoice ? [] : alokasiRows
@@ -859,12 +884,14 @@ export default function InvoicePageClient() {
           rekening_id: receiptForm.rekening_id,
           tanggal_transaksi: receiptForm.tanggal_transaksi,
           nominal: amount,
+          ...(isUsd ? { mata_uang: "USD" as const, nominal_valas: amountValas, kurs_realisasi: exchangeRate } : {}),
           referensi_bank: receiptForm.referensi_bank.trim(),
           nama_pengirim: receiptForm.nama_pengirim.trim() || undefined,
           keterangan: receiptForm.keterangan.trim() || undefined,
         },
         payment: {
           nominal: amount,
+          ...(isUsd ? { nominal_valas: amountValas, kurs_realisasi: exchangeRate } : {}),
           catatan: receiptForm.keterangan.trim() || undefined,
           ...(alokasi.length ? { alokasi } : {}),
           ...(izinkanSelisih ? { izinkan_selisih: true } : {}),
@@ -924,6 +951,7 @@ export default function InvoicePageClient() {
   const postingRowsUnposted = rows.filter((row) => String(row.status) === "LUNAS" && !row.diposting_pada);
   const tabs = [
     { id: "invoice" as const, label: "Daftar Invoice", count: rows.length },
+    ...(canCreate ? [{ id: "pengajuan-job" as const, label: "Pengajuan Job", count: null }] : []),
     { id: "rekap" as const, label: "Rekap Bulanan", count: Number(rekap?.ringkasan?.total_invoice ?? 0) },
     { id: "mutasi" as const, label: "Mutasi Bank", count: mutasiRows.length },
     { id: "laporan" as const, label: "Laporan Penerimaan", count: sptjRows.length + realisasiRows.length },
@@ -979,7 +1007,7 @@ export default function InvoicePageClient() {
             className={`inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${view === tab.id ? "bg-white text-slate-950 shadow-sm" : "text-slate-600 hover:text-slate-900"}`}
           >
             {tab.label}
-            <span className={`rounded-full px-1.5 py-0.5 text-[10px] ${view === tab.id ? "bg-slate-100 text-slate-700" : "bg-white/70 text-slate-500"}`}>{tab.count}</span>
+            {tab.count !== null && <span className={`rounded-full px-1.5 py-0.5 text-[10px] ${view === tab.id ? "bg-slate-100 text-slate-700" : "bg-white/70 text-slate-500"}`}>{tab.count}</span>}
           </button>
         ))}
       </div>
@@ -1085,7 +1113,7 @@ export default function InvoicePageClient() {
                             size="sm"
                             onClick={() => {
                               setSettling(row);
-                              setReceiptForm({ ...blankReceipt(), nominal: String(sisaTagihan(row).brutoTersisa) });
+                              setReceiptForm(receiptDefaults(row));
                               setAlokasiRows([]);
                               setReceiptProof(null);
                               setError("");
@@ -1147,6 +1175,7 @@ export default function InvoicePageClient() {
           </CardContent>
         </Card>
       )}
+      {view === "pengajuan-job" && canCreate && <InvoiceRequestBillingQueue />}
       {view === "rekap" && (
         <div className="space-y-4">
           <Card>
@@ -1998,6 +2027,18 @@ export default function InvoicePageClient() {
             const retailJob = nested(detailInvoice, "retail_job");
             const retailLines = Array.isArray(retailJob?.rincian_layanan) ? (retailJob.rincian_layanan as Row[]) : [];
             const payments = Array.isArray(detailInvoice.pembayaran) ? (detailInvoice.pembayaran as Row[]) : [];
+            const mataUang = String(detailInvoice.mata_uang ?? "IDR");
+            const isUsdInvoice = mataUang === "USD";
+            const nettoValas = Number(detailInvoice.nominal_valas ?? 0);
+            const brutoValas = Number(detailInvoice.bruto_valas ?? 0);
+            const paidValas = Number(detailInvoice.nominal_valas_dibayar ?? 0);
+            const remainingValas = Math.max(0, brutoValas - paidValas);
+            const kursKontrakSnapshot = Number(detailInvoice.kurs_kontrak_snapshot ?? 0);
+            const kursPajakSnapshot = Number(detailInvoice.kurs_pajak_snapshot ?? 0);
+            const totalBankReceivedIdr = payments.reduce((sum, payment) => {
+              const bankMutation = nested(payment, "mutasi_bank");
+              return sum + Number(bankMutation?.nominal ?? 0);
+            }, 0);
             const invoiceStatus = String(detailInvoice.status ?? "");
             const invoiceTone = invoiceStatus === "LUNAS" ? "ok" : invoiceStatus === "DITOLAK_KEUANGAN" || invoiceStatus === "DIBATALKAN" ? "danger" : invoiceStatus === "SEBAGIAN_DIBAYAR" ? "warn" : "neutral";
             return (
@@ -2011,6 +2052,15 @@ export default function InvoicePageClient() {
                       ["Kode program", detailInvoice.kode_program ?? "—"],
                       ["NSFP", detailInvoice.nsfp ?? "—"],
                       ["Jenis invoice", detailInvoice.jenis ?? "—"],
+                      ["Mata uang", mataUang],
+                      ...(isUsdInvoice
+                        ? [
+                            ["Nilai netto valas", formatUsd(nettoValas)],
+                            ["Kurs kontrak (snapshot)", kursKontrakSnapshot > 0 ? `Rp ${kursKontrakSnapshot.toLocaleString("id-ID")} / USD` : "Belum tersedia"],
+                            ["Kurs pajak (snapshot)", kursPajakSnapshot > 0 ? `Rp ${kursPajakSnapshot.toLocaleString("id-ID")} / USD` : "Belum tersedia"],
+                            ["Tanggal kurs pajak", date(detailInvoice.tanggal_kurs_pajak)],
+                          ]
+                        : []),
                       ["Proyek sumber", project ? `${String(project.no_kontrak ?? "—")} · ${String(project.nama_proyek ?? "—")}` : sourceLabel(detailInvoice)],
                       ["Termin", nested(detailInvoice, "termin") ? `Termin ${String(nested(detailInvoice, "termin")?.nomor_termin ?? "—")}` : "—"],
                       ["Tanggal terbit", date(detailInvoice.tanggal_terbit)],
@@ -2156,30 +2206,76 @@ export default function InvoicePageClient() {
                 {pakaiPajak && (
                   <ModalSection title="Perhitungan pajak penerimaan" description="Nilai netto PNBP adalah dasar tagihan; PPN dipungut di atasnya dan dititipkan ke kas negara.">
                     <dl className="grid gap-x-8 sm:grid-cols-2">
-                      {[
-                        ["Nilai netto (PNBP)", formatRupiah(netto)],
-                        ["DPP (nilai lain 11/12)", formatRupiah(dpp)],
-                        [`PPN ${String(detailInvoice.tarif_ppn ?? 12)}%`, formatRupiah(ppn)],
-                        ["Total transfer (bruto)", formatRupiah(bruto)],
-                        ["PPN sudah dipungut", formatRupiah(ppnDititipkan)],
-                        ["PPN belum dipungut", formatRupiah(Math.max(0, ppn - ppnDititipkan))],
-                      ].map(([label, value]) => (
+                      {(isUsdInvoice
+                        ? [
+                            ["Nilai netto PNBP (USD)", formatUsd(nettoValas)],
+                            ["Nilai netto tercatat (kurs kontrak)", formatRupiah(netto)],
+                            ["DPP USD (11/12 dari netto)", formatUsd(detailInvoice.dpp_valas)],
+                            ["DPP tercatat (kurs pajak)", formatRupiah(dpp)],
+                            [`PPN ${String(detailInvoice.tarif_ppn ?? 12)}% (USD)`, formatUsd(detailInvoice.ppn_valas)],
+                            ["PPN titipan tercatat (IDR)", formatRupiah(ppn)],
+                            ["Total transfer (USD)", formatUsd(brutoValas)],
+                            ["Total bruto tercatat (IDR)", formatRupiah(bruto)],
+                            ["PPN sudah diterima", formatRupiah(ppnDititipkan)],
+                            ["PPN belum diterima", formatRupiah(Math.max(0, ppn - ppnDititipkan))],
+                          ]
+                        : [
+                            ["Nilai netto (PNBP)", formatRupiah(netto)],
+                            ["DPP (nilai lain 11/12)", formatRupiah(dpp)],
+                            [`PPN ${String(detailInvoice.tarif_ppn ?? 12)}%`, formatRupiah(ppn)],
+                            ["Total transfer (bruto)", formatRupiah(bruto)],
+                            ["PPN sudah dipungut", formatRupiah(ppnDititipkan)],
+                            ["PPN belum dipungut", formatRupiah(Math.max(0, ppn - ppnDititipkan))],
+                          ]
+                      ).map(([label, value]) => (
                         <div key={String(label)} className="border-b py-2.5">
                           <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
                           <dd className="mt-1 text-sm font-medium tabular-nums text-foreground">{value}</dd>
                         </div>
                       ))}
                     </dl>
+                    {isUsdInvoice && (
+                      <p className="mt-3 rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-900">
+                        Kurs kontrak dipakai untuk mencatat nilai netto invoice dalam rupiah. Kurs pajak snapshot dipakai untuk mencatat DPP dan PPN. Penerimaan bank memakai kurs aktual pada tanggal uang diterima.
+                      </p>
+                    )}
                   </ModalSection>
                 )}
-                <ModalSection title="Status pencairan" description="Pembayaran dapat masuk bertahap sampai jumlah netto diterima sama dengan nilai tagihan.">
-                  <MoneyFlow
-                    items={[
-                      { label: "Nilai tagihan (netto)", amount: netto },
-                      { label: "Sudah diterima", amount: paid, operator: "−", tone: "text-sky-700" },
-                      { label: "Sisa pencairan", amount: remaining, operator: "=", tone: remaining === 0 && paid > 0 ? "text-emerald-700" : "text-amber-700" },
-                    ]}
-                  />
+                <ModalSection title="Status pencairan" description={isUsdInvoice ? "Pelunasan dinilai dalam USD; setiap penerimaan juga dicatat dalam rupiah memakai kurs aktual bank." : "Pembayaran dapat masuk bertahap sampai jumlah netto diterima sama dengan nilai tagihan."}>
+                  {isUsdInvoice ? (
+                    <>
+                      <div className="grid gap-3 sm:grid-cols-3">
+                        {[
+                          ["Total transfer invoice", formatUsd(brutoValas)],
+                          ["Sudah diterima", formatUsd(paidValas)],
+                          ["Sisa tagihan", formatUsd(remainingValas)],
+                        ].map(([label, value], index) => (
+                          <div key={String(label)} className="rounded-md border bg-white px-3 py-2.5">
+                            <p className="text-xs text-muted-foreground">{label}</p>
+                            <p className={index === 2 && remainingValas > 0 ? "mt-1 font-semibold tabular-nums text-amber-700" : "mt-1 font-semibold tabular-nums"}>{value}</p>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                        <div className="rounded-md bg-muted/40 px-3 py-2.5">
+                          <p className="text-xs text-muted-foreground">Dana masuk rekening (kurs aktual)</p>
+                          <p className="mt-1 font-semibold tabular-nums">{formatRupiah(totalBankReceivedIdr)}</p>
+                        </div>
+                        <div className="rounded-md bg-muted/40 px-3 py-2.5">
+                          <p className="text-xs text-muted-foreground">Netto invoice yang dibukukan</p>
+                          <p className="mt-1 font-semibold tabular-nums">{formatRupiah(paid)}</p>
+                        </div>
+                      </div>
+                    </>
+                  ) : (
+                    <MoneyFlow
+                      items={[
+                        { label: "Nilai tagihan (netto)", amount: netto },
+                        { label: "Sudah diterima", amount: paid, operator: "−", tone: "text-sky-700" },
+                        { label: "Sisa pencairan", amount: remaining, operator: "=", tone: remaining === 0 && paid > 0 ? "text-emerald-700" : "text-amber-700" },
+                      ]}
+                    />
+                  )}
                   {pakaiPajak && (
                     <p className="mt-2 text-xs text-muted-foreground">
                       Total transfer yang diharapkan dari pelanggan: <span className="font-medium text-foreground">{formatRupiah(bruto)}</span> (netto + PPN).
@@ -2217,7 +2313,7 @@ export default function InvoicePageClient() {
                             <th className="p-2.5">Tanggal</th>
                             <th className="p-2.5">Referensi / rekening</th>
                             <th className="p-2.5">Divalidasi oleh</th>
-                            <th className="p-2.5 text-right">Nominal</th>
+                            <th className="p-2.5 text-right">Dana masuk</th>
                             <th className="p-2.5">Selisih</th>
                             <th className="p-2.5">Bukti</th>
                             <th className="p-2.5">Catatan</th>
@@ -2228,6 +2324,12 @@ export default function InvoicePageClient() {
                             const bankMutation = nested(payment, "mutasi_bank");
                             const account = nested(bankMutation ?? {}, "rekening");
                             const jenisSelisih = payment.jenis_selisih ? String(payment.jenis_selisih) : "";
+                            const paymentCurrency = String(bankMutation?.mata_uang ?? (payment.nominal_valas != null ? "USD" : "IDR"));
+                            const hasValasReceipt = paymentCurrency === "USD";
+                            const bankAmountIdr = Number(bankMutation?.nominal ?? payment.nominal ?? 0);
+                            const receiptAmountValas = Number(payment.nominal_valas ?? bankMutation?.nominal_valas ?? 0);
+                            const receiptRate = Number(payment.kurs_realisasi ?? bankMutation?.kurs_realisasi ?? 0);
+                            const fxVariance = Number(payment.selisih_kurs ?? 0);
                             const alokasi = Array.isArray(payment.alokasi_list) ? (payment.alokasi_list as Row[]) : [];
                             return (
                               <tr key={String(payment.id ?? index)} className="border-t">
@@ -2238,7 +2340,13 @@ export default function InvoicePageClient() {
                                 </td>
                                 <td className="p-2.5">{nested(payment, "validator")?.nama ?? "—"}</td>
                                 <td className="whitespace-nowrap p-2.5 text-right font-semibold tabular-nums">
-                                  {formatRupiah(payment.nominal)}
+                                  {formatRupiah(bankAmountIdr)}
+                                  {hasValasReceipt && receiptAmountValas > 0 && (
+                                    <span className="mt-0.5 block text-xs font-normal text-muted-foreground">
+                                      {formatUsd(receiptAmountValas)} dengan kurs aktual {formatRupiah(receiptRate)} / USD
+                                    </span>
+                                  )}
+                                  <span className="mt-0.5 block text-xs font-normal text-muted-foreground">Netto dibukukan {formatRupiah(payment.nominal)}</span>
                                   {Number(payment.ppn_dititipkan ?? 0) > 0 && <span className="mt-0.5 block text-xs font-normal text-muted-foreground">PPN titipan {formatRupiah(payment.ppn_dititipkan)}</span>}
                                   {alokasi.length > 0 && (
                                     <span className="mt-0.5 block text-xs font-normal text-muted-foreground">{alokasi.map((row, rowIndex) => `${String(nested(row, "ro")?.kode_ro ?? "RO")} ${formatRupiah(row.nominal)}`).join(" · ")}</span>
@@ -2258,13 +2366,19 @@ export default function InvoicePageClient() {
                                   )}
                                 </td>
                                 <td className="whitespace-nowrap p-2.5">
-                                  {jenisSelisih ? (
-                                    <span className={jenisSelisih === "KURANG" ? "font-medium text-amber-700" : "font-medium text-sky-700"}>
-                                      {jenisSelisih === "KURANG" ? "Kurang" : "Lebih"} {formatRupiah(payment.selisih)}
-                                    </span>
-                                  ) : (
-                                    "—"
-                                  )}
+                                  <div className="space-y-1">
+                                    {jenisSelisih && (
+                                      <span className={jenisSelisih === "KURANG" ? "block font-medium text-amber-700" : "block font-medium text-sky-700"}>
+                                        {jenisSelisih === "KURANG" ? "Kurang" : "Lebih"} {formatRupiah(payment.selisih)}
+                                      </span>
+                                    )}
+                                    {hasValasReceipt && Math.abs(fxVariance) >= 1 && (
+                                      <span className="block text-muted-foreground">
+                                        Selisih kurs {fxVariance > 0 ? "lebih " : "kurang "}{formatRupiah(Math.abs(fxVariance))}
+                                      </span>
+                                    )}
+                                    {!jenisSelisih && (!hasValasReceipt || Math.abs(fxVariance) < 1) && "Tidak ada"}
+                                  </div>
                                 </td>
                                 <td className="p-2.5">
                                   {typeof bankMutation?.file_bukti === "string" && bankMutation.file_bukti ? (
@@ -2331,7 +2445,9 @@ export default function InvoicePageClient() {
         title="Catat Penerimaan Invoice"
         description={
           settling
-            ? `${String(settling.nomor_invoice)} · sisa netto ${formatRupiah(sisaTagihan(settling).nettoTersisa)}${Number(settling.nominal_bruto ?? 0) > 0 ? ` · transfer yang diharapkan ${formatRupiah(sisaTagihan(settling).brutoTersisa)}` : ""}. Catat dana yang sudah masuk rekening dan lampirkan bukti penerimaannya.`
+            ? String(settling.mata_uang ?? "IDR") === "USD"
+              ? `${String(settling.nomor_invoice)}: sisa tagihan ${formatUsd(Math.max(0, Number(settling.bruto_valas ?? 0) - Number(settling.nominal_valas_dibayar ?? 0)))}. Masukkan nilai USD yang diterima dan kurs aktual pada tanggal transaksi.`
+              : `${String(settling.nomor_invoice)}: sisa netto ${formatRupiah(sisaTagihan(settling).nettoTersisa)}${Number(settling.nominal_bruto ?? 0) > 0 ? `, transfer yang diharapkan ${formatRupiah(sisaTagihan(settling).brutoTersisa)}` : ""}. Catat dana yang sudah masuk rekening dan lampirkan bukti penerimaannya.`
             : "Penerimaan invoice."
         }
         size="md"
@@ -2369,11 +2485,54 @@ export default function InvoicePageClient() {
             Tanggal transaksi *<Input type="date" value={receiptForm.tanggal_transaksi} onChange={(event) => setReceiptForm((current) => ({ ...current, tanggal_transaksi: event.target.value }))} />
           </label>
           <label className="grid gap-1 text-sm">
-            Nominal diterima *
-            <MoneyInput value={receiptForm.nominal} onValueChange={(value) => setReceiptForm((current) => ({ ...current, nominal: value }))} />
-            {settling && Number(settling.nominal_bruto ?? 0) > 0 && <span className="text-xs text-muted-foreground">Isi total transfer termasuk PPN. Porsi netto dan PPN titipan dihitung otomatis oleh sistem.</span>}
+            {settling && String(settling.mata_uang ?? "IDR") === "USD" ? "Nominal diterima (USD) *" : "Nominal diterima (IDR) *"}
+            {settling && String(settling.mata_uang ?? "IDR") === "USD" ? (
+              <Input
+                type="number"
+                min="0.01"
+                step="0.01"
+                inputMode="decimal"
+                placeholder="0.00"
+                value={receiptForm.nominal_valas}
+                onChange={(event) => setReceiptForm((current) => {
+                  const nominalValas = event.target.value;
+                  const rate = Number(current.kurs_realisasi);
+                  const nominalIdr = Number(nominalValas) > 0 && rate > 0 ? String(Math.round(Number(nominalValas) * rate)) : "";
+                  return { ...current, nominal_valas: nominalValas, nominal: nominalIdr };
+                })}
+              />
+            ) : (
+              <MoneyInput value={receiptForm.nominal} onValueChange={(value) => setReceiptForm((current) => ({ ...current, nominal: value }))} />
+            )}
+            {settling && String(settling.mata_uang ?? "IDR") !== "USD" && Number(settling.nominal_bruto ?? 0) > 0 && <span className="text-xs text-muted-foreground">Isi total transfer termasuk PPN. Porsi netto dan PPN titipan dihitung otomatis oleh sistem.</span>}
           </label>
         </div>
+        {settling && String(settling.mata_uang ?? "IDR") === "USD" && (
+          <div className="grid gap-3 rounded-md border border-sky-200 bg-sky-50/70 p-3 sm:grid-cols-2">
+            <label className="grid gap-1 text-sm">
+              Kurs realisasi (IDR per USD) *
+              <Input
+                type="number"
+                min="0.000001"
+                step="0.01"
+                inputMode="decimal"
+                placeholder="Contoh: 16000"
+                value={receiptForm.kurs_realisasi}
+                onChange={(event) => setReceiptForm((current) => {
+                  const kursRealisasi = event.target.value;
+                  const rate = Number(kursRealisasi);
+                  const nominalIdr = Number(current.nominal_valas) > 0 && rate > 0 ? String(Math.round(Number(current.nominal_valas) * rate)) : "";
+                  return { ...current, kurs_realisasi: kursRealisasi, nominal: nominalIdr };
+                })}
+              />
+            </label>
+            <div className="self-end text-sm">
+              <p className="text-muted-foreground">Perkiraan dana masuk rekening (IDR)</p>
+              <p className="font-semibold tabular-nums">{formatRupiah(receiptForm.nominal || 0)}</p>
+            </div>
+            <p className="text-xs text-sky-900 sm:col-span-2">Gunakan kurs aktual sesuai mutasi bank. Sistem membandingkannya dengan kurs kontrak dan kurs pajak yang tersimpan pada invoice.</p>
+          </div>
+        )}
         <label className="grid gap-1 text-sm">
           Nomor referensi bank *
           <Input maxLength={150} placeholder="Nomor transaksi yang tercantum pada bukti transfer" value={receiptForm.referensi_bank} onChange={(event) => setReceiptForm((current) => ({ ...current, referensi_bank: event.target.value }))} />

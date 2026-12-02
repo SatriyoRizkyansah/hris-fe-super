@@ -19,6 +19,15 @@ import type { ActiveRoRevisionDetailRow, ActiveRoRevisionJobRow, ActiveRoRevisio
 
 type ReviewStage = "layanan" | "umum" | "pimpinan";
 
+function reviewStageForStatus(status: string): ReviewStage | null {
+  switch (status) {
+    case "MENUNGGU_VALIDASI_LAYANAN": return "layanan";
+    case "MENUNGGU_VALIDASI_UMUM": return "umum";
+    case "MENUNGGU_VALIDASI_PIMPINAN": return "pimpinan";
+    default: return null;
+  }
+}
+
 const PENDING = new Set([
   "MENUNGGU_ALOKASI_DPM",
   "MENUNGGU_VALIDASI_LAYANAN",
@@ -431,13 +440,7 @@ export function ActiveRoRevisionSection({ project, isLayanan, isUmum, isPimpinan
     const revision = packages.find((item) => item.id === revisionId);
     if (!revision) return;
 
-    const stage: ReviewStage | null = revision.status === "MENUNGGU_VALIDASI_LAYANAN"
-      ? "layanan"
-      : revision.status === "MENUNGGU_VALIDASI_UMUM"
-        ? "umum"
-        : revision.status === "MENUNGGU_VALIDASI_PIMPINAN"
-          ? "pimpinan"
-          : null;
+    const stage = reviewStageForStatus(revision.status);
     const canReview = Boolean(stage && (
       isSuperAdmin
       || (isLayanan && stage === "layanan")
@@ -524,8 +527,8 @@ export function ActiveRoRevisionSection({ project, isLayanan, isUmum, isPimpinan
             : activeDirectCost;
           const projectedMargin = contractValue - projectedDirectCost;
           const directCostChange = projectedDirectCost - activeDirectCost;
-          const stage = revision.status === "MENUNGGU_VALIDASI_LAYANAN" ? "layanan" : revision.status === "MENUNGGU_VALIDASI_UMUM" ? "umum" : "pimpinan";
-          const canReview = isSuperAdmin || (isLayanan && revision.status === "MENUNGGU_VALIDASI_LAYANAN") || (isUmum && revision.status === "MENUNGGU_VALIDASI_UMUM") || (isPimpinan && revision.status === "MENUNGGU_VALIDASI_PIMPINAN");
+          const stage = reviewStageForStatus(revision.status);
+          const canReview = stage !== null && (isSuperAdmin || (isLayanan && stage === "layanan") || (isUmum && stage === "umum") || (isPimpinan && stage === "pimpinan"));
           const canUpload = (isSuperAdmin || isDpm) && revision.status === "MENUNGGU_NOTULEN" && (
             isSuperAdmin ||
             details.some((detail) => detail.ro.can_revise_active) ||
@@ -542,7 +545,7 @@ export function ActiveRoRevisionSection({ project, isLayanan, isUmum, isPimpinan
                   <p className="mt-2 whitespace-pre-wrap text-sm text-muted-foreground">{revision.alasan}</p>
                 </div>
                 <div className="flex shrink-0 flex-wrap gap-2">
-                  {canReview && <Button size="sm" onClick={() => openReview(revision, stage)}><Check className="size-4" /> Tinjau paket</Button>}
+                  {canReview && stage && <Button size="sm" onClick={() => openReview(revision, stage)}><Check className="size-4" /> Tinjau paket</Button>}
                   {canUpload && <Button size="sm" variant="outline" onClick={() => { setUploading(revision); setMinutesFile(null); setMinutesError(""); }}><Upload className="size-4" /> Unggah notulen</Button>}
                   {PENDING.has(revision.status) && !canReview && !canUpload && <span className="inline-flex items-center gap-1.5 self-center text-xs text-muted-foreground"><Clock3 className="size-3.5" /> Menunggu tahap berikutnya</span>}
                 </div>

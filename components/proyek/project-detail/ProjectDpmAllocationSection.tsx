@@ -39,7 +39,9 @@ type ProjectInfoForm = {
   berakhir_kontrak: string;
   pj_1: string;
   pj_2: string;
+  mata_uang_kontrak: "IDR" | "USD";
   nilai_kontrak: string;
+  kurs_kontrak: string;
   termin_list: Array<{ key: string; persentase: string }>;
 };
 type AllocationDraftSnapshot = {
@@ -83,6 +85,7 @@ function newJob(ownerUnitId = ""): AllocationJob {
 
 function projectInfoFrom(project: ProjectDetail): ProjectInfoForm {
   const existingTerms = project.termin_list ?? [];
+  const mataUang = project.mata_uang_kontrak === "USD" ? "USD" : "IDR";
   return {
     nama_proyek: String(project.nama_proyek ?? ""),
     no_kontrak: String(project.no_kontrak ?? ""),
@@ -91,11 +94,51 @@ function projectInfoFrom(project: ProjectDetail): ProjectInfoForm {
     berakhir_kontrak: String(project.berakhir_kontrak ?? "").slice(0, 10),
     pj_1: String(project.pj_1 ?? ""),
     pj_2: String(project.pj_2 ?? ""),
-    nilai_kontrak: project.nilai_kontrak ? String(project.nilai_kontrak) : "",
+    mata_uang_kontrak: mataUang,
+    nilai_kontrak: mataUang === "USD"
+      ? (project.nilai_kontrak_valas == null ? "" : String(project.nilai_kontrak_valas))
+      : (project.nilai_kontrak ? String(project.nilai_kontrak) : ""),
+    kurs_kontrak: project.kurs_kontrak == null ? "" : String(project.kurs_kontrak),
     termin_list: existingTerms.length
       ? existingTerms.map((term) => ({ key: createClientId(), persentase: String(term.persentase) }))
       : [{ key: createClientId(), persentase: "100" }],
   };
+}
+
+function normalizeProjectInfoDraft(value: unknown, project: ProjectDetail): ProjectInfoForm {
+  const base = projectInfoFrom(project);
+  if (!value || typeof value !== "object" || Array.isArray(value)) return base;
+
+  const draft = value as Partial<ProjectInfoForm>;
+  const stringValue = (candidate: unknown, fallback: string) =>
+    typeof candidate === "string" ? candidate : fallback;
+  const terms = Array.isArray(draft.termin_list)
+    ? draft.termin_list
+        .filter((term): term is { key: string; persentase: string } => Boolean(term && typeof term === "object"))
+        .map((term) => ({
+          key: typeof term.key === "string" && term.key ? term.key : createClientId(),
+          persentase: typeof term.persentase === "string" ? term.persentase : "",
+        }))
+    : base.termin_list;
+
+  return {
+    ...base,
+    nama_proyek: stringValue(draft.nama_proyek, base.nama_proyek),
+    no_kontrak: stringValue(draft.no_kontrak, base.no_kontrak),
+    no_kontrak_reservasi_id: stringValue(draft.no_kontrak_reservasi_id, base.no_kontrak_reservasi_id),
+    mulai_kontrak: stringValue(draft.mulai_kontrak, base.mulai_kontrak),
+    berakhir_kontrak: stringValue(draft.berakhir_kontrak, base.berakhir_kontrak),
+    pj_1: stringValue(draft.pj_1, base.pj_1),
+    pj_2: stringValue(draft.pj_2, base.pj_2),
+    mata_uang_kontrak: draft.mata_uang_kontrak === "USD" ? "USD" : "IDR",
+    nilai_kontrak: stringValue(draft.nilai_kontrak, base.nilai_kontrak),
+    kurs_kontrak: stringValue(draft.kurs_kontrak, base.kurs_kontrak),
+    termin_list: terms.length ? terms : base.termin_list,
+  };
+}
+
+function formatUsd(value: number) {
+  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
 }
 
 export function ProjectDpmAllocationSection({
@@ -170,7 +213,11 @@ export function ProjectDpmAllocationSection({
   const currentUnitTotal = jobs.reduce((sum, job) => sum + job.ros.reduce((jobSum, ro) => jobSum + (Number(ro.plafon) || 0), 0), 0);
   const otherUnitsTotal = (project.ro_list ?? []).filter((ro) => ro.id_unit_koordinator !== targetUnitId).reduce((sum, ro) => sum + Number(ro.plafon ?? 0), 0);
   const plannedDirectCost = targetUnitId ? otherUnitsTotal + currentUnitTotal : jobTotals;
-  const contractValue = Number(projectInfo.nilai_kontrak) || 0;
+  const contractAmount = Number(projectInfo.nilai_kontrak) || 0;
+  const contractRate = projectInfo.mata_uang_kontrak === "USD" ? Number(projectInfo.kurs_kontrak) || 0 : 1;
+  const contractValue = projectInfo.mata_uang_kontrak === "USD"
+    ? Math.round(contractAmount * contractRate)
+    : contractAmount;
   const totalJobAllocation = isLeadUnit
     ? jobs.reduce((sum, job) => sum + (Number(job.nilai_alokasi) || 0), 0)
     : existingJobs.reduce((sum, job) => sum + Number(job.nilai_alokasi ?? 0), 0);
@@ -198,7 +245,7 @@ export function ProjectDpmAllocationSection({
   const termsComplete = projectInfo.termin_list.every((term) => term.persentase.trim() !== "" && Number(term.persentase) > 0);
   const termsValid = termsComplete && termsTotal === 100;
   const termsDifference = Math.abs(100 - termsTotal);
-  const projectInfoValid = Boolean(projectInfo.nama_proyek.trim() && projectInfo.no_kontrak && (project.no_kontrak || projectInfo.no_kontrak_reservasi_id) && contractValue > 0 && termsValid && (Boolean(projectInfo.mulai_kontrak) === Boolean(projectInfo.berakhir_kontrak)) && (!projectInfo.mulai_kontrak || projectInfo.berakhir_kontrak >= projectInfo.mulai_kontrak));
+  const projectInfoValid = Boolean(projectInfo.nama_proyek.trim() && projectInfo.no_kontrak && (project.no_kontrak || projectInfo.no_kontrak_reservasi_id) && contractAmount > 0 && (projectInfo.mata_uang_kontrak !== "USD" || contractRate > 0) && contractValue > 0 && termsValid && (Boolean(projectInfo.mulai_kontrak) === Boolean(projectInfo.berakhir_kontrak)) && (!projectInfo.mulai_kontrak || projectInfo.berakhir_kontrak >= projectInfo.mulai_kontrak));
   const allocationFieldsValid = Boolean(targetUnitId)
     && jobs.length > 0
     && jobs.every((job) => {
@@ -253,6 +300,7 @@ export function ProjectDpmAllocationSection({
       if (!projectInfo.no_kontrak) issues.push("Nomor kontrak otomatis belum berhasil disiapkan.");
       if (!project.no_kontrak && projectInfo.no_kontrak && !projectInfo.no_kontrak_reservasi_id) issues.push("Nomor kontrak belum terhubung ke reservasi server. Muat ulang form alokasi untuk menyiapkannya kembali.");
       if (contractValue <= 0) issues.push("Isi nilai kontrak lebih dari Rp 0.");
+      if (projectInfo.mata_uang_kontrak === "USD" && contractRate <= 0) issues.push("Isi kurs kontrak USD yang lebih besar dari 0.");
       if (!termsComplete) issues.push("Lengkapi persentase pada setiap termin.");
       else if (termsTotal !== 100) issues.push(`Jumlah rencana termin harus tepat 100% (saat ini ${termsTotal}%).`);
       if (Boolean(projectInfo.mulai_kontrak) !== Boolean(projectInfo.berakhir_kontrak)) issues.push("Isi kedua tanggal kontrak atau kosongkan keduanya.");
@@ -337,9 +385,10 @@ export function ProjectDpmAllocationSection({
     if (localDraft) {
       setAddedCollaboratorIds(Array.isArray(localDraft.addedCollaboratorIds) ? localDraft.addedCollaboratorIds : []);
       if (localDraft.projectInfo) {
-        setProjectInfo(localDraft.projectInfo);
-        contractReservation.current = localDraft.projectInfo.no_kontrak_reservasi_id && localDraft.projectInfo.no_kontrak
-          ? { id: localDraft.projectInfo.no_kontrak_reservasi_id, number: localDraft.projectInfo.no_kontrak }
+        const savedProjectInfo = normalizeProjectInfoDraft(localDraft.projectInfo, project);
+        setProjectInfo(savedProjectInfo);
+        contractReservation.current = savedProjectInfo.no_kontrak_reservasi_id && savedProjectInfo.no_kontrak
+          ? { id: savedProjectInfo.no_kontrak_reservasi_id, number: savedProjectInfo.no_kontrak }
           : null;
       }
     }
@@ -436,7 +485,12 @@ export function ProjectDpmAllocationSection({
         berakhir_kontrak: projectInfo.berakhir_kontrak || undefined,
         pj_1: projectInfo.pj_1.trim() || undefined,
         pj_2: projectInfo.pj_2.trim() || undefined,
-        nilai_kontrak: Number(projectInfo.nilai_kontrak),
+        mata_uang_kontrak: projectInfo.mata_uang_kontrak,
+        nilai_kontrak: contractValue,
+        ...(projectInfo.mata_uang_kontrak === "USD" ? {
+          nilai_kontrak_valas: contractAmount,
+          kurs_kontrak: contractRate,
+        } : {}),
         termin_list: projectInfo.termin_list.map((term, index) => ({ nomor_termin: index + 1, persentase: Number(term.persentase) })),
       } : undefined;
       return requestHrisApi(`/api/proyek/${project.id}/alokasi-unit`, { method: "PUT", body: JSON.stringify({ ...(isAdmin ? { unit_kerja_id: targetUnitId } : {}), ...(informasi_proyek ? { informasi_proyek, unit_kolaborasi_ids: addedCollaboratorIds } : {}), job_list }) });
@@ -811,7 +865,39 @@ export function ProjectDpmAllocationSection({
             <label className="grid gap-1.5 text-sm font-medium"><span className={(Boolean(projectInfo.mulai_kontrak) !== Boolean(projectInfo.berakhir_kontrak)) || Boolean(projectInfo.mulai_kontrak && projectInfo.berakhir_kontrak < projectInfo.mulai_kontrak) ? "text-rose-800" : undefined}>Berakhir kontrak</span><Input type="date" aria-invalid={(Boolean(projectInfo.mulai_kontrak) !== Boolean(projectInfo.berakhir_kontrak)) || Boolean(projectInfo.mulai_kontrak && projectInfo.berakhir_kontrak < projectInfo.mulai_kontrak)} value={projectInfo.berakhir_kontrak} onChange={(event) => setProjectInfo((current) => ({ ...current, berakhir_kontrak: event.target.value }))} /></label>
             <label className="grid gap-1.5 text-sm font-medium"><span>PJ 1</span><Input value={projectInfo.pj_1} onChange={(event) => setProjectInfo((current) => ({ ...current, pj_1: event.target.value }))} /></label>
             <label className="grid gap-1.5 text-sm font-medium"><span>PJ 2</span><Input value={projectInfo.pj_2} onChange={(event) => setProjectInfo((current) => ({ ...current, pj_2: event.target.value }))} /></label>
-            <label className="grid gap-1.5 text-sm font-medium"><span className={contractValue <= 0 ? "text-rose-800" : undefined}>Nilai kontrak *</span><MoneyInput aria-invalid={contractValue <= 0} value={projectInfo.nilai_kontrak} onValueChange={(value) => setProjectInfo((current) => ({ ...current, nilai_kontrak: value }))} /></label>
+            <label className="grid gap-1.5 text-sm font-medium sm:col-span-2">
+              <span>Mata uang kontrak *</span>
+              <FilterCombobox
+                options={[{ value: "IDR", label: "Rupiah (IDR)" }, { value: "USD", label: "Dolar Amerika (USD)" }]}
+                value={projectInfo.mata_uang_kontrak}
+                onValueChange={(value) => {
+                  if (value !== "IDR" && value !== "USD") return;
+                  setProjectInfo((current) => ({ ...current, mata_uang_kontrak: value, nilai_kontrak: "" }));
+                }}
+                label="Pilih mata uang kontrak"
+              />
+            </label>
+            {projectInfo.mata_uang_kontrak === "USD" ? <>
+              <label className="grid gap-1.5 text-sm font-medium">
+                <span className={contractAmount <= 0 ? "text-rose-800" : undefined}>Nilai kontrak (USD) *</span>
+                <div className="flex h-10 items-center rounded-md border border-input bg-background px-3 focus-within:ring-2 focus-within:ring-ring">
+                  <span className="mr-2 text-muted-foreground">$</span>
+                  <Input aria-invalid={contractAmount <= 0} type="number" min="0" step="0.01" inputMode="decimal" className="h-full border-0 px-0 shadow-none focus-visible:ring-0" value={projectInfo.nilai_kontrak} onChange={(event) => setProjectInfo((current) => ({ ...current, nilai_kontrak: event.target.value }))} placeholder="0.00" />
+                </div>
+              </label>
+              <label className="grid gap-1.5 text-sm font-medium">
+                <span className={contractRate <= 0 ? "text-rose-800" : undefined}>Kurs kontrak (IDR per USD) *</span>
+                <Input aria-invalid={contractRate <= 0} type="number" min="0" step="0.00000001" inputMode="decimal" value={projectInfo.kurs_kontrak} onChange={(event) => setProjectInfo((current) => ({ ...current, kurs_kontrak: event.target.value }))} placeholder="Contoh: 15800" />
+              </label>
+              <p className="text-xs text-muted-foreground sm:col-span-2">
+                Nilai setara untuk pembagian Job dan RO: <strong className="text-foreground">{formatRupiah(contractValue)}</strong>
+                {contractAmount > 0 && contractRate > 0 ? <span> ({formatUsd(contractAmount)} × kurs {contractRate.toLocaleString("id-ID")})</span> : null}.
+                Kurs ini disimpan sebagai kurs kontrak; kurs pajak dan kurs saat penerimaan dicatat pada tahap invoice.
+              </p>
+            </> : <label className="grid gap-1.5 text-sm font-medium">
+              <span className={contractValue <= 0 ? "text-rose-800" : undefined}>Nilai kontrak (IDR) *</span>
+              <MoneyInput aria-invalid={contractValue <= 0} value={projectInfo.nilai_kontrak} onValueChange={(value) => setProjectInfo((current) => ({ ...current, nilai_kontrak: value }))} />
+            </label>}
           </div>
           <div className={`space-y-2 rounded-md border p-3 transition-colors ${termsValid ? "border-emerald-200 bg-emerald-50/40" : "border-rose-300 bg-rose-50/70 ring-1 ring-rose-200"}`}>
             <div className="flex items-center justify-between gap-2">
@@ -863,7 +949,7 @@ export function ProjectDpmAllocationSection({
             <div className="min-w-0 rounded-lg border border-slate-200 border-t-2 border-t-slate-500 bg-white/90 p-3.5 shadow-sm sm:p-4">
               <p className="text-xs font-medium text-muted-foreground">Nilai kontrak</p>
               <p className="mt-2 break-words text-xl font-bold tracking-tight tabular-nums text-slate-950 sm:text-2xl">{formatRupiah(contractValue)}</p>
-              <p className="mt-1 text-[11px] text-muted-foreground">Nilai dasar pembagian proyek</p>
+              <p className="mt-1 text-[11px] text-muted-foreground">{projectInfo.mata_uang_kontrak === "USD" && contractAmount > 0 ? `${formatUsd(contractAmount)} × kurs ${contractRate.toLocaleString("id-ID")}` : "Nilai dasar pembagian proyek"}</p>
             </div>
             <div className="min-w-0 rounded-lg border border-sky-200 border-t-2 border-t-sky-600 bg-sky-50/80 p-3.5 shadow-sm sm:p-4">
               <p className="text-xs font-medium text-sky-900">Direct Cost saat ini</p>
