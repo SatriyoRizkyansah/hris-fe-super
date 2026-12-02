@@ -42,6 +42,8 @@ type CreateMutasiBankDto = {
   keterangan?: string;
 };
 const today = () => new Date().toISOString().slice(0, 10);
+const formatPercent = (value: number, total: number) =>
+  new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 }).format(total > 0 ? (value / total) * 100 : 0);
 const blankInvoice = (): InvoiceForm => ({ termin_id: "", retail_job_id: "", nomor_invoice: "", kode_program: "", nsfp: "", tarif_ppn: "12", tanggal_jatuh_tempo: "" });
 const blankReceipt = (): ReceiptForm => ({ rekening_id: "", tanggal_transaksi: today(), nominal: "", referensi_bank: "", nama_pengirim: "", keterangan: "" });
 const blankPosting = (): PostingForm => ({ no_posting: "", tanggal_posting: today(), catatan: "" });
@@ -1613,15 +1615,21 @@ export default function InvoicePageClient() {
             {invoiceableProjectJobs.length ? (
               <div className="space-y-2">
                 {invoiceableProjectJobs.map((job) => (
-                  <div key={job.job_proyek_id} className="grid gap-2 rounded-md border bg-background p-3 sm:grid-cols-[minmax(0,1fr)_minmax(12rem,0.8fr)] sm:items-center">
+                  <div key={job.job_proyek_id} className={`grid gap-2 rounded-md border bg-background p-3 sm:grid-cols-[minmax(0,1fr)_minmax(12rem,0.8fr)] sm:items-center ${Number(jobInvoiceAllocations[job.job_proyek_id] ?? 0) > Number(job.sisa_alokasi ?? 0) ? "border-rose-300 bg-rose-50/40" : ""}`}>
                     <div className="min-w-0">
                       <p className="truncate text-sm font-medium">{job.nomor_job} · {job.nama_job || "Job belum diberi nama"}</p>
                       <p className="text-xs text-muted-foreground">{job.unit_pemilik?.nama_unit ?? "DPM belum ditentukan"} · Alokasi {formatRupiah(job.nilai_alokasi)} · Sudah ditagihkan {formatRupiah(job.nilai_ditagihkan ?? 0)}</p>
-                      <p className="text-xs font-medium text-emerald-700">Sisa alokasi Job: {formatRupiah(job.sisa_alokasi)}</p>
+                      <p className="text-xs font-medium text-emerald-700">Sisa alokasi yang dapat ditagihkan: {formatRupiah(job.sisa_alokasi)}</p>
                     </div>
                     <label className="grid gap-1 text-xs font-medium">
                       Nilai netto invoice dari Job ini
-                      <MoneyInput aria-label={`Nilai invoice ${job.nomor_job}`} value={jobInvoiceAllocations[job.job_proyek_id] ?? ""} onValueChange={(value) => { setError(""); setJobInvoiceAllocations((current) => ({ ...current, [job.job_proyek_id]: value })); }} />
+                      <MoneyInput aria-label={`Nilai invoice ${job.nomor_job}`} aria-invalid={Number(jobInvoiceAllocations[job.job_proyek_id] ?? 0) > Number(job.sisa_alokasi ?? 0)} value={jobInvoiceAllocations[job.job_proyek_id] ?? ""} onValueChange={(value) => { setError(""); setJobInvoiceAllocations((current) => ({ ...current, [job.job_proyek_id]: value })); }} />
+                      <span className={`text-xs font-normal ${Number(jobInvoiceAllocations[job.job_proyek_id] ?? 0) > Number(job.sisa_alokasi ?? 0) ? "text-rose-700" : "text-muted-foreground"}`}>
+                        {formatPercent(Number(jobInvoiceAllocations[job.job_proyek_id] ?? 0), Number(job.nilai_alokasi ?? 0))}% dari nilai alokasi Job
+                        {Number(jobInvoiceAllocations[job.job_proyek_id] ?? 0) > Number(job.sisa_alokasi ?? 0)
+                          ? ` · Melebihi sisa alokasi ${formatRupiah(job.sisa_alokasi)}`
+                          : ` · Maksimal saat ini ${formatRupiah(job.sisa_alokasi)}`}
+                      </span>
                     </label>
                   </div>
                 ))}
@@ -1637,6 +1645,7 @@ export default function InvoicePageClient() {
               <span>Total netto invoice ini</span>
               <strong className="tabular-nums">{formatRupiah(projectInvoiceNetto)}</strong>
               {projectInvoiceNetto > remainingTermQuota && <span className="w-full text-xs">Kurangi alokasi agar tidak melebihi sisa kuota termin.</span>}
+              {selectedJobInvoiceAllocations.some((job) => job.amount > Number(job.sisa_alokasi ?? 0)) && <span className="w-full text-xs text-rose-700">Invoice tidak dapat diterbitkan karena nilai salah satu Job melebihi sisa alokasinya.</span>}
             </div>
           </section>
         )}
