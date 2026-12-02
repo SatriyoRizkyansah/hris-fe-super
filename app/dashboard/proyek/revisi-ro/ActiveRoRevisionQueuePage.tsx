@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { ArrowUpRight, FileClock, LoaderCircle, RefreshCw } from "lucide-react";
+import { ArrowUpRight, Check, FileClock, LoaderCircle, RefreshCw, Upload } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent } from "@/components/ui/card";
 import { DataTable } from "@/components/table/DataTable";
@@ -38,6 +38,15 @@ type QueueParams = { page: number; limit: number; query: string };
 
 const statusTone = (status: string): "ok" | "warn" | "danger" | "neutral" =>
   status === "DISETUJUI" ? "ok" : status === "DITOLAK" ? "danger" : "warn";
+
+function actionForStatus(status: string) {
+  if (status === "MENUNGGU_ALOKASI_DPM") return { label: "Tinjau alokasi", icon: FileClock };
+  if (status === "MENUNGGU_NOTULEN") return { label: "Unggah notulen", icon: Upload };
+  if (status === "MENUNGGU_VALIDASI_LAYANAN" || status === "MENUNGGU_VALIDASI_UMUM" || status === "MENUNGGU_VALIDASI_PIMPINAN") {
+    return { label: "Tinjau & validasi", icon: Check };
+  }
+  return { label: "Buka detail", icon: ArrowUpRight };
+}
 
 export default function ActiveRoRevisionQueuePage() {
   const [page, setPage] = useState(1);
@@ -101,11 +110,16 @@ export default function ActiveRoRevisionQueuePage() {
       header: "AKSI",
       className: "text-right",
       filterable: false,
-      render: (row: QueueRow) => row.proyek?.id ? (
-        <Link href={`/dashboard/proyek/${row.proyek.id}`} className="inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-xs font-medium hover:bg-muted">
-          <FileClock className="size-3.5" /> Buka detail <ArrowUpRight className="size-3.5" />
-        </Link>
-      ) : <span className="text-xs text-muted-foreground">Proyek tidak tersedia</span>,
+      render: (row: QueueRow) => {
+        if (!row.proyek?.id) return <span className="text-xs text-muted-foreground">Proyek tidak tersedia</span>;
+        const action = actionForStatus(row.status);
+        const ActionIcon = action.icon;
+        return (
+          <Link href={`/dashboard/proyek/${row.proyek.id}?revisi=${encodeURIComponent(row.id)}#revisi-proyek-berjalan`} className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md border border-slate-300 bg-white px-3 text-xs font-medium text-slate-900 shadow-sm hover:bg-slate-50">
+            <ActionIcon className="size-3.5" /> {action.label} <ArrowUpRight className="size-3.5" />
+          </Link>
+        );
+      },
     },
   ], []);
 

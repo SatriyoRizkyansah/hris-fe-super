@@ -49,14 +49,35 @@ export type ActiveRoRevisionRow = {
   divalidasi_pimpinan_pada?: string | null;
   catatan_pimpinan?: string | null;
   diterapkan_pada?: string | null;
+  nilai_kontrak_sebelum?: number | string | null;
+  nilai_kontrak_diajukan?: number | string | null;
   berakhir_kontrak_sebelum?: string | null;
   berakhir_kontrak_diajukan?: string | null;
   ro_revisi_list: ActiveRoRevisionDetailRow[];
   ro_baru_list: ActiveRoRevisionNewRoRow[];
+  job_revisi_list?: ActiveRoRevisionJobRow[];
+};
+export type ActiveRoRevisionJobRow = {
+  id: string;
+  client_key: string;
+  job_proyek_id?: string | null;
+  is_baru: boolean;
+  unit_pemilik_id: string;
+  nama_job_sebelum?: string | null;
+  kategori_job_sebelum?: JobDraft["kategori_job"] | null;
+  nilai_alokasi_sebelum?: number | string | null;
+  nama_job_diajukan: string;
+  kategori_job_diajukan: JobDraft["kategori_job"];
+  nilai_alokasi_diajukan: number | string;
+  diajukan_pada?: string | null;
+  can_revise_active?: boolean;
+  job_proyek?: { id: string; nomor_job: string; nama_job?: string | null } | null;
+  unit_pemilik?: { id: string; kode_unit?: string; nama_unit?: string } | null;
 };
 export type ActiveRoRevisionNewRoRow = {
   id: string;
-  job_proyek_id: string;
+  job_proyek_id?: string | null;
+  job_revisi_id?: string | null;
   unit_koordinator_id: string;
   mak_id: string;
   rekening_id?: string | null;
@@ -73,6 +94,14 @@ export type ActiveRoRevisionNewRoRow = {
     unit_pemilik_id?: string | null;
     unit_pemilik?: { id: string; kode_unit?: string; nama_unit?: string } | null;
   } | null;
+  job_revisi?: {
+    id: string;
+    client_key: string;
+    is_baru: boolean;
+    nama_job_diajukan: string;
+    nilai_alokasi_diajukan: number | string;
+    unit_pemilik?: { id: string; kode_unit?: string; nama_unit?: string } | null;
+  } | null;
   unit_koordinator?: { id: string; kode_unit?: string; nama_unit?: string } | null;
   mak?: { id?: string; kode_mak?: string; nama_mak?: string } | null;
   rekening?: { id?: string; nama_bank?: string; nama_rekening?: string; nomor_rekening?: string } | null;
@@ -83,6 +112,7 @@ export type ActiveRoRevisionDetailRow = {
   nomor_revisi_ro: number;
   plafon_sebelum: number | string;
   plafon_diajukan: number | string;
+  nonaktifkan?: boolean;
   diajukan_oleh_id?: string | null;
   diajukan_pada?: string | null;
   ro: {

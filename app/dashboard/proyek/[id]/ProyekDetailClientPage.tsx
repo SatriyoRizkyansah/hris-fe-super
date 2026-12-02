@@ -176,8 +176,7 @@ export default function ProyekDetailClientPage({ id }: { id: string }) {
     method: "list",
     params: undefined,
     queryFn: async () => {
-      setBrowserToken();
-      return browserApi.masterMak.masterMakFindAllControllerFindAll({ format: "json" });
+      return requestHrisApi("/api/master-mak", { method: "GET" });
     },
   });
   const rekeningLookup = use_query({
@@ -210,9 +209,12 @@ export default function ProyekDetailClientPage({ id }: { id: string }) {
   // The direct API lookup can be returned either as a raw paginated envelope
   // or nested in the API client's `data` wrapper.
   const unitOptions = responseRows<LookupRow>(units.data).filter((row) => !row.status_aktif || row.status_aktif === "AKTIF");
-  const makOptions = responseRows<LookupRow & { kode_mak?: string; nama_mak?: string; tipe_akun?: string; status_aktif?: string }>(makLookup.data).filter((row) =>
-    (!row.status_aktif || row.status_aktif === "AKTIF") && row.tipe_akun === "BELANJA",
-  );
+  const makOptions = responseRows<LookupRow & { kode_mak?: string; nama_mak?: string; tipe_akun?: string; tipe_akun_mak?: string; status_aktif?: string | boolean }>(makLookup.data).filter((row) => {
+    const active = row.status_aktif;
+    const isActive = active == null || active === true || String(active).toUpperCase() === "AKTIF";
+    const accountType = String(row.tipe_akun ?? row.tipe_akun_mak ?? "").toUpperCase();
+    return isActive && accountType === "BELANJA";
+  });
   const rekeningOptions = responseRows<LookupRow>(rekeningLookup.data).filter((row) => !row.status_aktif || row.status_aktif === "AKTIF");
   const currentUnit = unitOptions.find((unit) => String(unit.id) === identity.unitKerjaId);
   const unitComboboxOptions: Option[] = unitOptions.map((unit) => ({ value: unit.id, label: [unit.kode_unit, unit.nama_unit].filter(Boolean).join(" — ") }));
@@ -815,6 +817,9 @@ export default function ProyekDetailClientPage({ id }: { id: string }) {
             isDpm={["superadmin", "koordinator", "subkoor"].includes(identity.role ?? "")}
             isSuperAdmin={identity.role === "superadmin"}
             units={project.unit_terlibat ?? []}
+            maksLoading={makLookup.isLoading}
+            maksError={makLookup.isError}
+            reloadMaks={() => { void makLookup.refetch(); }}
             maks={makOptions.map((row) => ({ id: row.id, kode_mak: String(row.kode_mak ?? ""), nama_mak: String(row.nama_mak ?? "") }))}
             accounts={rekeningOptions.map((row) => ({ id: row.id, nama_bank: String(row.nama_bank ?? ""), nama_rekening: String(row.nama_rekening ?? ""), nomor_rekening: String(row.nomor_rekening ?? "") }))}
             onChanged={invalidate}
