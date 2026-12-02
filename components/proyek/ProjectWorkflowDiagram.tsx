@@ -5,7 +5,9 @@ import {
   ClipboardCheck,
   CheckCircle2,
   CirclePlay,
+  FileClock,
   FileUp,
+  RefreshCw,
   ShieldCheck,
   UsersRound,
   PackageCheck,
@@ -83,6 +85,15 @@ const stages: WorkflowStage[] = [
     next: "Pada tahap ini proyek berstatus DISETUJUI_PIMPINAN. RO aktif dan kegiatan berjalan sesuai rencana.",
   },
   {
+    title: "Revisi RO berjalan",
+    owner: "DPM / LAYANAN / UMUM / PIMPINAN",
+    icon: RefreshCw,
+    color: "amber",
+    summary: "Ajukan dan periksa perubahan pagu RO setelah proyek berjalan.",
+    result: "Pagu berubah setelah persetujuan Pimpinan",
+    next: "Revisi RO aktif memiliki antrean dan riwayat tersendiri. Pagu baru diterapkan setelah pemeriksaan Layanan, notulen DPM, Bagian Umum, dan persetujuan Pimpinan.",
+  },
+  {
     title: "BAST & penyelesaian",
     owner: "PEMILIK PROYEK",
     icon: FileUp,
@@ -105,6 +116,7 @@ export function ProjectWorkflowDiagram({
       stages={stages}
       actions={actions}
       compact
+      compactGridClassName="grid-cols-1 sm:grid-cols-3 2xl:grid-cols-3"
       footerNote="Pemeriksa dapat meminta revisi dengan alasan; setiap pengajuan ulang menyimpan riwayat. Status DISETUJUI_PIMPINAN berarti proyek berjalan; proyek selesai setelah BAST diunggah."
     />
   );

@@ -255,6 +255,8 @@ export interface ProyekRoAlokasiDto {
   plafon?: number;
   no_kontrak?: object | null;
   pj?: object | null;
+  /** ID unit DPM penanggung jawab RO */
+  unit_penanggung_jawab_id?: object | null;
   unit_kolaborasi_ids?: string[];
 }
 
@@ -299,6 +301,8 @@ export interface ProyekItemDto {
   pj_1?: object | null;
   pj_2?: object | null;
   nama_client?: object | null;
+  client_id?: object | null;
+  client?: object | null;
   no_kontrak?: object | null;
   unit_terlibat?: ProyekUnitDto[];
   job_list?: ProyekJobDto[];
@@ -363,10 +367,12 @@ export interface ProyekItemDto {
 
 export interface CreateProyekDraftDto {
   /**
-   * Nama klien untuk identitas awal order
+   * Nama klien legacy; sistem akan menghubungkannya ke master client
    * @example "PT Contoh Migas Indonesia"
    */
-  nama_client: string;
+  nama_client?: string;
+  /** ID klien dari master client */
+  client_id?: string;
   /** DPM utama yang akan mengisi data proyek dan alokasi RO */
   unit_pengusul_id: string;
   /** ID reservasi preview nomor order yang disiapkan server */
@@ -389,6 +395,8 @@ export interface RoInputDto {
   unit_kolaborasi_ids?: string[];
   /** @example "Budi Santoso" */
   pj?: string;
+  /** ID unit DPM yang bertanggung jawab atas RO */
+  unit_penanggung_jawab_id?: string;
 }
 
 export interface JobProyekInputDto {
@@ -404,8 +412,15 @@ export interface JobProyekInputDto {
     | "KAJIAN"
     | "DOMINAN_LAB"
     | "DOMINAN_STUDI";
+  /** DPM pemilik Job */
+  unit_pemilik_id?: string;
+  /**
+   * Bagian nilai kontrak netto yang dialokasikan ke Job
+   * @example 400000000
+   */
+  nilai_alokasi?: number;
   /** Alokasi RO milik Job ini */
-  ro_list: RoInputDto[];
+  ro_list?: RoInputDto[];
 }
 
 export interface TerminInputDto {
@@ -422,6 +437,8 @@ export interface TerminInputDto {
 
 export interface UpdateProyekDto {
   nama_proyek?: string;
+  /** Klien dari master client */
+  client_id?: object | null;
   /** @example 2026 */
   tahun_fiscal?: number;
   /**
@@ -492,11 +509,6 @@ export interface DpmProjectInfoDto {
   pj_2?: string;
   /** @example 1000000000 */
   nilai_kontrak: number;
-  /**
-   * Nilai Direct Cost; harus sesuai dengan total plafon RO saat proyek dikirim
-   * @example 750000000
-   */
-  total_direct_cost?: number;
   /** Rencana termin; total persentase harus 100% */
   termin_list: TerminInputDto[];
 }
@@ -514,8 +526,15 @@ export interface UnitJobAllocationDto {
     | "KAJIAN"
     | "DOMINAN_LAB"
     | "DOMINAN_STUDI";
-  /** RO yang menjadi alokasi unit pemilik */
-  ro_list: RoInputDto[];
+  /** DPM pemilik Job; hanya ditentukan DPM utama */
+  unit_pemilik_id?: string;
+  /**
+   * Alokasi nilai kontrak netto untuk Job; hanya ditentukan DPM utama
+   * @example 400000000
+   */
+  nilai_alokasi?: number;
+  /** RO milik DPM yang mengirim alokasi; kosong untuk Job yang dimiliki DPM lain */
+  ro_list?: RoInputDto[];
 }
 
 export interface SaveProyekUnitAllocationDto {
@@ -562,6 +581,27 @@ export interface CreateProyekExtensionDto {
 }
 
 export interface ReviewProyekExtensionDto {
+  disetujui: boolean;
+  /** @maxLength 1000 */
+  catatan?: string;
+}
+
+export interface CreateActiveRoRevisionDto {
+  /** @format uuid */
+  ro_id: string;
+  /**
+   * @min 1
+   * @example 125000000
+   */
+  plafon_baru: number;
+  /**
+   * @minLength 10
+   * @maxLength 1000
+   */
+  alasan: string;
+}
+
+export interface ReviewActiveRoRevisionDto {
   disetujui: boolean;
   /** @maxLength 1000 */
   catatan?: string;
@@ -625,6 +665,8 @@ export interface RoItemDto {
   pj?: object | null;
   file_rab?: object | null;
   status_ro?: string;
+  /** Jumlah revisi RO aktif yang telah diterapkan */
+  revisi_ke?: number;
   /** Tanggal mulai kontrak proyek yang menaungi RO */
   mulai_kontrak?: object | null;
   /** Tanggal akhir kontrak proyek yang menaungi RO */
@@ -696,6 +738,8 @@ export interface RoDetailDto {
   pj?: object | null;
   file_rab?: object | null;
   status_ro?: string;
+  /** Jumlah revisi RO aktif yang telah diterapkan */
+  revisi_ke?: number;
   /** Tanggal mulai kontrak proyek yang menaungi RO */
   mulai_kontrak?: object | null;
   /** Tanggal akhir kontrak proyek yang menaungi RO */
@@ -1237,10 +1281,22 @@ export interface ReviewPanjarDto {
   catatan?: string;
 }
 
+export interface InvoiceJobAllocationInputDto {
+  /** Job dalam proyek yang ditagih */
+  job_proyek_id: string;
+  /**
+   * Nilai netto yang dialokasikan ke Job ini
+   * @example 60000000
+   */
+  nilai_netto: number;
+}
+
 export interface CreateInvoiceDto {
   jenis: "PROYEK" | "RETAIL";
   termin_id?: string;
   retail_job_id?: string;
+  /** Nilai netto yang ditagihkan dari satu atau beberapa Job pada termin proyek. */
+  job_allocations?: InvoiceJobAllocationInputDto[];
   /**
    * Nomor referensi invoice (16 digit). Bila kosong, sistem membuat otomatis dari kode_program.
    * @example "8868050926100114"
@@ -1284,7 +1340,7 @@ export interface BayarInvoiceDto {
   nominal: number;
   /** Izinkan selisih kurang bayar ditanggung sebagai nilai_kurang_bayar invoice (mis. potongan PPN / biaya administrasi Rp 2.900). */
   izinkan_selisih?: object;
-  /** Split alokasi netto ke beberapa kode program/MAP. Bila kosong, sistem memakai alokasi otomatis ke pagu RO. */
+  /** Alokasi manual untuk invoice retail atau invoice proyek lama tanpa alokasi Job. Invoice proyek dengan alokasi Job selalu dibagi otomatis mengikuti sisa tagihan Job. */
   alokasi?: AlokasiPenerimaanInputDto[];
   catatan?: string;
 }
@@ -1503,6 +1559,29 @@ export interface TarikBukuKasDto {
    * @example 2
    */
   bulan?: number;
+}
+
+export interface CreateMasterClientDto {
+  /** @example "PT Contoh Migas Indonesia" */
+  nama: string;
+  /** @example "01.234.567.8-901.000" */
+  npwp?: string;
+  /** @example "Jl. Contoh No. 1, Jakarta" */
+  alamat?: string;
+}
+
+export interface UpdateMasterClientDto {
+  /** @example "PT Contoh Migas Indonesia" */
+  nama?: string;
+  /** @example "01.234.567.8-901.000" */
+  npwp?: object | null;
+  /** @example "Jl. Contoh No. 1, Jakarta" */
+  alamat?: object | null;
+  /**
+   * Aktifkan atau nonaktifkan klien
+   * @example true
+   */
+  status_aktif?: boolean;
 }
 
 export type QueryParamsType = Record<string | number, any>;
@@ -2783,6 +2862,163 @@ export class Api<
         method: "GET",
         query: query,
         secure: true,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Master - Proyek
+     * @name ActiveRoRevisionCreateControllerCreate
+     * @summary Ajukan revisi plafon RO aktif (Superadmin, Koordinator, Subkoordinator)
+     * @request POST:/api/proyek/{id}/revisi-ro-aktif
+     * @secure
+     */
+    activeRoRevisionCreateControllerCreate: (
+      id: string,
+      data: CreateActiveRoRevisionDto,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/proyek/${id}/revisi-ro-aktif`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Master - Proyek
+     * @name ActiveRoRevisionMinutesControllerUpload
+     * @summary Unggah notulen revisi RO aktif (Superadmin, Koordinator, Subkoordinator)
+     * @request POST:/api/proyek/{id}/revisi-ro-aktif/{revisionId}/notulen
+     * @secure
+     */
+    activeRoRevisionMinutesControllerUpload: (
+      id: string,
+      revisionId: string,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/proyek/${id}/revisi-ro-aktif/${revisionId}/notulen`,
+        method: "POST",
+        secure: true,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Master - Proyek
+     * @name ActiveRoRevisionQueueControllerGetQueue
+     * @summary Daftar antrean revisi RO aktif (Superadmin, Koordinator, Subkoordinator, Pimpinan)
+     * @request GET:/api/proyek/revisi-ro-aktif/antrean
+     * @secure
+     */
+    activeRoRevisionQueueControllerGetQueue: (
+      query?: {
+        status?:
+          | "MENUNGGU_VALIDASI_LAYANAN"
+          | "MENUNGGU_NOTULEN"
+          | "MENUNGGU_VALIDASI_UMUM"
+          | "MENUNGGU_VALIDASI_PIMPINAN"
+          | "DISETUJUI"
+          | "DITOLAK";
+        query?: string;
+        /**
+         * @min 1
+         * @default 1
+         */
+        page?: number;
+        /**
+         * @min 1
+         * @max 100
+         * @default 20
+         */
+        limit?: number;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/proyek/revisi-ro-aktif/antrean`,
+        method: "GET",
+        query: query,
+        secure: true,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Master - Proyek
+     * @name ActiveRoRevisionReviewLayananControllerReview
+     * @summary Validasi revisi RO aktif Koordinator Layanan (Superadmin, Koordinator)
+     * @request PATCH:/api/proyek/{id}/revisi-ro-aktif/{revisionId}/validasi-layanan
+     * @secure
+     */
+    activeRoRevisionReviewLayananControllerReview: (
+      id: string,
+      revisionId: string,
+      data: ReviewActiveRoRevisionDto,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/proyek/${id}/revisi-ro-aktif/${revisionId}/validasi-layanan`,
+        method: "PATCH",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Master - Proyek
+     * @name ActiveRoRevisionReviewUmumControllerReview
+     * @summary Validasi revisi RO aktif Bagian Umum (Superadmin, Koordinator)
+     * @request PATCH:/api/proyek/{id}/revisi-ro-aktif/{revisionId}/validasi-umum
+     * @secure
+     */
+    activeRoRevisionReviewUmumControllerReview: (
+      id: string,
+      revisionId: string,
+      data: ReviewActiveRoRevisionDto,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/proyek/${id}/revisi-ro-aktif/${revisionId}/validasi-umum`,
+        method: "PATCH",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Master - Proyek
+     * @name ActiveRoRevisionReviewPimpinanControllerReview
+     * @summary Persetujuan Pimpinan revisi RO aktif (Superadmin, Pimpinan)
+     * @request PATCH:/api/proyek/{id}/revisi-ro-aktif/{revisionId}/validasi-pimpinan
+     * @secure
+     */
+    activeRoRevisionReviewPimpinanControllerReview: (
+      id: string,
+      revisionId: string,
+      data: ReviewActiveRoRevisionDto,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/proyek/${id}/revisi-ro-aktif/${revisionId}/validasi-pimpinan`,
+        method: "PATCH",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
         ...params,
       }),
   };
@@ -4438,7 +4674,7 @@ export class Api<
      *
      * @tags Master - MAK
      * @name MasterMakFindAllControllerFindAll
-     * @summary Get daftar MAK (Superadmin, Keuangan (Legacy), Koordinator)
+     * @summary Get daftar MAK (Superadmin, Keuangan (Legacy), Koordinator, Subkoordinator)
      * @request GET:/api/master-mak
      * @secure
      */
@@ -6067,6 +6303,76 @@ export class Api<
       this.request<void, any>({
         path: `/api/pembukuan/tarik-arus-kas`,
         method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        ...params,
+      }),
+  };
+  masterKlien = {
+    /**
+     * No description
+     *
+     * @tags Master - Klien
+     * @name MasterClientFindAllControllerFindAll
+     * @summary Get daftar klien proyek (Superadmin, Koordinator, Subkoordinator, Keuangan (Legacy), Keuangan - Billing, Keuangan - Bendahara, Bendahara Pengeluaran, Bendahara Pendapatan, Keuangan - KARWAS, Pimpinan, Satuan Pengawasan Intern (SPI))
+     * @request GET:/api/master-client
+     * @secure
+     */
+    masterClientFindAllControllerFindAll: (
+      query?: {
+        /** Sertakan klien nonaktif untuk pengelolaan master */
+        include_nonaktif?: boolean;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/master-client`,
+        method: "GET",
+        query: query,
+        secure: true,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Master - Klien
+     * @name MasterClientCreateControllerCreate
+     * @summary Tambah klien proyek (Superadmin, Koordinator, Subkoordinator)
+     * @request POST:/api/master-client
+     * @secure
+     */
+    masterClientCreateControllerCreate: (
+      data: CreateMasterClientDto,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/master-client`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Master - Klien
+     * @name MasterClientUpdateControllerUpdate
+     * @summary Ubah atau ubah status klien (Superadmin, Koordinator, Subkoordinator)
+     * @request PUT:/api/master-client/{id}
+     * @secure
+     */
+    masterClientUpdateControllerUpdate: (
+      id: string,
+      data: UpdateMasterClientDto,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/master-client/${id}`,
+        method: "PUT",
         body: data,
         secure: true,
         type: ContentType.Json,

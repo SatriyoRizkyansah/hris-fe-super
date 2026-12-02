@@ -13,6 +13,7 @@ import { ProjectApprovalSection } from "@/components/proyek/project-detail/Proje
 import { ProjectDpmAllocationSection } from "@/components/proyek/project-detail/ProjectDpmAllocationSection";
 import { ProjectPendingValueSummary } from "@/components/proyek/project-detail/ProjectPendingValueSummary";
 import { ProjectExtensionSection } from "@/components/proyek/project-detail/ProjectExtensionSection";
+import { ActiveRoRevisionSection } from "@/components/proyek/project-detail/ActiveRoRevisionSection";
 import { ProjectDocumentsSection } from "@/components/proyek/project-detail/ProjectDocumentsSection";
 import { ProjectMarginSection } from "@/components/proyek/project-detail/ProjectMarginSection";
 import { ProjectDetailActionDialogs, type ProjectWorkflowAction } from "@/components/proyek/project-detail/ProjectDetailActionDialogs";
@@ -806,6 +807,18 @@ export default function ProyekDetailClientPage({ id }: { id: string }) {
             hasRestrictedRos={hasRestrictedRos}
           />
           <ProjectRoSection roGroups={roGroups} roRows={roRows} project={project} roDetails={roDetails} roLoading={roLoading} expandedRos={expandedRos} toggleRo={toggleRo} />
+          <ActiveRoRevisionSection
+            project={project}
+            isLayanan={isLayanan}
+            isUmum={isUmum}
+            isPimpinan={identity.role === "pimpinan" || identity.role === "superadmin"}
+            isDpm={["superadmin", "koordinator", "subkoor"].includes(identity.role ?? "")}
+            isSuperAdmin={identity.role === "superadmin"}
+            units={project.unit_terlibat ?? []}
+            maks={makOptions.map((row) => ({ id: row.id, kode_mak: String(row.kode_mak ?? ""), nama_mak: String(row.nama_mak ?? "") }))}
+            accounts={rekeningOptions.map((row) => ({ id: row.id, nama_bank: String(row.nama_bank ?? ""), nama_rekening: String(row.nama_rekening ?? ""), nomor_rekening: String(row.nomor_rekening ?? "") }))}
+            onChanged={invalidate}
+          />
         </>
       )}
       <ProjectDocumentsSection project={project} />

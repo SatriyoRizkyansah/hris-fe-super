@@ -272,6 +272,7 @@ export default function ProyekClientPage() {
         .trim()
         .toLocaleUpperCase("id-ID") === umumUnitCode);
   const isPimpinanValidator = identity.role === "superadmin" || identity.role === "pimpinan";
+  const canAccessActiveRoRevision = ["superadmin", "koordinator", "subkoor", "pimpinan"].includes(identity.role ?? "");
   const makComboboxOptions = makOptions.map((option) => ({ value: option.id, label: [option.kode_mak, option.nama_mak, option.tipe_akun ? `(${option.tipe_akun})` : ""].filter(Boolean).join(" — ") }));
   const makNameById = Object.fromEntries(makOptions.map((option) => [option.id, String(option.nama_mak ?? "")]));
   const unitComboboxOptions = unitOptions.map((option) => ({ value: option.id, label: [option.kode_unit, option.nama_unit].filter(Boolean).join(" — ") }));
@@ -337,6 +338,12 @@ export default function ProyekClientPage() {
     {
       label: "Lihat proyek berjalan",
       onClick: () => showProjectQueue("DISETUJUI_PIMPINAN"),
+    },
+    {
+      label: canAccessActiveRoRevision ? "Buka antrean revisi RO" : "Lihat proyek berjalan",
+      ...(canAccessActiveRoRevision
+        ? { href: "/dashboard/proyek/revisi-ro" }
+        : { onClick: () => showProjectQueue("DISETUJUI_PIMPINAN") }),
     },
     {
       label: "Buka proyek untuk unggah BAST",

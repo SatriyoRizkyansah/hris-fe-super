@@ -28,13 +28,14 @@ const tones = {
   emerald: { icon: "bg-emerald-100 text-emerald-700", selected: "border-emerald-300 bg-emerald-50", detail: "border-emerald-200 bg-emerald-50/70", text: "text-emerald-800" },
 } as const;
 
-export function WorkflowDiagram({ title, description, stages, actions, footerNote, compact = false }: {
+export function WorkflowDiagram({ title, description, stages, actions, footerNote, compact = false, compactGridClassName }: {
   title: string;
   description: string;
   stages: WorkflowStage[];
   actions: WorkflowAction[];
   footerNote?: string;
   compact?: boolean;
+  compactGridClassName?: string;
 }) {
   const [activeStage, setActiveStage] = useState(0);
   const stage = stages[activeStage];
@@ -54,7 +55,7 @@ export function WorkflowDiagram({ title, description, stages, actions, footerNot
       </CardHeader>
       <CardContent className="space-y-4">
         <ol
-          className={`grid gap-2 ${compact ? "grid-cols-2 sm:grid-cols-4 2xl:grid-cols-8" : ""}`}
+          className={`grid gap-2 ${compact ? (compactGridClassName ?? "grid-cols-2 sm:grid-cols-4 2xl:grid-cols-8") : ""}`}
           style={!compact ? { gridTemplateColumns: `repeat(${stages.length}, minmax(0, 1fr))` } : undefined}
           aria-label={title}
         >

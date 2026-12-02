@@ -18,6 +18,7 @@ import type { ProyekItemDto, RoItemDto } from "@/lib/api/generated/api-generated
 
 const missing = (row: RoItemDto) => [!row.no_kontrak && "No Kontrak", !row.pj && "PJ", row.id_proyek && !row.nomor_job && "Nomor Job", row.id_proyek && !row.mulai_kontrak && "Mulai kontrak proyek", row.id_proyek && !row.berakhir_kontrak && "Berakhir kontrak proyek"].filter(Boolean);
 type RoListItem = RoItemDto & {
+  revisi_ke?: number;
   balance?: { pagu_disetujui?: number; sisa_dapat_direservasi?: number; penerimaan_kas?: number; posisi_kas?: number };
   status_pencairan?: "BELUM_CAIR" | "SEBAGIAN_CAIR" | "CAIR";
   termin_cair_count?: number;
@@ -85,7 +86,7 @@ export default function RoClientPage() {
       key: "ro",
       header: "RO / MAK",
       className: "w-[15%]",
-      render: (row: RoItemDto) => (
+      render: (row: RoListItem) => (
         <div className="min-w-0">
           <p className="break-words font-medium">{row.nama_ro}</p>
           <p className="break-words text-xs text-muted-foreground">
@@ -141,6 +142,7 @@ export default function RoClientPage() {
       render: (row: RoItemDto) => (
         <div className="flex flex-wrap gap-1">
           <StatusBadge status={roStatusTone(row.status_ro)}>{row.status_ro ?? "—"}</StatusBadge>
+          {Number(row.revisi_ke ?? 0) > 0 && <StatusBadge status="neutral">Revisi {row.revisi_ke}</StatusBadge>}
           {missing(row).length > 0 && <StatusBadge status="warn">{missing(row).length} data belum lengkap</StatusBadge>}
         </div>
       ),

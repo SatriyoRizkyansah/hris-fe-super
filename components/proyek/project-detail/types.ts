@@ -25,8 +25,79 @@ export type ProjectExtensionRow = {
   diperiksa_oleh?: { nama?: string } | null;
   catatan_pemeriksa?: string | null;
 };
+export type ActiveRoRevisionStatus =
+  | "MENUNGGU_ALOKASI_DPM"
+  | "MENUNGGU_VALIDASI_LAYANAN"
+  | "MENUNGGU_NOTULEN"
+  | "MENUNGGU_VALIDASI_UMUM"
+  | "MENUNGGU_VALIDASI_PIMPINAN"
+  | "DISETUJUI"
+  | "DITOLAK";
+export type ActiveRoRevisionRow = {
+  id: string;
+  nomor_revisi: number;
+  alasan: string;
+  status: ActiveRoRevisionStatus;
+  diajukan_pada: string;
+  diajukan_oleh_id?: string;
+  divalidasi_layanan_pada?: string | null;
+  catatan_layanan?: string | null;
+  file_notulen?: string | null;
+  notulen_diunggah_pada?: string | null;
+  divalidasi_umum_pada?: string | null;
+  catatan_umum?: string | null;
+  divalidasi_pimpinan_pada?: string | null;
+  catatan_pimpinan?: string | null;
+  diterapkan_pada?: string | null;
+  berakhir_kontrak_sebelum?: string | null;
+  berakhir_kontrak_diajukan?: string | null;
+  ro_revisi_list: ActiveRoRevisionDetailRow[];
+  ro_baru_list: ActiveRoRevisionNewRoRow[];
+};
+export type ActiveRoRevisionNewRoRow = {
+  id: string;
+  job_proyek_id: string;
+  unit_koordinator_id: string;
+  mak_id: string;
+  rekening_id?: string | null;
+  plafon_diajukan: number | string;
+  unit_kolaborasi_ids?: string[];
+  diajukan_oleh_id?: string | null;
+  diajukan_pada?: string | null;
+  can_revise_active?: boolean;
+  job_proyek?: {
+    id: string;
+    nomor_job: string;
+    nama_job?: string | null;
+    nilai_alokasi?: number | string | null;
+    unit_pemilik_id?: string | null;
+    unit_pemilik?: { id: string; kode_unit?: string; nama_unit?: string } | null;
+  } | null;
+  unit_koordinator?: { id: string; kode_unit?: string; nama_unit?: string } | null;
+  mak?: { id?: string; kode_mak?: string; nama_mak?: string } | null;
+  rekening?: { id?: string; nama_bank?: string; nama_rekening?: string; nomor_rekening?: string } | null;
+};
+export type ActiveRoRevisionDetailRow = {
+  id: string;
+  ro_id: string;
+  nomor_revisi_ro: number;
+  plafon_sebelum: number | string;
+  plafon_diajukan: number | string;
+  diajukan_oleh_id?: string | null;
+  diajukan_pada?: string | null;
+  ro: {
+    id: string;
+    kode_ro: string;
+    nama_ro: string;
+    can_revise_active?: boolean;
+    mak?: { id?: string; kode_mak?: string; nama_mak?: string } | null;
+    job_proyek?: { id: string; nomor_job: string; nama_job?: string | null } | null;
+    unit_koordinator?: { id: string; kode_unit?: string; nama_unit?: string } | null;
+  };
+};
 export type ProjectDetail = Omit<ProyekItemDto, "nama_client" | "client_id" | "client" | "job_list" | "ro_list" | "riwayat_revisi" | "status_proyek" | "unit_terlibat"> & {
   status_proyek: string;
+  can_create_revisi_aktif?: boolean;
   nama_client?: string | null;
   client_id?: string | null;
   client?: { id: string; nama: string; npwp?: string | null; alamat?: string | null } | null;
@@ -36,6 +107,7 @@ export type ProjectDetail = Omit<ProyekItemDto, "nama_client" | "client_id" | "c
   selesai_oleh_id?: string | null;
   selesai_pada?: string | null;
   perpanjangan_list?: ProjectExtensionRow[];
+  revisi_aktif_list?: ActiveRoRevisionRow[];
   alur_proyek_version?: number;
   riwayat_revisi?: ProjectRevisionRow[];
   catatan_layanan?: string | null;
@@ -83,11 +155,16 @@ export type ProjectDetail = Omit<ProyekItemDto, "nama_client" | "client_id" | "c
     id_unit_koordinator: string;
     rekening_id?: string | null;
     plafon: number;
+    status_ro?: string;
+    revisi_ke?: number;
+    can_revise_active?: boolean;
     no_kontrak?: string | null;
     pj?: string | null;
     unit_penanggung_jawab_id?: string | null;
     unit_kolaborasi_ids?: string[];
   }>;
+  mulai_kontrak?: string | null;
+  berakhir_kontrak?: string | null;
   termin_list?: Array<{
     id: string;
     nomor_termin: number;

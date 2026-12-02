@@ -23,6 +23,7 @@ import { formatDate, formatRupiah, roStatusTone } from "@/lib/hris/format";
 import { browserIdentity } from "@/lib/hris/identity";
 import type { CreatePengajuanBelanjaDto, RoItemDto, UpdateRoDto } from "@/lib/api/generated/api-generated";
 import type { AnyRow, EditForm, SpendRequestForm, TransactionDirection, TransactionForm } from "@/components/ro/ro-detail.types";
+type RoDetailWithRevision = RoItemDto & { revisi_ke?: number };
 const emptyEdit = (): EditForm => ({ total_plafon: "", no_kontrak: "", unit_kolaborasi_ids: [], pj: "", status_ro: "AKTIF" });
 const emptyTransaction = (): TransactionForm => ({ nama_kegiatan: "", no_kuitansi: "", tanggal: new Date().toISOString().slice(0, 10), debit: "", kredit: "", keterangan: "" });
 const emptySpendRequest = (): SpendRequestForm => ({ jenis: "BELANJA_LANGSUNG", nama_kegiatan: "", no_kuitansi: "", tanggal: new Date().toISOString().slice(0, 10), jumlah: "", keterangan: "" });
@@ -89,7 +90,7 @@ export default function RoDetailClientPage({ id }: { id: string }) {
       return browserApi.masterUnitKerja.unitKerjaGetGetDataControllerGetData({ tipe_unit: "KOORDINATOR", limit: 200 });
     },
   });
-  const ro = envelopeData<RoItemDto>(detail.data);
+  const ro = envelopeData<RoDetailWithRevision>(detail.data);
   const collaborationUnitOptions = envelopeRows<AnyRow>(unitLookup.data)
     .filter((unit) => (!unit.status_aktif || unit.status_aktif === "AKTIF") && String(unit.id) !== String(ro?.id_unit_koordinator ?? "") && !edit.unit_kolaborasi_ids.includes(String(unit.id)))
     .map((unit) => ({ value: String(unit.id), label: `${String(unit.kode_unit ?? "")} — ${String(unit.nama_unit ?? "")}` }));
@@ -355,6 +356,9 @@ export default function RoDetailClientPage({ id }: { id: string }) {
         </div>
         <div className="flex gap-2">
           <StatusBadge status={roStatusTone(ro.status_ro)}>{ro.status_ro ?? "—"}</StatusBadge>
+          {Number(ro.revisi_ke ?? 0) > 0 && (
+            <StatusBadge status="neutral">Revisi {ro.revisi_ke}</StatusBadge>
+          )}
           {canManage && (
             <Button variant="outline" onClick={openEdit}>
               <Edit size={16} /> {incomplete.length ? "Lengkapi RO" : "Ubah RO"}
