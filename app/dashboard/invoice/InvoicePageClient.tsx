@@ -26,6 +26,7 @@ import type { BayarInvoiceDto, CreateInvoiceDto } from "@/lib/api/generated/api-
 type Row = Record<string, any>;
 type InvoiceForm = { termin_id: string; retail_job_id: string; nomor_invoice: string; kode_program: string; nsfp: string; tarif_ppn: string; tanggal_jatuh_tempo: string };
 type JobInvoiceAllocation = { job_proyek_id: string; unit_pemilik_id?: string | null; nilai_alokasi?: number | string | null; nilai_ditagihkan?: number | string; sisa_alokasi?: number | string; nomor_job?: string; nama_job?: string | null; unit_pemilik?: { nama_unit?: string } | null };
+type ProjectInvoiceAllocationMode = "PROPORTIONAL" | "EQUAL" | "PERCENT";
 type ReceiptForm = { rekening_id: string; tanggal_transaksi: string; nominal: string; referensi_bank: string; nama_pengirim: string; keterangan: string };
 type AlokasiRow = { ro_id: string; kode_program: string; mak_id: string; nominal: string; keterangan: string };
 type AlokasiRowRequest = { ro_id?: string; mak_id?: string; kode_program?: string; nominal: number; keterangan?: string };
@@ -44,6 +45,58 @@ type CreateMutasiBankDto = {
 const today = () => new Date().toISOString().slice(0, 10);
 const formatPercent = (value: number, total: number) =>
   new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 }).format(total > 0 ? (value / total) * 100 : 0);
+function distributeInvoiceByPercent(total: number, jobs: JobInvoiceAllocation[], percentages: Record<string, string>) {
+  const shares = jobs.map((job) => {
+    const percent = Number(percentages[job.job_proyek_id] ?? 0);
+    const raw = Number.isFinite(percent) && percent > 0 ? (total * percent) / 100 : 0;
+    return { id: job.job_proyek_id, amount: Math.floor(raw), remainder: raw - Math.floor(raw) };
+  });
+  let remaining = Math.max(0, total - shares.reduce((sum, share) => sum + share.amount, 0));
+  for (const share of [...shares].sort((a, b) => b.remainder - a.remainder)) {
+    if (remaining <= 0) break;
+    if (share.remainder <= 0) continue;
+    share.amount += 1;
+    remaining -= 1;
+  }
+  return Object.fromEntries(shares.map((share) => [share.id, share.amount]));
+}
+function distributeInvoiceProportionally(total: number, jobs: JobInvoiceAllocation[]) {
+  const capacities = jobs.map((job) => Math.max(0, Number(job.sisa_alokasi ?? 0)));
+  const capacityTotal = capacities.reduce((sum, amount) => sum + amount, 0);
+  if (total <= 0 || capacityTotal <= 0) return {};
+  const shares = jobs.map((job, index) => {
+    const raw = (total * capacities[index]) / capacityTotal;
+    return { id: job.job_proyek_id, amount: Math.floor(raw), remainder: raw - Math.floor(raw), capacity: capacities[index] };
+  });
+  let remaining = Math.max(0, total - shares.reduce((sum, share) => sum + share.amount, 0));
+  for (const share of [...shares].sort((a, b) => b.remainder - a.remainder)) {
+    if (remaining <= 0) break;
+    if (share.amount >= share.capacity) continue;
+    share.amount += 1;
+    remaining -= 1;
+  }
+  return Object.fromEntries(shares.map((share) => [share.id, share.amount]));
+}
+function distributeInvoiceEqually(total: number, jobs: JobInvoiceAllocation[]) {
+  const amounts = Object.fromEntries(jobs.map((job) => [job.job_proyek_id, 0])) as Record<string, number>;
+  let remaining = Math.max(0, Math.floor(total));
+  let active = jobs.filter((job) => Number(job.sisa_alokasi ?? 0) > 0);
+  while (remaining > 0 && active.length > 0) {
+    const base = Math.floor(remaining / active.length);
+    const extra = remaining % active.length;
+    let distributed = 0;
+    active.forEach((job, index) => {
+      const capacity = Math.max(0, Number(job.sisa_alokasi ?? 0) - amounts[job.job_proyek_id]);
+      const share = Math.min(capacity, base + (index < extra ? 1 : 0));
+      amounts[job.job_proyek_id] += share;
+      distributed += share;
+    });
+    if (distributed <= 0) break;
+    remaining -= distributed;
+    active = active.filter((job) => amounts[job.job_proyek_id] < Number(job.sisa_alokasi ?? 0));
+  }
+  return amounts;
+}
 const blankInvoice = (): InvoiceForm => ({ termin_id: "", retail_job_id: "", nomor_invoice: "", kode_program: "", nsfp: "", tarif_ppn: "12", tanggal_jatuh_tempo: "" });
 const blankReceipt = (): ReceiptForm => ({ rekening_id: "", tanggal_transaksi: today(), nominal: "", referensi_bank: "", nama_pengirim: "", keterangan: "" });
 const blankPosting = (): PostingForm => ({ no_posting: "", tanggal_posting: today(), catatan: "" });
@@ -128,6 +181,52 @@ function nettoDiterima(row: Row, amount: number) {
   }
   return Math.max(0, Math.min(nettoTersisa, Math.round((amount * nettoTersisa) / brutoTersisa)));
 }
+function proportionalJobSplit(amount: number, rows: Array<{ key: string; weight: number }>) {
+  const usable = rows.filter((row) => row.weight > 0);
+  const totalWeight = usable.reduce((sum, row) => sum + row.weight, 0);
+  const target = Math.min(Math.max(0, Math.floor(amount)), totalWeight);
+  if (!target || !totalWeight) return [] as Array<{ key: string; nominal: number }>;
+  const split = usable.map((row, index) => {
+    const exact = (target * row.weight) / totalWeight;
+    const nominal = Math.floor(exact);
+    return { key: row.key, nominal, fraction: exact - nominal, index };
+  });
+  let remainder = target - split.reduce((sum, row) => sum + row.nominal, 0);
+  for (const row of [...split].sort((a, b) => b.fraction - a.fraction || a.index - b.index)) {
+    if (remainder <= 0) break;
+    row.nominal += 1;
+    remainder -= 1;
+  }
+  const amounts = new Map(split.map((row) => [row.key, row.nominal]));
+  return usable.map((row) => ({ key: row.key, nominal: amounts.get(row.key) ?? 0 })).filter((row) => row.nominal > 0);
+}
+/** Preview pembagian netto berdasarkan sisa invoice per Job. */
+function previewJobReceiptAllocation(invoice: Row, currentNetto: number) {
+  const invoiceLines = Array.isArray(invoice.alokasi_job_list) ? (invoice.alokasi_job_list as Row[]) : [];
+  const balances = new Map<string, number>();
+  for (const line of invoiceLines) balances.set(String(line.job_proyek_id), Number(line.nilai_netto ?? 0));
+  const payments = Array.isArray(invoice.pembayaran) ? [...(invoice.pembayaran as Row[])] : [];
+  payments.sort((a, b) => new Date(String(a.divalidasi_pada ?? 0)).getTime() - new Date(String(b.divalidasi_pada ?? 0)).getTime());
+  for (const payment of payments) {
+    const saved = Array.isArray(payment.job_alokasi_list) ? (payment.job_alokasi_list as Row[]) : [];
+    const savedLines = saved.filter((line) => balances.has(String(line.job_proyek_id)));
+    const savedTotal = savedLines.reduce((sum, line) => sum + Number(line.nominal ?? 0), 0);
+    const split = savedTotal === Number(payment.nominal ?? 0)
+      ? savedLines.map((line) => ({ key: String(line.job_proyek_id), nominal: Number(line.nominal ?? 0) }))
+      : proportionalJobSplit(Number(payment.nominal ?? 0), [...balances.entries()].map(([key, weight]) => ({ key, weight })));
+    for (const line of split) balances.set(line.key, Math.max(0, (balances.get(line.key) ?? 0) - line.nominal));
+  }
+  return proportionalJobSplit(currentNetto, [...balances.entries()].map(([key, weight]) => ({ key, weight }))).map((line) => {
+    const source = invoiceLines.find((item) => String(item.job_proyek_id) === line.key);
+    const job = nested(source ?? {}, "job_proyek") ?? {};
+    const owner = nested(job, "unit_pemilik");
+    return {
+      ...line,
+      title: [job.nomor_job, job.nama_job].filter(Boolean).join(" Â· ") || "Job proyek",
+      owner: owner?.nama_unit ?? owner?.kode_unit ?? "DPM belum ditetapkan",
+    };
+  });
+}
 /** Identitas satker BLU LEMIGAS, dipakai pada header kwitansi dan laporan. */
 const SATKER = {
   nama: "Balai Besar Pengujian Minyak dan Gas Bumi LEMIGAS",
@@ -207,7 +306,9 @@ export default function InvoicePageClient() {
   const [detailInvoice, setDetailInvoice] = useState<Row | null>(null);
   const [detailLoadingId, setDetailLoadingId] = useState("");
   const [invoiceForm, setInvoiceForm] = useState<InvoiceForm>(blankInvoice);
-  const [jobInvoiceAllocations, setJobInvoiceAllocations] = useState<Record<string, string>>({});
+  const [invoiceAllocationMode, setInvoiceAllocationMode] = useState<ProjectInvoiceAllocationMode>("PROPORTIONAL");
+  const [projectInvoiceTarget, setProjectInvoiceTarget] = useState("");
+  const [jobInvoicePercentages, setJobInvoicePercentages] = useState<Record<string, string>>({});
   const [receiptForm, setReceiptForm] = useState<ReceiptForm>(blankReceipt);
   const [receiptProof, setReceiptProof] = useState<File | null>(null);
   const [alokasiRows, setAlokasiRows] = useState<AlokasiRow[]>([]);
@@ -373,19 +474,36 @@ export default function InvoicePageClient() {
   const projectJobs = (Array.isArray(selectedProjectTerm?.proyek?.job_list) ? selectedProjectTerm.proyek.job_list : []) as JobInvoiceAllocation[];
   const invoiceableProjectJobs = projectJobs.filter((job) => Boolean(job.unit_pemilik_id) && Number(job.sisa_alokasi ?? 0) > 0 && Number(job.nilai_alokasi ?? 0) > 0);
   const projectJobsMissingOwner = projectJobs.some((job) => !job.unit_pemilik_id);
-  const selectedJobInvoiceAllocations = projectJobs
-    .map((job) => ({ ...job, amount: Number(jobInvoiceAllocations[job.job_proyek_id] ?? 0) }))
+  const projectInvoiceTargetAmount = Number(projectInvoiceTarget || 0);
+  const invoiceableJobsRemaining = invoiceableProjectJobs.reduce((sum, job) => sum + Math.max(0, Number(job.sisa_alokasi ?? 0)), 0);
+  const maxProjectInvoiceAmount = Math.max(0, Math.min(Number(selectedProjectTerm?.sisa_kuota ?? 0), invoiceableJobsRemaining));
+  const manualPercentTotal = invoiceableProjectJobs.reduce((sum, job) => {
+    const value = Number(jobInvoicePercentages[job.job_proyek_id] ?? 0);
+    return sum + (Number.isFinite(value) && value > 0 ? value : 0);
+  }, 0);
+  const calculatedJobInvoiceAmounts = invoiceAllocationMode === "EQUAL"
+    ? distributeInvoiceEqually(projectInvoiceTargetAmount, invoiceableProjectJobs)
+    : invoiceAllocationMode === "PERCENT"
+      ? distributeInvoiceByPercent(projectInvoiceTargetAmount, invoiceableProjectJobs, jobInvoicePercentages)
+      : distributeInvoiceProportionally(projectInvoiceTargetAmount, invoiceableProjectJobs);
+  const selectedJobInvoiceAllocations = invoiceableProjectJobs
+    .map((job) => ({ ...job, amount: Number(calculatedJobInvoiceAmounts[job.job_proyek_id] ?? 0) }))
     .filter((job) => job.amount > 0);
   const projectInvoiceNetto = selectedJobInvoiceAllocations.reduce((sum, job) => sum + job.amount, 0);
   const remainingTermQuota = Number(selectedProjectTerm?.sisa_kuota ?? 0);
   const invoiceAllocationError = selectedProjectTerm && (
     projectInvoiceNetto <= 0 ||
+    projectInvoiceTargetAmount <= 0 ||
+    projectInvoiceTargetAmount > maxProjectInvoiceAmount ||
+    (invoiceAllocationMode === "PERCENT" && Math.abs(manualPercentTotal - 100) > 0.001) ||
     projectInvoiceNetto > remainingTermQuota ||
+    projectInvoiceNetto !== projectInvoiceTargetAmount ||
     selectedJobInvoiceAllocations.some((job) => !Number.isSafeInteger(job.amount)) ||
     selectedJobInvoiceAllocations.some((job) => job.amount > Number(job.sisa_alokasi ?? 0))
   );
   useEffect(() => {
-    setJobInvoiceAllocations({});
+    setProjectInvoiceTarget("");
+    setJobInvoicePercentages({});
   }, [creating, invoiceSource]);
   const projectInvoiceReady = invoiceSource !== "project" || Boolean(
     selectedProjectTerm && invoiceableProjectJobs.length > 0 && !invoiceAllocationError,
@@ -409,12 +527,14 @@ export default function InvoicePageClient() {
   // Pratinjau pajak dari nilai tagihan netto termin/job retail terpilih.
   const invoicePreview = useMemo(() => {
     const netto =
-      invoiceSource === "retail" ? Number(retailJobRows.find((item) => String(item.id) === invoiceForm.retail_job_id)?.nilai_layanan ?? 0) : projectInvoiceNetto;
+      invoiceSource === "retail"
+        ? Number(retailJobRows.find((item) => String(item.id) === invoiceForm.retail_job_id)?.nilai_layanan ?? 0)
+        : invoiceAllocationError ? 0 : projectInvoiceNetto;
     if (!netto) return null;
     const tarif = invoiceForm.tarif_ppn.trim() === "" ? 12 : Number(invoiceForm.tarif_ppn);
     if (!Number.isFinite(tarif)) return null;
     return hitungPajak(netto, tarif);
-  }, [invoiceForm.retail_job_id, invoiceForm.tarif_ppn, invoiceSource, projectInvoiceNetto, retailJobRows]);
+  }, [invoiceAllocationError, invoiceForm.retail_job_id, invoiceForm.tarif_ppn, invoiceSource, projectInvoiceNetto, retailJobRows]);
   // Pratinjau nomor invoice & kwitansi yang akan dibuat sistem (tanpa memakai
   // urutan, jadi aman dibuka berulang kali).
   const nomorPreviewQuery = use_query({
@@ -449,6 +569,16 @@ export default function InvoicePageClient() {
       label: [String(ro.kode_ro ?? "RO"), String(nested(ro, "mak")?.nama_mak ?? "MAK belum ditetapkan"), `pagu ${formatRupiah(ro.total_plafon ?? ro.nilai_rencana ?? 0)}`].join(" · "),
     }));
   }, [settling]);
+  const settlingJobInvoice =
+    String(settling?.jenis ?? "") === "PROYEK" &&
+    Array.isArray(settling?.alokasi_job_list) &&
+    settling.alokasi_job_list.length > 0;
+  const settlingJobReceiptPreview = useMemo(
+    () => settlingJobInvoice && settling
+      ? previewJobReceiptAllocation(settling, nettoDiterima(settling, Number(receiptForm.nominal) || 0))
+      : [],
+    [settling, settlingJobInvoice, receiptForm.nominal],
+  );
   const accountsQuery = use_query({
     tag: "masterRekeningBank",
     method: "masterRekeningFindAllControllerFindAll",
@@ -622,8 +752,20 @@ export default function InvoicePageClient() {
       return;
     }
     if (invoiceSource === "project") {
-      if (!selectedProjectTerm || selectedJobInvoiceAllocations.length === 0) {
-        setError("Pilih minimal satu Job dan isi nilai netto invoice.");
+      if (!selectedProjectTerm || selectedJobInvoiceAllocations.length === 0 || projectInvoiceTargetAmount <= 0) {
+        setError("Pilih termin dan isi nilai netto invoice yang akan dibagi ke Job.");
+        return;
+      }
+      if (invoiceAllocationMode === "PERCENT" && Math.abs(manualPercentTotal - 100) > 0.001) {
+        setError(`Jumlah persentase pembagian harus tepat 100% (saat ini ${formatPercent(manualPercentTotal, 100)}%).`);
+        return;
+      }
+      if (projectInvoiceTargetAmount > maxProjectInvoiceAmount) {
+        setError(`Nilai invoice maksimal ${formatRupiah(maxProjectInvoiceAmount)} berdasarkan sisa termin dan alokasi Job.`);
+        return;
+      }
+      if (projectInvoiceNetto !== projectInvoiceTargetAmount) {
+        setError("Total pembagian Job harus sama dengan nilai netto invoice.");
         return;
       }
       if (selectedJobInvoiceAllocations.some((job) => !Number.isSafeInteger(job.amount) || job.amount <= 0)) {
@@ -680,6 +822,7 @@ export default function InvoicePageClient() {
     // Netto yang masih tertagih (nominal invoice) selalu netto; sisa bank
     // memakai bruto karena mutasi berisi netto + PPN.
     const { brutoTersisa } = sisaTagihan(settling);
+    const nettoPortion = nettoDiterima(settling, amount);
     if (!receiptForm.rekening_id || !receiptForm.tanggal_transaksi || !receiptForm.referensi_bank.trim() || !receiptProof || amount <= 0) {
       setError("Rekening, tanggal, referensi bank, bukti penerimaan, dan nominal positif wajib diisi.");
       return;
@@ -689,9 +832,9 @@ export default function InvoicePageClient() {
       return;
     }
     const izinkanSelisih = amount !== brutoTersisa;
-    // Alokasi manual (opsional) harus tepat menjumlah netto yang diterima.
-    const nettoPortion = nettoDiterima(settling, amount);
-    const alokasi = alokasiRows
+    // Invoice proyek dengan alokasi Job dibagi otomatis oleh backend.
+    // Alokasi MAP/RO manual tetap tersedia untuk invoice retail dan legacy.
+    const alokasi = settlingJobInvoice ? [] : alokasiRows
       .filter((row) => Number(row.nominal) > 0 && Boolean(row.ro_id || row.mak_id || row.kode_program.trim()))
       .map((row) => ({
         ...(row.ro_id ? { ro_id: row.ro_id } : {}),
@@ -1589,7 +1732,7 @@ export default function InvoicePageClient() {
           ) : (
             <>
               Termin proyek *
-              <select className="h-10 rounded-md border border-input bg-background px-3 text-sm" value={invoiceForm.termin_id} onChange={(event) => { setJobInvoiceAllocations({}); setError(""); setInvoiceForm((current) => ({ ...current, termin_id: event.target.value })); }}>
+              <select className="h-10 rounded-md border border-input bg-background px-3 text-sm" value={invoiceForm.termin_id} onChange={(event) => { setProjectInvoiceTarget(""); setJobInvoicePercentages({}); setError(""); setInvoiceForm((current) => ({ ...current, termin_id: event.target.value })); }}>
                 <option value="">Pilih termin</option>
                 {terminRows.map((item) => (
                   <option key={String(item.id)} value={String(item.id)}>
@@ -1601,38 +1744,121 @@ export default function InvoicePageClient() {
           )}
         </label>
         {invoiceSource === "project" && selectedProjectTerm && (
-          <section className="space-y-3 rounded-lg border bg-muted/20 p-3">
+          <section className="space-y-4 rounded-lg border bg-muted/20 p-4">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
-                <h3 className="text-sm font-semibold">Alokasi invoice ke Job</h3>
-                <p className="text-xs text-muted-foreground">Invoice mengurangi kuota termin berdasarkan total nilai netto yang dialokasikan.</p>
+                <h3 className="text-sm font-semibold">Pembagian nilai invoice ke Job</h3>
+                <p className="mt-0.5 text-xs text-muted-foreground">Tentukan nilai netto untuk termin ini, lalu pilih cara pembagian. Batas setiap Job mengikuti sisa alokasi yang belum ditagihkan.</p>
               </div>
-              <div className="text-right text-xs">
-                <p className="text-muted-foreground">Sisa kuota termin</p>
-                <p className="font-semibold tabular-nums">{formatRupiah(remainingTermQuota)}</p>
+              <span className="rounded-full bg-background px-2.5 py-1 text-xs font-medium text-muted-foreground">{invoiceableProjectJobs.length} Job dapat ditagih</span>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div className="rounded-md border bg-background px-3 py-2">
+                <p className="text-xs text-muted-foreground">Sisa kuota termin</p>
+                <p className="mt-1 text-sm font-semibold tabular-nums">{formatRupiah(remainingTermQuota)}</p>
+              </div>
+              <div className="rounded-md border bg-background px-3 py-2">
+                <p className="text-xs text-muted-foreground">Total sisa tagihan Job</p>
+                <p className="mt-1 text-sm font-semibold tabular-nums">{formatRupiah(invoiceableJobsRemaining)}</p>
+              </div>
+              <div className="rounded-md border border-sky-200 bg-sky-50/70 px-3 py-2">
+                <p className="text-xs text-sky-800">Maksimal invoice saat ini</p>
+                <p className="mt-1 text-sm font-semibold tabular-nums text-sky-900">{formatRupiah(maxProjectInvoiceAmount)}</p>
               </div>
             </div>
+
+            <div className="grid gap-3 rounded-md border bg-background p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+              <label className="grid min-w-0 gap-1 text-xs font-medium">
+                Nilai netto invoice yang akan dibagi
+                <MoneyInput
+                  aria-label="Nilai netto invoice yang akan dibagi"
+                  aria-invalid={projectInvoiceTargetAmount > maxProjectInvoiceAmount}
+                  value={projectInvoiceTarget}
+                  onValueChange={(value) => { setError(""); setProjectInvoiceTarget(value); }}
+                />
+              </label>
+              <Button type="button" variant="outline" size="sm" disabled={maxProjectInvoiceAmount <= 0} onClick={() => { setError(""); setProjectInvoiceTarget(String(maxProjectInvoiceAmount)); }}>
+                Gunakan maksimal
+              </Button>
+              <p className="text-xs text-muted-foreground sm:col-span-2">Maksimal adalah nilai yang lebih kecil antara sisa kuota termin dan total sisa tagihan semua Job.</p>
+            </div>
+
+            <div className="grid gap-2 md:grid-cols-3" role="group" aria-label="Cara membagi invoice ke Job">
+              {([
+                { value: "PROPORTIONAL", title: "Proporsional", description: "Mengikuti besar sisa tagihan tiap Job." },
+                { value: "EQUAL", title: "Bagi rata", description: "Nominal sama per Job; sisa dibagikan ulang bila ada batas." },
+                { value: "PERCENT", title: "Atur persentase", description: "Tentukan porsi tiap Job; total harus 100%." },
+              ] as const).map((mode) => (
+                <button
+                  key={mode.value}
+                  type="button"
+                  aria-pressed={invoiceAllocationMode === mode.value}
+                  onClick={() => { setError(""); setInvoiceAllocationMode(mode.value); }}
+                  className={invoiceAllocationMode === mode.value ? "min-w-0 rounded-md border border-slate-900 bg-slate-900 px-3 py-2 text-left text-white transition-colors" : "min-w-0 rounded-md border border-border bg-background px-3 py-2 text-left transition-colors hover:bg-muted/60"}
+                >
+                  <span className="block text-sm font-semibold">{mode.title}</span>
+                  <span className={invoiceAllocationMode === mode.value ? "mt-0.5 block text-xs leading-4 text-slate-200" : "mt-0.5 block text-xs leading-4 text-muted-foreground"}>{mode.description}</span>
+                </button>
+              ))}
+            </div>
+
             {invoiceableProjectJobs.length ? (
               <div className="space-y-2">
-                {invoiceableProjectJobs.map((job) => (
-                  <div key={job.job_proyek_id} className={`grid gap-2 rounded-md border bg-background p-3 sm:grid-cols-[minmax(0,1fr)_minmax(12rem,0.8fr)] sm:items-center ${Number(jobInvoiceAllocations[job.job_proyek_id] ?? 0) > Number(job.sisa_alokasi ?? 0) ? "border-rose-300 bg-rose-50/40" : ""}`}>
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium">{job.nomor_job} · {job.nama_job || "Job belum diberi nama"}</p>
-                      <p className="text-xs text-muted-foreground">{job.unit_pemilik?.nama_unit ?? "DPM belum ditentukan"} · Alokasi {formatRupiah(job.nilai_alokasi)} · Sudah ditagihkan {formatRupiah(job.nilai_ditagihkan ?? 0)}</p>
-                      <p className="text-xs font-medium text-emerald-700">Sisa alokasi yang dapat ditagihkan: {formatRupiah(job.sisa_alokasi)}</p>
+                {invoiceableProjectJobs.map((job) => {
+                  const amount = Number(calculatedJobInvoiceAmounts[job.job_proyek_id] ?? 0);
+                  const exceedsCap = amount > Number(job.sisa_alokasi ?? 0);
+                  return (
+                    <div key={job.job_proyek_id} className={exceedsCap ? "grid min-w-0 gap-3 rounded-md border border-rose-300 bg-rose-50/40 p-3 md:grid-cols-[minmax(0,1fr)_minmax(12rem,0.72fr)] md:items-center" : "grid min-w-0 gap-3 rounded-md border bg-background p-3 md:grid-cols-[minmax(0,1fr)_minmax(12rem,0.72fr)] md:items-center"}>
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium">{job.nomor_job} · {job.nama_job || "Job belum diberi nama"}</p>
+                        <p className="mt-0.5 text-xs text-muted-foreground">{job.unit_pemilik?.nama_unit ?? "DPM belum ditentukan"}</p>
+                        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+                          <span className="text-muted-foreground">Alokasi {formatRupiah(job.nilai_alokasi)}</span>
+                          <span className="text-muted-foreground">Sudah ditagihkan {formatRupiah(job.nilai_ditagihkan ?? 0)}</span>
+                          <span className="font-medium text-emerald-700">Sisa {formatRupiah(job.sisa_alokasi)}</span>
+                        </div>
+                      </div>
+                      <div className="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+                        {invoiceAllocationMode === "PERCENT" && (
+                          <label className="grid min-w-0 gap-1 text-xs font-medium sm:col-span-2">
+                            Porsi dari invoice
+                            <span className="flex h-9 min-w-0 items-center rounded-md border border-input bg-background px-3 focus-within:ring-2 focus-within:ring-ring/40">
+                              <Input
+                                aria-label={"Persentase invoice " + job.nomor_job}
+                                type="number"
+                                min="0"
+                                max="100"
+                                step="0.01"
+                                value={jobInvoicePercentages[job.job_proyek_id] ?? ""}
+                                onChange={(event) => { setError(""); setJobInvoicePercentages((current) => ({ ...current, [job.job_proyek_id]: event.target.value })); }}
+                                className="h-full border-0 px-0 shadow-none focus-visible:ring-0"
+                                placeholder="0"
+                              />
+                              <span className="ml-2 text-muted-foreground">%</span>
+                            </span>
+                          </label>
+                        )}
+                        <div className="min-w-0 rounded-md bg-muted/40 px-3 py-2 sm:col-span-2">
+                          <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                            <span>Netto untuk Job ini</span>
+                            <span>{formatPercent(amount, projectInvoiceTargetAmount)}% dari invoice</span>
+                          </div>
+                          <p className={exceedsCap ? "mt-0.5 text-base font-semibold tabular-nums text-rose-700" : "mt-0.5 text-base font-semibold tabular-nums"}>{formatRupiah(amount)}</p>
+                          <p className={exceedsCap ? "text-xs text-rose-700" : "text-xs text-muted-foreground"}>
+                            {formatPercent(amount, Number(job.nilai_alokasi ?? 0))}% dari nilai alokasi Job
+                            {exceedsCap ? " · Melebihi sisa " + formatRupiah(job.sisa_alokasi) : ""}
+                          </p>
+                        </div>
+                      </div>
                     </div>
-                    <label className="grid gap-1 text-xs font-medium">
-                      Nilai netto invoice dari Job ini
-                      <MoneyInput aria-label={`Nilai invoice ${job.nomor_job}`} aria-invalid={Number(jobInvoiceAllocations[job.job_proyek_id] ?? 0) > Number(job.sisa_alokasi ?? 0)} value={jobInvoiceAllocations[job.job_proyek_id] ?? ""} onValueChange={(value) => { setError(""); setJobInvoiceAllocations((current) => ({ ...current, [job.job_proyek_id]: value })); }} />
-                      <span className={`text-xs font-normal ${Number(jobInvoiceAllocations[job.job_proyek_id] ?? 0) > Number(job.sisa_alokasi ?? 0) ? "text-rose-700" : "text-muted-foreground"}`}>
-                        {formatPercent(Number(jobInvoiceAllocations[job.job_proyek_id] ?? 0), Number(job.nilai_alokasi ?? 0))}% dari nilai alokasi Job
-                        {Number(jobInvoiceAllocations[job.job_proyek_id] ?? 0) > Number(job.sisa_alokasi ?? 0)
-                          ? ` · Melebihi sisa alokasi ${formatRupiah(job.sisa_alokasi)}`
-                          : ` · Maksimal saat ini ${formatRupiah(job.sisa_alokasi)}`}
-                      </span>
-                    </label>
-                  </div>
-                ))}
+                  );
+                })}
+                {invoiceAllocationMode === "PERCENT" && (
+                  <p className={Math.abs(manualPercentTotal - 100) > 0.001 ? "text-xs font-medium text-rose-700" : "text-xs font-medium text-emerald-700"}>
+                    Total porsi: {formatPercent(manualPercentTotal, 100)}% / 100%{Math.abs(manualPercentTotal - 100) > 0.001 ? " · Sesuaikan sampai tepat 100%." : " · Pembagian sudah seimbang."}
+                  </p>
+                )}
               </div>
             ) : projectJobsMissingOwner ? (
               <Alert>
@@ -1641,11 +1867,16 @@ export default function InvoicePageClient() {
             ) : (
               <p className="rounded-md border border-dashed bg-background p-3 text-sm text-muted-foreground">Semua alokasi Job proyek ini sudah ditagihkan atau belum memiliki nilai alokasi.</p>
             )}
-            <div className={`flex flex-wrap items-center justify-between gap-2 rounded-md px-3 py-2 text-sm ${invoiceAllocationError ? "bg-amber-50 text-amber-900" : "bg-background"}`}>
-              <span>Total netto invoice ini</span>
-              <strong className="tabular-nums">{formatRupiah(projectInvoiceNetto)}</strong>
-              {projectInvoiceNetto > remainingTermQuota && <span className="w-full text-xs">Kurangi alokasi agar tidak melebihi sisa kuota termin.</span>}
-              {selectedJobInvoiceAllocations.some((job) => job.amount > Number(job.sisa_alokasi ?? 0)) && <span className="w-full text-xs text-rose-700">Invoice tidak dapat diterbitkan karena nilai salah satu Job melebihi sisa alokasinya.</span>}
+
+            <div className={invoiceAllocationError ? "flex flex-wrap items-center justify-between gap-2 rounded-md bg-amber-50 px-3 py-2.5 text-sm text-amber-900" : "flex flex-wrap items-center justify-between gap-2 rounded-md bg-emerald-50 px-3 py-2.5 text-sm text-emerald-900"}>
+              <div>
+                <span className="block text-xs">Total netto yang dialokasikan ke Job</span>
+                <strong className="tabular-nums">{formatRupiah(projectInvoiceNetto)}</strong>
+              </div>
+              <span className="text-xs">Nilai invoice: {formatRupiah(projectInvoiceTargetAmount)}</span>
+              {projectInvoiceTargetAmount > maxProjectInvoiceAmount && <span className="w-full text-xs text-rose-700">Nilai melampaui batas saat ini sebesar {formatRupiah(projectInvoiceTargetAmount - maxProjectInvoiceAmount)}.</span>}
+              {projectInvoiceNetto !== projectInvoiceTargetAmount && projectInvoiceTargetAmount > 0 && <span className="w-full text-xs text-rose-700">Total pembagian harus sama dengan nilai netto invoice.</span>}
+              {selectedJobInvoiceAllocations.some((job) => job.amount > Number(job.sisa_alokasi ?? 0)) && <span className="w-full text-xs text-rose-700">Pembagian ke salah satu Job melampaui sisa alokasi yang dapat ditagihkan.</span>}
             </div>
           </section>
         )}
@@ -2012,6 +2243,19 @@ export default function InvoicePageClient() {
                                   {alokasi.length > 0 && (
                                     <span className="mt-0.5 block text-xs font-normal text-muted-foreground">{alokasi.map((row, rowIndex) => `${String(nested(row, "ro")?.kode_ro ?? "RO")} ${formatRupiah(row.nominal)}`).join(" · ")}</span>
                                   )}
+                                  {Array.isArray(payment.job_alokasi_list) && payment.job_alokasi_list.length > 0 && (
+                                    <span className="mt-1 block space-y-0.5 text-left text-xs font-normal text-muted-foreground">
+                                      {(payment.job_alokasi_list as Row[]).map((line, lineIndex) => {
+                                        const job = nested(line, "job_proyek") ?? {};
+                                        const owner = nested(job, "unit_pemilik");
+                                        return (
+                                          <span className="block" key={String(line.id ?? lineIndex)}>
+                                            {String(job.nomor_job ?? "Job")} · {formatRupiah(line.nominal)}{owner?.nama_unit ? ` · ${String(owner.nama_unit)}` : ""}
+                                          </span>
+                                        );
+                                      })}
+                                    </span>
+                                  )}
                                 </td>
                                 <td className="whitespace-nowrap p-2.5">
                                   {jenisSelisih ? (
@@ -2147,7 +2391,34 @@ export default function InvoicePageClient() {
             onChange={(event) => setReceiptForm((current) => ({ ...current, keterangan: event.target.value }))}
           />
         </label>
-        {settling && (
+        {settling && settlingJobInvoice && (
+          <div className="rounded-md border border-sky-200 bg-sky-50/70 p-3">
+            <p className="text-sm font-medium text-sky-950">Pratinjau alokasi netto per Job</p>
+            <p className="mt-1 text-xs text-sky-900">
+              Netto penerimaan dibagi otomatis secara proporsional mengikuti sisa tagihan tiap Job pada invoice ini. Pembagian ini mengarahkan Direct Cost ke RO milik Job terkait.
+            </p>
+            {settlingJobReceiptPreview.length ? (
+              <div className="mt-3 divide-y divide-sky-200 rounded-md border border-sky-200 bg-white">
+                {settlingJobReceiptPreview.map((line) => (
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2" key={line.key}>
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium">{line.title}</p>
+                      <p className="text-xs text-muted-foreground">{line.owner}</p>
+                    </div>
+                    <p className="whitespace-nowrap text-sm font-semibold tabular-nums">{formatRupiah(line.nominal)}</p>
+                  </div>
+                ))}
+                <div className="flex items-center justify-between gap-2 px-3 py-2 text-sm font-semibold">
+                  <span>Total netto dialokasikan</span>
+                  <span className="tabular-nums">{formatRupiah(settlingJobReceiptPreview.reduce((sum, line) => sum + line.nominal, 0))}</span>
+                </div>
+              </div>
+            ) : (
+              <p className="mt-3 rounded-md border border-sky-200 bg-white px-3 py-2 text-sm text-muted-foreground">Masukkan nominal diterima untuk melihat pembagian per Job.</p>
+            )}
+          </div>
+        )}
+        {settling && !settlingJobInvoice && (
           <div className="rounded-md border bg-muted/30 p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
