@@ -6,16 +6,24 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/input";
 import { DataTable } from "@/components/table";
 import { Modal } from "@/components/modal/Modal";
+import { DocumentUploadField } from "@/components/common/DocumentUploadField";
 import { use_mutation } from "@/lib/api/use_mutation";
 import { use_query } from "@/lib/api/use_query";
 import { apiQueryKeys } from "@/lib/api/query-keys";
-import { bodyData, requestHrisApi } from "@/lib/hris/api";
+import { requestHrisApi } from "@/lib/hris/api";
 import { formatRupiah } from "@/lib/hris/format";
 import { InvoiceWorkflowBadge, InvoiceWorkflowProgress } from "@/components/invoice/InvoiceWorkflowStatus";
 
 type Row = Record<string, any>;
 type Action = "correction" | "proforma" | "issue";
+type TaxInvoiceChoice = "TERBIT" | "TIDAK_DIPERLUKAN";
 const today = () => new Date().toISOString().slice(0, 10);
+
+function uploadedDocumentUrl(path: string) {
+  const normalized = path.replace(/^\/+/, "").replace(/^uploads\//, "").replace(/^api\//, "");
+  const base = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "").replace(/\/$/, "");
+  return `${base}/api/${normalized.startsWith("uploaded/") ? normalized : `uploaded/${normalized}`}`;
+}
 
 function rowsOf(value: unknown): Row[] {
   let current: any = value;
@@ -48,6 +56,9 @@ export function InvoiceRequestBillingQueue({ initialRequestId = "" }: { initialR
   const [issueDate, setIssueDate] = useState(today());
   const [dueDate, setDueDate] = useState("");
   const [nsfp, setNsfp] = useState("");
+  const [taxInvoiceChoice, setTaxInvoiceChoice] = useState<TaxInvoiceChoice>("TERBIT");
+  const [taxInvoiceFile, setTaxInvoiceFile] = useState<File | null>(null);
+  const [taxInvoiceReason, setTaxInvoiceReason] = useState("");
   const [formError, setFormError] = useState("");
 
   useEffect(() => {
@@ -92,8 +103,20 @@ export function InvoiceRequestBillingQueue({ initialRequestId = "" }: { initialR
         return requestHrisApi(`/api/keuangan/pengajuan-invoice/${id}/proforma`, { method: "POST", body: JSON.stringify(body) });
       }
       if (!issueDate) throw new Error("Tanggal terbit invoice wajib diisi.");
-      if (nsfp.trim() && !/^\d{17}$/.test(nsfp.trim())) throw new Error("NSFP harus terdiri dari 17 digit angka.");
-      return requestHrisApi(`/api/keuangan/pengajuan-invoice/${id}/terbitkan`, { method: "POST", body: JSON.stringify({ tanggal_terbit: issueDate, tanggal_jatuh_tempo: dueDate || undefined, nsfp: nsfp.trim() || undefined }) });
+      const form = new FormData();
+      form.append("tanggal_terbit", issueDate);
+      if (dueDate) form.append("tanggal_jatuh_tempo", dueDate);
+      form.append("status_faktur_pajak", taxInvoiceChoice);
+      if (taxInvoiceChoice === "TERBIT") {
+        if (!/^\d{17}$/.test(nsfp.trim())) throw new Error("NSFP wajib terdiri dari 17 digit angka.");
+        if (!taxInvoiceFile) throw new Error("PDF Faktur Pajak wajib dilampirkan.");
+        form.append("nsfp", nsfp.trim());
+        form.append("file", taxInvoiceFile);
+      } else {
+        if (!taxInvoiceReason.trim()) throw new Error("Alasan Faktur Pajak tidak diperlukan wajib diisi.");
+        form.append("alasan_faktur_tidak_diperlukan", taxInvoiceReason.trim());
+      }
+      return requestHrisApi(`/api/keuangan/pengajuan-invoice/${id}/terbitkan`, { method: "POST", body: form });
     },
     onSuccess: () => { setAction(null); setNote(""); setFormError(""); void detailQuery.refetch(); },
   });
@@ -108,6 +131,9 @@ export function InvoiceRequestBillingQueue({ initialRequestId = "" }: { initialR
     setIssueDate(today());
     setDueDate("");
     setNsfp("");
+    setTaxInvoiceChoice("TERBIT");
+    setTaxInvoiceFile(null);
+    setTaxInvoiceReason("");
   };
 
   const startMutation = () => {
@@ -164,7 +190,7 @@ export function InvoiceRequestBillingQueue({ initialRequestId = "" }: { initialR
             {detail.catatan_billing && <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-950"><p className="text-xs font-semibold uppercase tracking-wide text-amber-800">Catatan Billing</p><p className="mt-1 whitespace-pre-wrap">{detail.catatan_billing}</p></div>}
           </div>}
           {detail.status === "PROFORMA_TERBIT" && <section className="rounded-lg border border-sky-200 bg-sky-50 p-3 sm:p-4"><div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2 font-semibold text-sky-950"><FileText size={16} /> Proforma</div><span className="rounded-full bg-white/80 px-2.5 py-1 text-xs font-medium text-sky-900">{detail.nomor_proforma}</span></div><dl className="mt-3 grid gap-2 sm:grid-cols-3"><div className="rounded-md bg-white/70 px-3 py-2"><dt className="text-xs text-sky-800">DPP</dt><dd className="mt-0.5 font-semibold text-sky-950">{amount(detail.dpp_valas ?? detail.dpp_idr, currency)}</dd></div><div className="rounded-md bg-white/70 px-3 py-2"><dt className="text-xs text-sky-800">PPN</dt><dd className="mt-0.5 font-semibold text-sky-950">{amount(detail.ppn_valas ?? detail.ppn_idr, currency)}</dd></div><div className="rounded-md bg-white/90 px-3 py-2"><dt className="text-xs text-sky-800">Total tagihan</dt><dd className="mt-0.5 font-semibold text-sky-950">{amount(detail.bruto_valas ?? detail.bruto_idr, currency)}</dd></div></dl>{currency === "USD" && <p className="mt-2 text-xs text-sky-800">Kurs pajak {detail.kurs_pajak_snapshot} pada {String(detail.tanggal_kurs_pajak ?? "").slice(0, 10)}. Snapshot ini dipakai pada invoice resmi.</p>}</section>}
-          {detail.status === "INVOICE_TERBIT" && <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900"><div className="flex items-center gap-2 font-medium"><Check size={16} /> Invoice {detail.invoice?.nomor_invoice ?? "resmi sudah diterbitkan"}</div></div>}
+          {detail.status === "INVOICE_TERBIT" && <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-950"><div className="flex items-center gap-2 font-medium"><Check size={16} /> Invoice {detail.invoice?.nomor_invoice ?? "resmi sudah diterbitkan"}</div><div className="mt-3 grid gap-2 border-t border-emerald-200 pt-3 sm:grid-cols-2"><div><p className="text-xs text-emerald-800">Status Faktur Pajak</p><p className="mt-0.5 font-medium">{detail.invoice?.status_faktur_pajak === "TERBIT" ? "Terbit" : detail.invoice?.status_faktur_pajak === "TIDAK_DIPERLUKAN" ? "Tidak diperlukan" : "Belum dicatat"}</p></div>{detail.invoice?.nsfp && <div><p className="text-xs text-emerald-800">NSFP</p><p className="mt-0.5 font-medium tabular-nums">{detail.invoice.nsfp}</p></div>}{detail.invoice?.file_faktur_pajak && <a href={uploadedDocumentUrl(String(detail.invoice.file_faktur_pajak))} target="_blank" rel="noreferrer" className="font-medium text-emerald-800 underline underline-offset-2">Lihat PDF Faktur Pajak</a>}{detail.invoice?.alasan_faktur_tidak_diperlukan && <div className="sm:col-span-2"><p className="text-xs text-emerald-800">Alasan</p><p className="mt-0.5 whitespace-pre-wrap">{detail.invoice.alasan_faktur_tidak_diperlukan}</p></div>}</div></div>}
         </>}
       </Modal>
 
@@ -175,7 +201,17 @@ export function InvoiceRequestBillingQueue({ initialRequestId = "" }: { initialR
           {currency === "USD" && <label className="grid gap-1.5 text-sm">Tanggal kurs pajak *<Input type="date" value={taxFxDate} onChange={(event) => setTaxFxDate(event.target.value)} /></label>}
           <label className="grid gap-1.5 text-sm">Catatan Billing<textarea className="min-h-20 rounded-md border border-input bg-background px-3 py-2" maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Catatan internal/untuk DPM (opsional)" /></label>
         </>}
-        {action === "issue" && <><div className="grid gap-3 sm:grid-cols-2"><label className="grid gap-1.5 text-sm">Tanggal terbit *<Input type="date" value={issueDate} onChange={(event) => setIssueDate(event.target.value)} /></label><label className="grid gap-1.5 text-sm">Jatuh tempo<Input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></label></div><label className="grid gap-1.5 text-sm">NSFP (opsional)<Input inputMode="numeric" maxLength={17} value={nsfp} onChange={(event) => setNsfp(event.target.value.replace(/\D/g, ""))} placeholder="17 digit angka" /></label></>}
+        {action === "issue" && <>
+          <div className="grid gap-3 sm:grid-cols-2"><label className="grid gap-1.5 text-sm">Tanggal terbit *<Input type="date" value={issueDate} onChange={(event) => setIssueDate(event.target.value)} /></label><label className="grid gap-1.5 text-sm">Jatuh tempo<Input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></label></div>
+          <fieldset className="space-y-2"><legend className="mb-2 text-sm font-medium">Status Faktur Pajak *</legend>
+            <label className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 ${taxInvoiceChoice === "TERBIT" ? "border-primary bg-primary/5" : "border-border"}`}><input type="radio" name="status-faktur-pajak" value="TERBIT" checked={taxInvoiceChoice === "TERBIT"} onChange={() => { setTaxInvoiceChoice("TERBIT"); setTaxInvoiceReason(""); }} className="mt-1" /><span><span className="block text-sm font-medium">Faktur Pajak diterbitkan</span><span className="mt-0.5 block text-xs text-muted-foreground">Masukkan NSFP dan arsipkan PDF Faktur Pajak bersama invoice.</span></span></label>
+            <label className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 ${taxInvoiceChoice === "TIDAK_DIPERLUKAN" ? "border-amber-300 bg-amber-50" : "border-border"}`}><input type="radio" name="status-faktur-pajak" value="TIDAK_DIPERLUKAN" checked={taxInvoiceChoice === "TIDAK_DIPERLUKAN"} onChange={() => { setTaxInvoiceChoice("TIDAK_DIPERLUKAN"); setNsfp(""); setTaxInvoiceFile(null); }} className="mt-1" /><span><span className="block text-sm font-medium">Faktur Pajak tidak diperlukan</span><span className="mt-0.5 block text-xs text-muted-foreground">Pilih hanya jika memang ada dasar pengecualian; alasannya dicatat.</span></span></label>
+          </fieldset>
+          {taxInvoiceChoice === "TERBIT" ? <>
+            <label className="grid gap-1.5 text-sm">NSFP *<Input inputMode="numeric" maxLength={17} value={nsfp} onChange={(event) => setNsfp(event.target.value.replace(/\D/g, ""))} placeholder="17 digit angka" /><span className="text-xs text-muted-foreground">Nomor Seri Faktur Pajak, 17 digit.</span></label>
+            <DocumentUploadField label="Faktur Pajak (PDF) *" accept=".pdf" value={taxInvoiceFile} onChange={setTaxInvoiceFile} />
+          </> : <label className="grid gap-1.5 text-sm">Alasan tidak menerbitkan Faktur Pajak *<textarea className="min-h-24 rounded-md border border-input bg-background px-3 py-2" maxLength={500} value={taxInvoiceReason} onChange={(event) => setTaxInvoiceReason(event.target.value)} placeholder="Tuliskan alasan dan dasar pengecualian" /></label>}
+        </>}
         {(formError || mutation.isError) && <p className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{formError || mutation.error?.message || "Aksi gagal."}</p>}
       </Modal>
     </>

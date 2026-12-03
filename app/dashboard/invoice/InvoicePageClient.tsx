@@ -2057,6 +2057,7 @@ export default function InvoicePageClient() {
                       ["Nomor kwitansi", detailInvoice.no_kwitansi ?? "Belum diterbitkan"],
                       ["Kode program", detailInvoice.kode_program ?? "—"],
                       ["NSFP", detailInvoice.nsfp ?? "—"],
+                      ["Status Faktur Pajak", detailInvoice.status_faktur_pajak === "TERBIT" ? "Terbit" : detailInvoice.status_faktur_pajak === "TIDAK_DIPERLUKAN" ? "Tidak diperlukan" : "Belum dicatat"],
                       ["Jenis invoice", detailInvoice.jenis ?? "—"],
                       ["Mata uang", mataUang],
                       ...(isUsdInvoice
@@ -2082,6 +2083,14 @@ export default function InvoicePageClient() {
                       </div>
                     ))}
                   </dl>
+                  {detailInvoice.file_faktur_pajak && (
+                    <a href={uploadedFileUrl(String(detailInvoice.file_faktur_pajak))} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium text-primary hover:bg-muted/40">
+                      <FileText className="size-4" /> Buka PDF Faktur Pajak
+                    </a>
+                  )}
+                  {detailInvoice.alasan_faktur_tidak_diperlukan && (
+                    <p className="mt-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">Alasan Faktur Pajak tidak diperlukan: {String(detailInvoice.alasan_faktur_tidak_diperlukan)}</p>
+                  )}
                   {invoiceStatus === "DIBATALKAN" && (
                     <div className="mt-3 rounded-md border border-red-200 bg-red-50 px-3 py-2.5 text-xs text-red-700">
                       <p className="font-semibold">

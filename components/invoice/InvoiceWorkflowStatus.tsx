@@ -19,7 +19,7 @@ const statusLabels: Record<string, string> = {
   MENUNGGU_BILLING: "Menunggu pemeriksaan Billing",
   PERLU_PERBAIKAN: "Perlu perbaikan DPM",
   PROFORMA_TERBIT: "Proforma terbit - siap jadi invoice",
-  INVOICE_TERBIT: "Invoice dan faktur terbit",
+  INVOICE_TERBIT: "Invoice resmi terbit",
   DIBATALKAN: "Dibatalkan",
   MENUNGGU_INVOICE: "Menunggu pengajuan DPM",
   MENUNGGU_PEMBAYARAN: "Menunggu pembayaran",
@@ -61,7 +61,7 @@ const steps = [
   { title: "DPM mengajukan", description: "Data Job dikirim ke Billing." },
   { title: "Pemeriksaan & draft proforma", description: "Billing mencocokkan Job, klien, kontrak, dan nilai sebelum menyiapkan draft." },
   { title: "Proforma terbit", description: "Hasil pemeriksaan dan hitungan pajak tercatat." },
-  { title: "Invoice + faktur", description: "Billing menerbitkan dokumen tagihan resmi." },
+  { title: "Invoice & Faktur Pajak", description: "Simpan NSFP dan PDF Faktur Pajak, atau alasan jika tidak diperlukan." },
   { title: "Penerimaan tervalidasi", description: "Bendahara Penerimaan mencatat uang masuk." },
 ];
 
