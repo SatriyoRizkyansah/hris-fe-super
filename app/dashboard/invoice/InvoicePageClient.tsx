@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Ban, CircleDollarSign, Eye, FileCheck2, FilePlus2, Landmark, LoaderCircle, Plus, ReceiptText, Scale, Trash2, Upload } from "lucide-react";
+import { Ban, CircleDollarSign, Eye, FileCheck2, Landmark, LoaderCircle, Plus, ReceiptText, Scale, Trash2, Upload } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -308,6 +308,7 @@ export default function InvoicePageClient() {
   const [reportPeriod, setReportPeriod] = useState<PeriodFilter>(blankPeriod);
   const [exporting, setExporting] = useState("");
   const [creating, setCreating] = useState(false);
+  const [billingRequestToOpen, setBillingRequestToOpen] = useState("");
   const [invoiceSource, setInvoiceSource] = useState<"project" | "retail">("project");
   const [settling, setSettling] = useState<Row | null>(null);
   const [postingTarget, setPostingTarget] = useState<Row | null>(null);
@@ -340,12 +341,29 @@ export default function InvoicePageClient() {
     if (!canCreate) return;
     const params = new URLSearchParams(window.location.search);
     const retail = params.get("createRetail") === "1";
-    if (params.get("createInvoice") !== "1" && !retail) return;
-    setInvoiceSource(retail ? "retail" : "project");
-    setInvoiceForm({ ...blankInvoice(), termin_id: params.get("terminId") ?? "", retail_job_id: params.get("retailJobId") ?? "" });
-    setCreating(true);
-    setError("");
-    window.history.replaceState(window.history.state, "", window.location.pathname);
+    const legacyProjectCreate = params.get("createInvoice") === "1";
+    const reviewRequestId = params.get("reviewRequestId");
+    if (!retail && !legacyProjectCreate && !reviewRequestId) return;
+    if (retail) {
+      setInvoiceSource("retail");
+      setInvoiceForm({ ...blankInvoice(), retail_job_id: params.get("retailJobId") ?? "" });
+      setCreating(true);
+      setError("");
+    } else if (reviewRequestId) {
+      setView("pengajuan-job");
+      setBillingRequestToOpen(reviewRequestId);
+    } else {
+      // Invoice proyek hanya masuk dari pengajuan DPM per Job. Tautan lama
+      // diarahkan ke antrean Billing agar tidak membuka penerbitan langsung.
+      setView("pengajuan-job");
+    }
+    params.delete("createRetail");
+    params.delete("createInvoice");
+    params.delete("terminId");
+    params.delete("retailJobId");
+    params.delete("reviewRequestId");
+    const query = params.toString();
+    window.history.replaceState(window.history.state, "", `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`);
   }, [canCreate]);
   const listQuery = use_query({
     tag: "keuanganInvoiceDanSettlement",
@@ -980,18 +998,6 @@ export default function InvoicePageClient() {
               {postingRowsUnposted.length ? <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-700">{postingRowsUnposted.length}</span> : null}
             </Button>
           )}
-          {canCreate && (
-            <Button
-              onClick={() => {
-                setInvoiceSource("project");
-                setCreating(true);
-                setInvoiceForm(blankInvoice());
-                setError("");
-              }}
-            >
-              <FilePlus2 size={17} /> Buat Invoice Proyek
-            </Button>
-          )}
         </div>
       </header>
       <div className="flex flex-wrap gap-1 rounded-lg bg-slate-100 p-1" role="group" aria-label="Tampilan invoice">
@@ -1175,7 +1181,7 @@ export default function InvoicePageClient() {
           </CardContent>
         </Card>
       )}
-      {view === "pengajuan-job" && canCreate && <InvoiceRequestBillingQueue />}
+      {view === "pengajuan-job" && canCreate && <InvoiceRequestBillingQueue initialRequestId={billingRequestToOpen} />}
       {view === "rekap" && (
         <div className="space-y-4">
           <Card>

@@ -7,10 +7,11 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/modal/Modal";
 import { StatusBadge } from "@/components/common/StatusBadge";
+import { InvoiceWorkflowBadge, InvoiceWorkflowProgress } from "@/components/invoice/InvoiceWorkflowStatus";
 import { DataTable } from "@/components/table";
 import { EmptyData } from "@/components/loading/EmptyData";
 import { browserApi } from "@/lib/api/browser-client";
-import { setBrowserToken } from "@/lib/api/hooks";
+import { setBrowserToken, useCurrentUser } from "@/lib/api/hooks";
 import { use_query } from "@/lib/api/use_query";
 import { envelopeRows, requestHrisApi, unwrapEnvelope } from "@/lib/hris/api";
 import { formatDate, formatRupiah, humanizeStatus, projectStatusLabel, projectStatusTone } from "@/lib/hris/format";
@@ -25,11 +26,12 @@ type TerminRow = {
   status: string;
   nilai_terbit?: number;
   nilai_dibayar?: number;
+  nilai_diajukan?: number;
   sisa_kuota?: number;
-  can_issue_invoice?: boolean;
   legacy_invoice_mapping_missing?: boolean;
   invoice_block_reason?: string | null;
   invoice_list?: InvoiceSummary[];
+  pengajuan_invoice_list?: InvoiceRequestSummary[];
   created_at?: string;
   catatan_keuangan?: string | null;
   divalidasi_keuangan_pada?: string | null;
@@ -44,7 +46,7 @@ type TerminRow = {
     nilai_kontrak?: number;
     total_direct_cost?: number;
     total_margin?: number;
-    termin_list?: { id: string; nomor_termin: number; persentase: number; nilai_termin: number; status: string; nilai_terbit?: number; nilai_dibayar?: number; sisa_kuota?: number; invoice_list?: InvoiceSummary[] }[];
+    termin_list?: { id: string; nomor_termin: number; persentase: number; nilai_termin: number; status: string; nilai_terbit?: number; nilai_dibayar?: number; nilai_diajukan?: number; sisa_kuota?: number; invoice_list?: InvoiceSummary[]; pengajuan_invoice_list?: InvoiceRequestSummary[] }[];
     job_list?: { id: string; job_proyek_id?: string; nomor_job: string; nama_job?: string | null; nilai_alokasi?: number | null; direct_cost?: number; nilai_ditagihkan?: number; sisa_alokasi?: number; unit_pemilik?: { id?: string; kode_unit?: string; nama_unit?: string } | null }[];
     ro_list?: { id: string; kode_ro: string; nama_ro: string; nilai_rencana: number; total_plafon: number; unit_koordinator?: { nama_unit?: string }; mak?: { kode_mak?: string; nama_mak?: string }; transaksi_list?: { debit: number }[] }[];
   };
@@ -56,6 +58,16 @@ type InvoiceSummary = {
   nominal: number;
   nominal_dibayar: number;
     alokasi_job_list?: { nilai_netto: number; job_proyek?: { id?: string; nomor_job?: string; nama_job?: string | null } }[];
+};
+type InvoiceRequestSummary = {
+  id: string;
+  status: string;
+  mata_uang?: string;
+  nilai_netto_idr?: number;
+  total_netto_valas?: number;
+  nomor_proforma?: string | null;
+  created_at?: string;
+  job_list?: { nilai_netto_idr?: number; nilai_netto_valas?: number; job?: { nomor_job?: string; nama_job?: string | null; unit_pemilik?: { nama_unit?: string } | null } }[];
 };
 type RetailBillingRow = {
   id: string;
@@ -74,7 +86,9 @@ type TerminQueueQuery = { query?: string; status?: string; tahun_fiscal?: number
 const ALL = "__all";
 const SOURCES = { PROJECT: "project", RETAIL: "retail" } as const;
 const statusLabels: Record<string, string> = {
-  MENUNGGU_INVOICE: "Siap diterbitkan invoice",
+  MENUNGGU_INVOICE: "Menunggu pengajuan DPM",
+  MENUNGGU_BILLING: "Menunggu pemeriksaan Billing",
+  PERLU_PERBAIKAN: "Perlu perbaikan DPM",
   DITOLAK_KEUANGAN: "Invoice ditolak",
   MENUNGGU_PEMBAYARAN: "Menunggu pembayaran",
   SEBAGIAN_DIBAYAR: "Dibayar sebagian",
@@ -112,6 +126,9 @@ export default function TerminQueuePage() {
   const [retailPageSize, setRetailPageSize] = useState(10);
   const [retailUnit, setRetailUnit] = useState(ALL);
   const [detail, setDetail] = useState<TerminRow | null>(null);
+  const currentUser = useCurrentUser();
+  const role = currentUser.data?.role?.toLowerCase() ?? "";
+  const canReviewJobInvoice = ["superadmin", "keuangan", "keu_billing"].includes(role);
   const request = use_query({
     tag: "masterProyek",
     method: "terminQueue",
@@ -187,7 +204,7 @@ export default function TerminQueuePage() {
     <section className="hris-page space-y-5">
       <header>
         <h1 className="text-2xl font-bold">Penagihan</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Kelola sumber tagihan proyek dan layanan retail. KEU_BILLING menerbitkan invoice dari termin proyek atau order retail yang sudah siap ditagih.</p>
+        <p className="mt-1 text-sm text-muted-foreground">Termin proyek menjadi kuota penagihan kontrak. DPM mengajukan invoice untuk tiap Job; Billing meninjau pengajuan dan menerbitkan proforma hingga invoice resmi. Tagihan retail dikelola terpisah.</p>
       </header>
       <section className="overflow-hidden rounded-xl border border-border bg-background shadow-sm">
         <div className="space-y-5 p-4 sm:p-5">
@@ -290,13 +307,13 @@ export default function TerminQueuePage() {
                       </div>
                     ),
                   },
-                  { key: "nilai", header: "Kuota termin", className: "min-w-[12rem] tabular-nums", render: (row) => <div className="space-y-0.5 whitespace-nowrap"><p>{formatRupiah(row.nilai_termin ?? row.nilai ?? row.nominal ?? 0)}</p><p className="text-xs text-muted-foreground">Terbit {formatRupiah(row.nilai_terbit ?? 0)} · Sisa {formatRupiah(row.sisa_kuota ?? row.nilai_termin ?? 0)}</p><p className="text-xs text-muted-foreground">Dibayar {formatRupiah(row.nilai_dibayar ?? 0)}</p></div> },
+                  { key: "nilai", header: "Kuota termin", className: "min-w-[12rem] tabular-nums", render: (row) => <div className="space-y-0.5 whitespace-nowrap"><p>{formatRupiah(row.nilai_termin ?? row.nilai ?? row.nominal ?? 0)}</p><p className="text-xs text-muted-foreground">Terbit {formatRupiah(row.nilai_terbit ?? 0)} - Menunggu Billing {formatRupiah(row.nilai_diajukan ?? 0)}</p><p className="text-xs text-muted-foreground">Sisa belum dialokasikan {formatRupiah(row.sisa_kuota ?? row.nilai_termin ?? 0)} - Dibayar {formatRupiah(row.nilai_dibayar ?? 0)}</p></div> },
                   { key: "tanggal", header: "Terdaftar", className: "min-w-[8rem] whitespace-nowrap", render: (row) => formatDate(row.created_at) },
                   {
                     key: "status",
                     header: "Status",
                     className: "min-w-[10rem]",
-                    render: (row) => <StatusBadge status={projectStatusTone(row.status)}>{statusLabels[row.status] ?? humanizeStatus(row.status)}</StatusBadge>,
+                    render: (row) => <InvoiceWorkflowBadge status={row.status}>{statusLabels[row.status] ?? humanizeStatus(row.status)}</InvoiceWorkflowBadge>,
                   },
                   {
                     key: "aksi",
@@ -304,20 +321,22 @@ export default function TerminQueuePage() {
                     className: "min-w-[15rem] whitespace-nowrap text-right",
                     render: (row) => {
                       const blocked = priorUnpaid(row);
-                      const canProcess = row.can_issue_invoice === true && Number(row.sisa_kuota ?? 0) > 0 && !blocked;
+                      const activeRequests = (row.pengajuan_invoice_list ?? []).filter((request) => ["DIAJUKAN", "PROFORMA_TERBIT"].includes(request.status));
+                      const needsCorrection = (row.pengajuan_invoice_list ?? []).some((request) => request.status === "PERLU_PERBAIKAN");
                       return (
                         <div className="flex justify-end gap-2">
                           <Button size="sm" variant="outline" onClick={() => setDetail(row)}>
                             <Eye size={14} /> Rincian
                           </Button>
-                          {canProcess && (
-                            <Button size="sm" render={<Link href={`/dashboard/invoice?createInvoice=1&terminId=${encodeURIComponent(row.id)}`} />}>
-                              <FilePlus2 size={14} /> Terbitkan Invoice
-                            </Button>
-                          )}
-                          {blocked && Number(row.sisa_kuota ?? 0) > 0 && (
+                          {activeRequests.length > 0 ? (
+                            <span className="max-w-40 whitespace-normal text-left text-xs text-muted-foreground">{activeRequests.length} pengajuan Job sedang diproses Billing</span>
+                          ) : needsCorrection ? (
+                            <span className="max-w-40 whitespace-normal text-left text-xs text-amber-700">Ada pengajuan yang perlu diperbaiki DPM</span>
+                          ) : blocked && Number(row.sisa_kuota ?? 0) > 0 ? (
                             <span className="max-w-28 whitespace-normal text-left text-xs text-muted-foreground">Menunggu Termin {blocked.nomor_termin} cair</span>
-                          )}
+                          ) : Number(row.sisa_kuota ?? 0) > 0 ? (
+                            <span className="max-w-40 whitespace-normal text-left text-xs text-muted-foreground">Menunggu pengajuan invoice dari DPM</span>
+                          ) : null}
                           {row.legacy_invoice_mapping_missing && (
                             <span className="flex max-w-44 items-start gap-1 whitespace-normal text-left text-xs text-amber-700" title="Invoice proyek lama harus ditinjau dan dipetakan ke Job sebelum invoice baru dapat diterbitkan.">
                               <LockKeyhole size={13} className="mt-0.5 shrink-0" /> Invoice lama perlu dipetakan ke Job
@@ -443,7 +462,7 @@ export default function TerminQueuePage() {
                         {project?.no_kontrak} · Tahun fiskal {project?.tahun_fiscal}
                       </p>
                     </div>
-                    <StatusBadge status={projectStatusTone(detail.status)}>{statusLabels[detail.status] ?? humanizeStatus(detail.status)}</StatusBadge>
+                    <InvoiceWorkflowBadge status={detail.status}>{statusLabels[detail.status] ?? humanizeStatus(detail.status)}</InvoiceWorkflowBadge>
                   </div>
                   <div className="mt-4 grid gap-3 sm:grid-cols-3">
                     <div>
@@ -479,13 +498,58 @@ export default function TerminQueuePage() {
                             <p className="font-medium">Termin {term.nomor_termin} · {term.persentase}% dari kontrak</p>
                             <p className="text-sm font-semibold tabular-nums">Kuota {formatRupiah(term.nilai_termin)}</p>
                           </div>
-                          <StatusBadge status={projectStatusTone(term.status)}>{statusLabels[term.status] ?? humanizeStatus(term.status)}</StatusBadge>
+                    <InvoiceWorkflowBadge status={term.status}>{statusLabels[term.status] ?? humanizeStatus(term.status)}</InvoiceWorkflowBadge>
                         </div>
                         <div className="grid gap-2 rounded-md bg-background/80 p-3 text-sm sm:grid-cols-3">
                           <div><p className="text-xs text-muted-foreground">Invoice diterbitkan</p><p className="mt-0.5 font-medium tabular-nums">{formatRupiah(term.nilai_terbit ?? 0)}</p></div>
                           <div><p className="text-xs text-muted-foreground">Sisa kuota untuk invoice</p><p className="mt-0.5 font-medium tabular-nums">{formatRupiah(term.sisa_kuota ?? term.nilai_termin)}</p></div>
                           <div><p className="text-xs text-muted-foreground">Penerimaan tervalidasi</p><p className="mt-0.5 font-medium tabular-nums">{formatRupiah(term.nilai_dibayar ?? 0)}</p></div>
                         </div>
+                        {term.pengajuan_invoice_list?.length ? (
+                          <div className="space-y-2">
+                            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Pengajuan invoice dari DPM</p>
+                            {term.pengajuan_invoice_list.map((request) => (
+                              <div key={request.id} className="rounded-md border bg-background p-3">
+                                <div className="flex flex-wrap items-start justify-between gap-2">
+                                  <div className="min-w-0">
+                                    <p className="text-sm font-medium">
+                                      {request.job_list?.map((line) => `${line.job?.nomor_job ?? "Job"} · ${line.job?.nama_job ?? "Tanpa nama"}`).join(", ") || "Pengajuan Job"}
+                                    </p>
+                                    {request.job_list?.map((line, index) => (
+                                      <p key={`${request.id}-job-${index}`} className="text-xs text-muted-foreground">{line.job?.unit_pemilik?.nama_unit ?? "DPM belum ditentukan"}</p>
+                                    ))}
+                                    <p className="mt-1 text-xs text-muted-foreground">
+                                      {request.nomor_proforma ? `Proforma ${request.nomor_proforma} · ` : ""}
+                                      Diajukan {formatDate(request.created_at)}
+                                    </p>
+                                  </div>
+                                  <div className="flex flex-wrap items-center justify-end gap-2">
+                                    <strong className="whitespace-nowrap text-sm tabular-nums">
+                                      {request.mata_uang === "USD"
+                                        ? new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 }).format(Number(request.total_netto_valas ?? 0))
+                                        : formatRupiah(request.nilai_netto_idr ?? 0)}
+                                    </strong>
+                                    <InvoiceWorkflowBadge status={request.status}>{statusLabels[request.status] ?? humanizeStatus(request.status)}</InvoiceWorkflowBadge>
+                                    {canReviewJobInvoice && ["DIAJUKAN", "PROFORMA_TERBIT"].includes(request.status) && (
+                                      <Button
+                                        size="sm"
+                                        variant="outline"
+                                        render={<Link href={`/dashboard/invoice?reviewRequestId=${encodeURIComponent(request.id)}`} />}
+                                      >
+                                        <Eye size={14} /> Tinjau di Billing
+                                      </Button>
+                                    )}
+                                  </div>
+                                </div>
+                                <div className="mt-3">
+                                  <InvoiceWorkflowProgress status={request.status} compact />
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <p className="text-xs text-muted-foreground">Belum ada pengajuan invoice DPM pada termin ini.</p>
+                        )}
                         {term.invoice_list?.length ? (
                           <div className="space-y-2">
                             <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Invoice pada termin ini</p>
@@ -549,7 +613,7 @@ export default function TerminQueuePage() {
                 <Alert className="border-sky-200 bg-sky-50/70 text-sky-950">
                   <AlertTitle>Alur invoice proyek</AlertTitle>
                   <AlertDescription>
-                    Termin langsung tersedia setelah proyek disetujui Pimpinan. Billing menerbitkan invoice, kemudian Bendahara mencocokkan penerimaan bank. Termin berstatus cair setelah invoice lunas; dana masuk dipakai untuk melunasi talangan operasional lebih dulu.
+                    Termin adalah batas total tagihan dalam kontrak, bukan invoice yang diterbitkan otomatis. DPM mengajukan tagihan per Job dengan memilih termin yang masih memiliki kuota; Billing memeriksa pengajuan, menerbitkan proforma lalu invoice resmi, dan Bendahara Penerimaan mencatat pembayaran. Termin dinyatakan cair setelah kuotanya tertagih dan penerimaannya tervalidasi.
                   </AlertDescription>
                 </Alert>
                 {project?.ro_list?.length ? (

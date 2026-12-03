@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Check, Eye, FileCheck2, FileText, LoaderCircle, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/input";
@@ -11,6 +11,7 @@ import { use_query } from "@/lib/api/use_query";
 import { apiQueryKeys } from "@/lib/api/query-keys";
 import { bodyData, requestHrisApi } from "@/lib/hris/api";
 import { formatRupiah } from "@/lib/hris/format";
+import { InvoiceWorkflowBadge, InvoiceWorkflowProgress } from "@/components/invoice/InvoiceWorkflowStatus";
 
 type Row = Record<string, any>;
 type Action = "correction" | "proforma" | "issue";
@@ -37,15 +38,7 @@ function amount(value: unknown, currency: string) {
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value ?? 0));
 }
 
-const labels: Record<string, string> = {
-  DIAJUKAN: "Menunggu pemeriksaan Billing",
-  PERLU_PERBAIKAN: "Dikembalikan ke DPM",
-  PROFORMA_TERBIT: "Proforma terbit",
-  INVOICE_TERBIT: "Invoice resmi terbit",
-  DIBATALKAN: "Dibatalkan",
-};
-
-export function InvoiceRequestBillingQueue() {
+export function InvoiceRequestBillingQueue({ initialRequestId = "" }: { initialRequestId?: string }) {
   const [selectedId, setSelectedId] = useState("");
   const [action, setAction] = useState<Action | null>(null);
   const [note, setNote] = useState("");
@@ -56,6 +49,10 @@ export function InvoiceRequestBillingQueue() {
   const [dueDate, setDueDate] = useState("");
   const [nsfp, setNsfp] = useState("");
   const [formError, setFormError] = useState("");
+
+  useEffect(() => {
+    if (initialRequestId) setSelectedId(initialRequestId);
+  }, [initialRequestId]);
 
   const listQuery = use_query({
     tag: "invoiceRequest",
@@ -123,7 +120,7 @@ export function InvoiceRequestBillingQueue() {
     { key: "proyek", header: "Proyek / Kontrak", render: (row: Row) => <span className="font-medium">{row.proyek?.nama_proyek ?? row.proyek?.no_kontrak ?? "Proyek"}</span> },
     { key: "jobs", header: "Job", render: (row: Row) => <span>{(row.job_list ?? []).map((line: Row) => line.job?.nomor_job).filter(Boolean).join(", ") || "—"}</span> },
     { key: "total", header: "Netto", render: (row: Row) => <span className="whitespace-nowrap font-medium tabular-nums">{amount(row.total_netto_valas ?? row.nilai_netto_idr, String(row.mata_uang ?? "IDR"))}</span> },
-    { key: "status", header: "Status", render: (row: Row) => <span className="rounded-full bg-muted px-2.5 py-1 text-xs">{labels[String(row.status)] ?? String(row.status)}</span> },
+    { key: "status", header: "Status", render: (row: Row) => <InvoiceWorkflowBadge status={String(row.status)} /> },
     { key: "aksi", header: "Aksi", render: (row: Row) => <Button size="sm" variant="outline" onClick={() => setSelectedId(String(row.id))}><Eye size={14} /> Tinjau</Button> },
   ];
 
@@ -131,27 +128,43 @@ export function InvoiceRequestBillingQueue() {
     <>
       <section className="rounded-xl border bg-card p-4 sm:p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div><h2 className="font-semibold">Antrean pengajuan invoice Job</h2><p className="mt-1 text-sm text-muted-foreground">Periksa dokumen dan pembagian Job, terbitkan proforma, lalu lanjutkan menjadi invoice resmi.</p></div>
+          <div><h2 className="font-semibold">Antrean pengajuan invoice Job</h2><p className="mt-1 text-sm text-muted-foreground">Pengajuan DPM masuk ke pemeriksaan Billing. Billing mencocokkan data dan menyiapkan draft proforma sebelum menerbitkan proforma, invoice, dan faktur resmi.</p></div>
           <Button variant="outline" size="sm" onClick={() => void listQuery.refetch()} disabled={listQuery.isFetching}><RotateCcw size={14} className={listQuery.isFetching ? "animate-spin" : ""} /> Muat ulang</Button>
         </div>
         {listQuery.isError ? <div className="rounded-md border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">Antrean Billing belum dapat dimuat. <button className="ml-2 underline" onClick={() => void listQuery.refetch()}>Coba lagi</button></div> : listQuery.isLoading ? <p className="py-8 text-center text-sm text-muted-foreground">Memuat antrean…</p> : <DataTable rows={rows} rowKey={(row: Row) => String(row.id)} columns={columns} searchPlaceholder="Cari proyek, nomor kontrak, proforma, atau Job…" />}
       </section>
 
-      <Modal open={Boolean(selectedId)} onClose={() => { if (!mutation.isPending) { setSelectedId(""); setAction(null); } }} title="Tinjau pengajuan invoice Job" description="Pastikan identitas kontrak, Job, termin, mata uang, dan nilai tagihan sesuai sebelum menerbitkan dokumen." size="xl" bodyClassName="space-y-4" footer={<Button variant="outline" onClick={() => { setSelectedId(""); setAction(null); }}>Tutup</Button>}>
+      <Modal
+        open={Boolean(selectedId)}
+        onClose={() => { if (!mutation.isPending) { setSelectedId(""); setAction(null); } }}
+        title="Tinjau pengajuan invoice Job"
+        description="Pastikan identitas kontrak, Job, termin, mata uang, dan nilai tagihan sesuai sebelum menerbitkan dokumen."
+        size="xl"
+        bodyClassName="space-y-3"
+        footer={<>
+          {!detailQuery.isLoading && !detailQuery.isError && detail.status === "DIAJUKAN" && <>
+            <Button variant="outline" onClick={() => openAction("correction")} disabled={mutation.isPending}><RotateCcw size={15} /> Minta perbaikan</Button>
+            <Button onClick={() => openAction("proforma")} disabled={mutation.isPending}><FileCheck2 size={15} /> Terbitkan proforma</Button>
+          </>}
+          {!detailQuery.isLoading && !detailQuery.isError && detail.status === "PROFORMA_TERBIT" && <Button onClick={() => openAction("issue")} disabled={mutation.isPending}><FileText size={15} /> Terbitkan invoice resmi</Button>}
+          <Button variant="outline" onClick={() => { setSelectedId(""); setAction(null); }} disabled={mutation.isPending}>Tutup</Button>
+        </>}
+      >
         {detailQuery.isLoading ? <p className="py-8 text-center text-sm text-muted-foreground">Memuat detail pengajuan…</p> : detailQuery.isError ? <p className="rounded-md bg-destructive/5 p-3 text-sm text-destructive">Detail pengajuan tidak dapat dimuat.</p> : <>
           <div className="grid gap-3 rounded-lg border bg-muted/20 p-4 sm:grid-cols-2">
             <div><p className="text-xs text-muted-foreground">Proyek / kontrak</p><p className="mt-1 font-medium">{detail.proyek?.nama_proyek ?? "—"} · {detail.proyek?.no_kontrak ?? "—"}</p></div>
             <div><p className="text-xs text-muted-foreground">Klien</p><p className="mt-1 font-medium">{detail.proyek?.client?.nama ?? detail.proyek?.nama_client ?? "—"}</p></div>
             <div><p className="text-xs text-muted-foreground">Termin</p><p className="mt-1 font-medium">Termin {detail.termin?.nomor_termin ?? "—"}</p></div>
-            <div><p className="text-xs text-muted-foreground">Mata uang / status</p><p className="mt-1 font-medium">{currency} · {labels[String(detail.status)] ?? detail.status}</p></div>
+            <div><p className="text-xs text-muted-foreground">Mata uang</p><p className="mt-1 font-medium">{currency}</p><div className="mt-1"><InvoiceWorkflowBadge status={String(detail.status)} /></div></div>
           </div>
+          <InvoiceWorkflowProgress status={String(detail.status)} invoiceStatus={String(detail.invoice?.status ?? "")} />
           <div className="overflow-x-auto rounded-lg border"><table className="w-full min-w-[620px] text-sm"><thead className="bg-muted/40 text-left text-xs text-muted-foreground"><tr><th className="px-3 py-2">Job / DPM</th><th className="px-3 py-2 text-right">Netto dialokasikan</th></tr></thead><tbody className="divide-y">{jobs.map((line) => <tr key={String(line.id)}><td className="px-3 py-3"><p className="font-medium">{line.job?.nomor_job} · {line.job?.nama_job}</p><p className="text-xs text-muted-foreground">{line.job?.unit_pemilik?.nama_unit ?? "DPM"}</p></td><td className="whitespace-nowrap px-3 py-3 text-right font-medium tabular-nums">{amount(line.nilai_netto_valas ?? line.nilai_netto_idr, currency)}</td></tr>)}</tbody><tfoot className="border-t bg-muted/20"><tr><td className="px-3 py-2 font-semibold">Total netto</td><td className="px-3 py-2 text-right font-semibold tabular-nums">{amount(detail.total_netto_valas ?? detail.nilai_netto_idr, currency)}</td></tr></tfoot></table></div>
-          {detail.catatan_pemohon && <p className="rounded-md border px-3 py-2 text-sm"><span className="font-medium">Catatan DPM:</span> {detail.catatan_pemohon}</p>}
-          {detail.catatan_billing && <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950"><span className="font-medium">Catatan Billing:</span> {detail.catatan_billing}</p>}
-          {detail.status === "PROFORMA_TERBIT" && <div className="rounded-lg border border-sky-200 bg-sky-50 p-4 text-sm"><div className="flex items-center gap-2 font-medium text-sky-950"><FileText size={16} /> Proforma {detail.nomor_proforma}</div><p className="mt-2 text-sky-900">DPP {amount(detail.dpp_valas ?? detail.dpp_idr, currency)} · PPN {amount(detail.ppn_valas ?? detail.ppn_idr, currency)} · Total tagihan {amount(detail.bruto_valas ?? detail.bruto_idr, currency)}</p>{currency === "USD" && <p className="mt-1 text-xs text-sky-800">Kurs pajak {detail.kurs_pajak_snapshot} pada {String(detail.tanggal_kurs_pajak ?? "").slice(0, 10)}. Snapshot ini dipakai pada invoice resmi.</p>}</div>}
+          {(detail.catatan_pemohon || detail.catatan_billing) && <div className="grid gap-2 sm:grid-cols-2">
+            {detail.catatan_pemohon && <div className="rounded-md border bg-muted/20 px-3 py-2.5 text-sm"><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Catatan DPM</p><p className="mt-1 whitespace-pre-wrap">{detail.catatan_pemohon}</p></div>}
+            {detail.catatan_billing && <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-950"><p className="text-xs font-semibold uppercase tracking-wide text-amber-800">Catatan Billing</p><p className="mt-1 whitespace-pre-wrap">{detail.catatan_billing}</p></div>}
+          </div>}
+          {detail.status === "PROFORMA_TERBIT" && <section className="rounded-lg border border-sky-200 bg-sky-50 p-3 sm:p-4"><div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2 font-semibold text-sky-950"><FileText size={16} /> Proforma</div><span className="rounded-full bg-white/80 px-2.5 py-1 text-xs font-medium text-sky-900">{detail.nomor_proforma}</span></div><dl className="mt-3 grid gap-2 sm:grid-cols-3"><div className="rounded-md bg-white/70 px-3 py-2"><dt className="text-xs text-sky-800">DPP</dt><dd className="mt-0.5 font-semibold text-sky-950">{amount(detail.dpp_valas ?? detail.dpp_idr, currency)}</dd></div><div className="rounded-md bg-white/70 px-3 py-2"><dt className="text-xs text-sky-800">PPN</dt><dd className="mt-0.5 font-semibold text-sky-950">{amount(detail.ppn_valas ?? detail.ppn_idr, currency)}</dd></div><div className="rounded-md bg-white/90 px-3 py-2"><dt className="text-xs text-sky-800">Total tagihan</dt><dd className="mt-0.5 font-semibold text-sky-950">{amount(detail.bruto_valas ?? detail.bruto_idr, currency)}</dd></div></dl>{currency === "USD" && <p className="mt-2 text-xs text-sky-800">Kurs pajak {detail.kurs_pajak_snapshot} pada {String(detail.tanggal_kurs_pajak ?? "").slice(0, 10)}. Snapshot ini dipakai pada invoice resmi.</p>}</section>}
           {detail.status === "INVOICE_TERBIT" && <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900"><div className="flex items-center gap-2 font-medium"><Check size={16} /> Invoice {detail.invoice?.nomor_invoice ?? "resmi sudah diterbitkan"}</div></div>}
-          {detail.status === "DIAJUKAN" && <div className="flex flex-wrap gap-2 border-t pt-4"><Button variant="outline" onClick={() => openAction("correction")}><RotateCcw size={15} /> Minta perbaikan</Button><Button onClick={() => openAction("proforma")}><FileCheck2 size={15} /> Terbitkan proforma</Button></div>}
-          {detail.status === "PROFORMA_TERBIT" && <div className="border-t pt-4"><Button onClick={() => openAction("issue")}><FileText size={15} /> Terbitkan invoice resmi</Button></div>}
         </>}
       </Modal>
 

@@ -192,17 +192,6 @@ export default function ProyekDetailClientPage({ id }: { id: string }) {
   const project = envelopeData<ProjectDetail>(detail.data);
   const roRows = envelopeRows<Row>(ros.data);
   const hasRestrictedRos = roRows.some((row) => row.can_access_detail === false);
-  const roGroups = useMemo(() => {
-    const groups = new Map<string, { id: string; name: string; rows: Row[] }>();
-    for (const row of roRows) {
-      const id = String(row.id_unit_koordinator ?? row.nama_unit_koordinator ?? "unit-tidak-diketahui");
-      const name = String(row.nama_unit_koordinator ?? "Unit belum tersedia");
-      const group = groups.get(id) ?? { id, name, rows: [] };
-      group.rows.push(row);
-      groups.set(id, group);
-    }
-    return [...groups.values()].sort((left, right) => left.name.localeCompare(right.name, "id"));
-  }, [roRows]);
   const termRows = envelopeRows<Row>(terms.data);
   const distributionRows = envelopeRows<Row>(distribution.data);
   const settingsData = envelopeData<Row>(settings.data);
@@ -809,7 +798,7 @@ export default function ProyekDetailClientPage({ id }: { id: string }) {
             roCount={roRows.length}
             hasRestrictedRos={hasRestrictedRos}
           />
-          <ProjectRoSection roGroups={roGroups} roRows={roRows} project={project} roDetails={roDetails} roLoading={roLoading} expandedRos={expandedRos} toggleRo={toggleRo} />
+          <ProjectRoSection roRows={roRows} project={project} roDetails={roDetails} roLoading={roLoading} expandedRos={expandedRos} toggleRo={toggleRo} />
           <ActiveRoRevisionSection
             project={project}
             isLayanan={isLayanan}

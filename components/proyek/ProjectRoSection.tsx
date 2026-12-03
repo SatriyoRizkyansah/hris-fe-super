@@ -9,9 +9,8 @@ import { formatDate, formatRupiah, roStatusTone } from "@/lib/hris/format";
 import type { ProjectDetail } from "@/components/proyek/project-detail/types";
 
 type Row = Record<string, any>;
-type RoGroup = { id: string; name: string; rows: Row[] };
+type JobGroup = { key: string; number: string; name: string; category: string; owner: string; rows: Row[] };
 type Props = {
-  roGroups: RoGroup[];
   roRows: Row[];
   project: ProjectDetail;
   roDetails: Record<string, Row>;
@@ -22,31 +21,87 @@ type Props = {
 
 const text = (value: unknown, fallback = "—") => (value === null || value === undefined || value === "" ? fallback : String(value));
 const financeOf = (row: Row): Row => (row.balance && typeof row.balance === "object" ? (row.balance as Row) : {});
+const plannedOf = (row: Row) => Number(row.nilai_rencana) || Number(row.total_plafon) || Number(row.plafon) || 0;
 
-export function ProjectRoSection({ roGroups, roRows, project, roDetails, roLoading, expandedRos, toggleRo }: Props) {
+function groupRosByJob(roRows: Row[], project: ProjectDetail): JobGroup[] {
+  const groups = new Map<string, JobGroup>();
+  const keysById = new Map<string, string>();
+  const keysByNumber = new Map<string, string>();
+
+  for (const job of project.job_list ?? []) {
+    const key = job.id ? `id:${job.id}` : `number:${job.nomor_job}`;
+    groups.set(key, {
+      key,
+      number: String(job.nomor_job ?? ""),
+      name: String(job.nama_job ?? ""),
+      category: String(job.kategori_job ?? ""),
+      owner: String(job.unit_pemilik?.nama_unit ?? ""),
+      rows: [],
+    });
+    if (job.id) keysById.set(String(job.id), key);
+    if (job.nomor_job) keysByNumber.set(String(job.nomor_job).trim(), key);
+  }
+
+  for (const row of roRows) {
+    const jobId = String(row.job_proyek_id ?? row.job_proyek?.id ?? "");
+    const jobNumber = String(row.nomor_job ?? row.job_proyek?.nomor_job ?? "").trim();
+    let key = (jobId && keysById.get(jobId)) || (jobNumber && keysByNumber.get(jobNumber));
+    if (!key) {
+      key = jobId ? `id:${jobId}` : jobNumber ? `number:${jobNumber}` : "job:unassigned";
+      if (!groups.has(key)) {
+        groups.set(key, {
+          key,
+          number: jobNumber,
+          name: String(row.nama_job ?? row.job_proyek?.nama_job ?? ""),
+          category: String(row.kategori_job ?? ""),
+          owner: String(row.job_proyek?.unit_pemilik?.nama_unit ?? ""),
+          rows: [],
+        });
+      }
+    }
+    const group = groups.get(key)!;
+    if (!group.number) group.number = jobNumber;
+    if (!group.name) group.name = String(row.nama_job ?? row.job_proyek?.nama_job ?? "");
+    if (!group.category) group.category = String(row.kategori_job ?? "");
+    if (!group.owner) group.owner = String(row.job_proyek?.unit_pemilik?.nama_unit ?? row.nama_unit_koordinator ?? row.unit_koordinator?.nama_unit ?? "");
+    group.rows.push(row);
+  }
+
+  return [...groups.values()].sort((a, b) => a.number.localeCompare(b.number, "id", { numeric: true }));
+}
+
+export function ProjectRoSection({ roRows, project, roDetails, roLoading, expandedRos, toggleRo }: Props) {
+  const jobGroups = groupRosByJob(roRows, project);
   return (
     <section className="overflow-hidden rounded-2xl border border-border bg-background shadow-sm">
       <div className="border-b bg-muted/40 px-5 py-4">
         <h2 className="font-semibold">
-          Rencana Operasional (RO) <span className="ml-2 rounded-full bg-background px-2 py-0.5 text-xs">{roRows.length}</span>
+          Rencana Operasional per Job <span className="ml-2 rounded-full bg-background px-2 py-0.5 text-xs">{roRows.length} RO / {jobGroups.length} Job</span>
         </h2>
-        <p className="mt-1 text-sm text-muted-foreground">Plafon, unit koordinator, realisasi, kelengkapan administrasi, dan alokasi per RO.</p>
+        <p className="mt-1 text-sm text-muted-foreground">Setiap Job dikelompokkan bersama RO/MAK dan unit DPM yang mengelolanya.</p>
       </div>
       <div className="grid gap-3 p-5">
-        {roGroups.length ? (
-          roGroups.map((group) => (
-            <div key={group.id} className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2">
-                <h3 className="text-sm font-semibold">{group.name}</h3>
-                <span className="text-xs text-muted-foreground">
-                  {group.rows.length} RO · rencana {formatRupiah(group.rows.reduce((sum, row) => sum + (Number(row.nilai_rencana) || Number(row.total_plafon) || 0), 0))}
+        {jobGroups.length ? (
+          jobGroups.map((group) => (
+            <section key={group.key} className="overflow-hidden rounded-xl border border-border bg-background">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b bg-muted/30 px-4 py-3">
+                <div className="min-w-0">
+                  <h3 className="font-semibold">Job {text(group.number, "belum ditetapkan")}{group.name ? ` · ${group.name}` : ""}</h3>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    {group.category ? `${group.category.replaceAll("_", " ")} · ` : ""}
+                    DPM pemilik Job: {text(group.owner, "belum tersedia")}
+                  </p>
+                </div>
+                <span className="shrink-0 rounded-full bg-background px-2.5 py-1 text-xs text-muted-foreground">
+                  {group.rows.length} RO · total pagu {formatRupiah(group.rows.reduce((sum, row) => sum + plannedOf(row), 0))}
                 </span>
               </div>
-              {group.rows.map((row) => {
+              <div className="space-y-3 p-3">
+              {group.rows.length ? group.rows.map((row) => {
                 const roId = String(row.id);
                 const detailRow = roDetails[roId];
                 const canViewFinance = row.can_access_detail !== false;
-                const planned = Number(row.nilai_rencana) || Number(row.total_plafon) || 0;
+                const planned = plannedOf(row);
                 const roFinance = canViewFinance ? { ...financeOf(row), ...financeOf(detailRow ?? {}) } : {};
                 const approved = Number(roFinance.pagu_disetujui) || 0;
                 const realized = Number(roFinance.realisasi ?? row.total_terpakai) || 0;
@@ -242,8 +297,9 @@ export function ProjectRoSection({ roGroups, roRows, project, roDetails, roLoadi
                     )}
                   </article>
                 );
-              })}
-            </div>
+              }) : <p className="px-2 py-3 text-sm text-muted-foreground">Belum ada RO yang dialokasikan ke Job ini.</p>}
+              </div>
+            </section>
           ))
         ) : (
           <p className="text-sm text-muted-foreground">Belum ada RO terkait.</p>
