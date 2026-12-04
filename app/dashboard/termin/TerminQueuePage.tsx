@@ -73,8 +73,10 @@ type RetailBillingRow = {
   id: string;
   nomor_job: string;
   nama_pelanggan: string;
+  ada_sampel?: boolean;
   nomor_lhu?: string | null;
   tanggal_lhu?: string | null;
+  bukti_hasil_list?: { jenis_laporan?: string; nomor_laporan?: string; tanggal_laporan?: string }[];
   tanggal_perconto_diterima?: string | null;
   nilai_layanan?: number | string;
   tahun_fiscal?: number;
@@ -352,14 +354,14 @@ export default function TerminQueuePage() {
           ) : (
             <div id="panel-tagihan-retail" role="tabpanel" aria-labelledby="tab-tagihan-retail">
               {unitsQuery.isError && <EmptyData className="mb-3 min-h-0 border-0 p-3 [&_.empty-pyramid]:hidden" label="Daftar unit pelaksana belum dapat dimuat." action={<Button type="button" variant="outline" size="sm" onClick={() => void unitsQuery.refetch()}>Coba lagi</Button>} />}
-              <p className="mb-3 text-sm text-muted-foreground">Order retail tampil setelah LHU dicatat dan unit mengonfirmasi status siap ditagih.</p>
+              <p className="mb-3 text-sm text-muted-foreground">Order retail tampil setelah LHU/LHS final verified oleh Pimpinan dan Job siap ditagih.</p>
               {retailQuery.isError ? <EmptyData label="Daftar tagihan retail belum dapat dimuat." action={<Button type="button" variant="outline" size="sm" onClick={() => void retailQuery.refetch()}>Coba lagi</Button>} /> : <DataTable<RetailBillingRow>
                 title="Tagihan layanan retail"
                 rows={retailRows}
                 rowKey={(row) => row.id}
                 remoteSearch
                 searchValue={search}
-                searchPlaceholder="Cari nomor job, klien, atau LHU…"
+                searchPlaceholder="Cari nomor job, klien, atau nomor hasil…"
                 onSearchChange={(value) => {
                   setSearch(value);
                   setRetailPage(1);
@@ -405,11 +407,11 @@ export default function TerminQueuePage() {
                   },
                   {
                     key: "lhu",
-                    header: "LHU / Unit",
+                    header: "LHU / LHS · Unit",
                     className: "min-w-[14rem]",
                     render: (job) => (
                       <div>
-                        <p>LHU {job.nomor_lhu || "—"}</p>
+                        <p>{job.ada_sampel === false ? "LHS" : "LHU"} {job.bukti_hasil_list?.[0]?.nomor_laporan || job.nomor_lhu || "—"}</p>
                         <p className="mt-1 text-xs text-muted-foreground">{job.unit_pelaksana?.nama_unit ?? "Unit belum tersedia"}</p>
                       </div>
                     ),
@@ -422,7 +424,7 @@ export default function TerminQueuePage() {
                     render: (job) => (
                       <div>
                         <StatusBadge status="warn">Siap ditagih</StatusBadge>
-                        <p className="mt-1 text-xs text-muted-foreground">{formatDate(job.tanggal_lhu ?? job.tanggal_perconto_diterima)}</p>
+                        <p className="mt-1 text-xs text-muted-foreground">{formatDate(job.bukti_hasil_list?.[0]?.tanggal_laporan ?? job.tanggal_lhu ?? job.tanggal_perconto_diterima)}</p>
                       </div>
                     ),
                   },

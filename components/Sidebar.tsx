@@ -35,7 +35,7 @@ import { readStoredAccesses, selectSessionRole, type RoleAccess } from "@/lib/au
 import { browserApi } from "@/lib/api/browser-client";
 import { useCurrentUser } from "@/lib/api/hooks";
 
-const all = ["superadmin", "koordinator", "subkoor", "keuangan", "keu_billing", "keu_bendahara", "keu_bendahara_pengeluaran", "keu_bendahara_pendapatan", "keu_karwas", "pimpinan", "spi", "karyawan"];
+const all = ["superadmin", "koordinator", "subkoor", "pilt", "pju_admin", "laboratorium", "analis", "ketua_kelompok", "keuangan", "keu_billing", "keu_bendahara", "keu_bendahara_pengeluaran", "keu_bendahara_pendapatan", "keu_karwas", "pimpinan", "spi", "karyawan"];
 const finance = ["superadmin", "keuangan"];
 const billing = [...finance, "keu_billing"];
 const treasury = [...finance, "keu_bendahara", "keu_bendahara_pendapatan"];
@@ -67,7 +67,7 @@ const sections = [
   {
     title: "Management Proyek",
     items: [
-      { href: "/dashboard/proyek", label: "Proyek", icon: BriefcaseBusiness, roles: ["superadmin", "koordinator", "subkoor", "keuangan", "keu_billing", "keu_karwas", "pimpinan"] },
+      { href: "/dashboard/proyek", label: "Proyek", icon: BriefcaseBusiness, roles: ["superadmin", "koordinator", "subkoor", "keuangan", "keu_billing", "keu_karwas", "pimpinan", "laboratorium", "ketua_kelompok"] },
       { href: "/dashboard/client", label: "Client", icon: UsersRound, roles: clientReaders },
       { href: "/dashboard/retail", label: "Proyek Retail", icon: ClipboardCheck, roles: ["superadmin", "koordinator", "subkoor", "keuangan", "keu_billing", "keu_bendahara", "keu_karwas"] },
       { href: "/dashboard/karwas/perpanjangan-proyek", label: "Perpanjangan SK Proyek", icon: FileClock, roles: ["superadmin", "keu_karwas"] },
@@ -100,6 +100,11 @@ const roleLabels: Record<string, string> = {
   superadmin: "Superadmin",
   koordinator: "Koordinator",
   subkoor: "Subkoordinator",
+  pilt: "PILT / Front Office",
+  pju_admin: "Admin Pembagian Job (PJU)",
+  laboratorium: "Laboratorium",
+  analis: "Analis",
+  ketua_kelompok: "Ketua Kelompok Pengujian",
   keuangan: "Keuangan (Legacy)",
   keu_billing: "Keuangan Billing",
   keu_bendahara: "Keuangan Bendahara",
@@ -113,7 +118,7 @@ const roleLabels: Record<string, string> = {
 const allowedPath: Record<string, string[]> = {
   "/dashboard/pegawai": ["superadmin", "koordinator"],
   "/dashboard/unit-kerja": ["superadmin", "koordinator"],
-  "/dashboard/proyek": ["superadmin", "koordinator", "subkoor", "keuangan", "keu_billing", "keu_karwas", "pimpinan"],
+  "/dashboard/proyek": ["superadmin", "koordinator", "subkoor", "keuangan", "keu_billing", "keu_karwas", "pimpinan", "laboratorium", "ketua_kelompok"],
   "/dashboard/client": clientReaders,
   "/dashboard/termin": ["superadmin", "keuangan", "keu_billing"],
   "/dashboard/invoice": ["superadmin", "keuangan", "keu_billing", "keu_bendahara", "keu_bendahara_pendapatan", "pimpinan", "spi"],
@@ -213,6 +218,7 @@ export default function Sidebar({ collapsed, open, onToggle, role = "", accesses
     if (match === "/dashboard/dana-operasional" && nextRole === "koordinator") return isGeneralCoordinator;
     if (match === "/dashboard/retail") {
       if (["superadmin", "keuangan", "keu_billing", "keu_bendahara", "keu_bendahara_pengeluaran", "keu_karwas"].includes(nextRole)) return true;
+      if (["pilt", "pju_admin", "laboratorium", "analis", "ketua_kelompok"].includes(nextRole) && Boolean(currentUser.data?.unitKerjaId)) return true;
       if (nextRole === "koordinator" && currentUser.data?.unitKerjaKode === "ORG-UMUM") return true;
       return ["koordinator", "subkoor"].includes(nextRole) && currentUser.data?.role?.toLowerCase() !== "superadmin" && currentUser.data?.canManageRetail === true;
     }

@@ -19,6 +19,7 @@ import { use_query } from "@/lib/api/use_query";
 import { useCurrentUser } from "@/lib/api/hooks";
 import { apiErrorMessage, requestHrisApi, uploadHrisFile } from "@/lib/hris/api";
 import { formatRupiah } from "@/lib/hris/format";
+import { RetailJobEvidenceWorkflow } from "@/components/retail/RetailJobEvidenceWorkflow";
 
 type Row = Record<string, any>;
 type ExpenseForm = { nama_kegiatan: string; tanggal: string; jumlah: string; keterangan: string };
@@ -84,11 +85,11 @@ function expenseStatus(status: string): { label: string; tone: "ok" | "warn" | "
 }
 
 const flowSteps = [
-  { title: "Terima sampel", role: "SUBKOOR / PILT", detail: "Catat tanda terima dan mulai pengujian." },
-  { title: "Input LHU", role: "SUBKOOR / PILT", detail: "Isi nomor dan file LHU setelah uji selesai." },
+  { title: "Terima order / sampel", role: "PILT", detail: "Catat permohonan dan data sampel jika jalurnya menggunakan sampel." },
+  { title: "Verifikasi LHU / LHS", role: "Laboratorium · Ketua Kelompok · Koordinator · Pimpinan", detail: "Laporan diverifikasi berjenjang sebelum order masuk antrean Billing." },
   { title: "Terbitkan invoice", role: "KEU_BILLING", detail: "Invoice menjadi piutang klien." },
   { title: "Catat penerimaan", role: "KEU_BENDAHARA", detail: "Cocokkan mutasi bank sampai lunas." },
-  { title: "Serah terima LHU", role: "SUBKOOR / PILT", detail: "Unggah bukti dan catat penerima setelah pembayaran lunas." },
+  { title: "Serah terima hasil", role: "PILT", detail: "LHU atau LHS diserahkan setelah pembayaran lunas." },
 ];
 
 function currentFlowIndex(status: string, handoverRecorded: boolean, invoicePaid: boolean) {
@@ -114,11 +115,6 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
   const [paymentForm, setPaymentForm] = useState<PaymentForm>(blankPayment);
   const [paymentFile, setPaymentFile] = useState<File | null>(null);
   const [paymentError, setPaymentError] = useState("");
-  const [lhuOpen, setLhuOpen] = useState(false);
-  const [lhuNumber, setLhuNumber] = useState("");
-  const [lhuDate, setLhuDate] = useState(today());
-  const [lhuFile, setLhuFile] = useState<File | null>(null);
-  const [lhuError, setLhuError] = useState("");
   const [handoverOpen, setHandoverOpen] = useState(false);
   const [handoverForm, setHandoverForm] = useState<HandoverForm>(blankHandover);
   const [handoverFile, setHandoverFile] = useState<File | null>(null);
@@ -153,11 +149,15 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
   const expenses = Array.isArray(job.pengajuan_belanja) ? (job.pengajuan_belanja as Row[]) : [];
   const serviceItems = Array.isArray(job.rincian_layanan) ? (job.rincian_layanan as Row[]) : [];
   const documents = Array.isArray(job.dokumen) ? (job.dokumen as Row[]) : [];
-  const handoverDocument = documents.find((document) => document.jenis === "BUKTI_SERAH_TERIMA_LHU") ?? null;
+  const handoverDocumentType = job.ada_sampel === false ? "BUKTI_SERAH_TERIMA_LHS" : "BUKTI_SERAH_TERIMA_LHU";
+  const handoverDocument = documents.find((document) => document.jenis === handoverDocumentType) ?? null;
   const paid = Number(invoice.nominal_dibayar ?? 0);
   const invoiceAmount = Number(invoice.nominal ?? 0);
   const receivable = Math.max(0, invoiceAmount - paid);
   const isInvoicePaid = invoice.status === "LUNAS";
+  const expectedReport = job.ada_sampel === false ? "LHS" : "LHU";
+  const latestReport = Array.isArray(job.bukti_hasil_list) ? job.bukti_hasil_list[0] : null;
+  const resultFile = latestReport?.file_path ?? job.file_lhu;
 
   const createExpenseMutation = use_mutation<unknown, Error, ExpenseForm>({
     tag: "retail",
@@ -231,32 +231,12 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
     onError: (cause) => setSupportError(apiErrorMessage(cause)),
   });
 
-  const readyInvoiceMutation = use_mutation<unknown, Error, { nomor_lhu: string; tanggal_lhu: string; file: File }>({
-    tag: "retail",
-    method: "readyRetailInvoice",
-    invalidateKeys: invalidate,
-    mutationFn: async ({ nomor_lhu, tanggal_lhu, file }) => {
-      await uploadHrisFile(`/api/retail/jobs/${id}/documents/LHU`, file);
-      return requestHrisApi(`/api/retail/jobs/${id}`, {
-        method: "PATCH",
-        body: JSON.stringify({ nomor_lhu, tanggal_lhu, status: "SIAP_DITAGIH" }),
-      });
-    },
-    onSuccess: async () => {
-      await detail.refetch();
-      setLhuOpen(false);
-      setLhuFile(null);
-      setLhuError("");
-    },
-    onError: (cause) => setLhuError(apiErrorMessage(cause)),
-  });
-
   const handoverMutation = use_mutation<unknown, Error, { form: HandoverForm; file: File }>({
     tag: "retail",
-    method: "recordRetailLhuHandover",
+    method: "recordRetailResultHandover",
     invalidateKeys: invalidate,
     mutationFn: async ({ form, file }) =>
-      uploadHrisFile(`/api/retail/jobs/${id}/serah-terima-lhu`, file, {
+      uploadHrisFile(`/api/retail/jobs/${id}/serah-terima-hasil`, file, {
         tanggal_serah_terima: form.tanggal_serah_terima,
         nama_penerima: form.nama_penerima.trim(),
       }),
@@ -323,19 +303,6 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
     }
   }
 
-  async function submitLhu() {
-    if (!lhuNumber.trim() || !lhuDate || !lhuFile) {
-      setLhuError("Nomor LHU, tanggal, dan file LHU wajib diisi.");
-      return;
-    }
-    try {
-      setLhuError("");
-      await readyInvoiceMutation.mutateAsync({ nomor_lhu: lhuNumber.trim(), tanggal_lhu: lhuDate, file: lhuFile });
-    } catch (cause) {
-      setLhuError(apiErrorMessage(cause));
-    }
-  }
-
   async function submitHandover() {
     if (!handoverForm.tanggal_serah_terima || !handoverForm.nama_penerima.trim() || !handoverFile) {
       setHandoverError("Tanggal, nama penerima, dan bukti serah terima wajib diisi.");
@@ -396,6 +363,8 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
         </div>
       </header>
 
+      <RetailJobEvidenceWorkflow job={job} onChanged={() => detail.refetch()} />
+
       <section className="rounded-2xl border bg-background p-5 shadow-sm sm:p-6">
         <div className="mb-5">
           <h2 className="font-semibold">Alur order dan penagihan</h2>
@@ -431,19 +400,6 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
           </ol>
         )}
         <div className="mt-5 flex flex-wrap justify-end gap-2 border-t pt-4">
-          {canManage && ["PENGUJIAN", "LHU_TERBIT"].includes(status) && (
-            <Button
-              onClick={() => {
-                setLhuNumber(String(job.nomor_lhu ?? ""));
-                setLhuDate(String(job.tanggal_lhu ?? today()).slice(0, 10));
-                setLhuFile(null);
-                setLhuError("");
-                setLhuOpen(true);
-              }}
-            >
-              <FileCheck2 size={15} /> Input LHU · Siap Ditagih
-            </Button>
-          )}
           {canBill && status === "SIAP_DITAGIH" && !invoice.id && (
             <Button onClick={issueInvoice}>
               <FileText size={15} /> Terbitkan Invoice
@@ -454,12 +410,12 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
               <CircleDollarSign size={15} /> Catat Penerimaan
             </Button>
           )}
-          {canManage && isInvoicePaid && job.file_lhu && (
-            <a className="inline-flex h-9 items-center gap-2 rounded-md border bg-background px-3 text-sm font-medium hover:bg-muted" href={fileUrl(String(job.file_lhu))} target="_blank" rel="noreferrer">
-              <Printer size={15} /> Lihat / Cetak LHU
+          {canManage && isInvoicePaid && resultFile && (
+            <a className="inline-flex h-9 items-center gap-2 rounded-md border bg-background px-3 text-sm font-medium hover:bg-muted" href={fileUrl(String(resultFile))} target="_blank" rel="noreferrer">
+              <Printer size={15} /> Lihat / Cetak {expectedReport}
             </a>
           )}
-          {canRecordHandover && isInvoicePaid && job.file_lhu && !handoverDocument && (
+          {canRecordHandover && isInvoicePaid && resultFile && !handoverDocument && (
             <Button
               onClick={() => {
                 setHandoverForm(blankHandover());
@@ -511,10 +467,10 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
             ["Nomor job", job.nomor_job],
             ["Nama klien", job.nama_pelanggan],
             ["Unit pelaksana", job.unit_pelaksana?.nama_unit ?? "—"],
-            ["Nomor tanda terima perconto", job.nomor_tanda_terima_perconto ?? "—"],
-            ["Tanggal sampel diterima", dateLabel(job.tanggal_perconto_diterima)],
-            ["Nomor LHU", job.nomor_lhu ?? "Belum dicatat"],
-            ["Tanggal LHU", dateLabel(job.tanggal_lhu)],
+            ["Jalur hasil", job.ada_sampel === false ? "Tanpa sampel · LHS" : "Dengan sampel · LHU"],
+            ...(job.ada_sampel === false ? [] : [["Nomor tanda terima perconto", job.nomor_tanda_terima_perconto ?? "—"], ["Tanggal sampel diterima", dateLabel(job.tanggal_perconto_diterima)]]),
+            [`Nomor ${expectedReport}`, latestReport?.nomor_laporan ?? job.nomor_lhu ?? "Belum diajukan"],
+            ["Tanggal laporan", dateLabel(latestReport?.tanggal_laporan ?? job.tanggal_lhu)],
             ["Catatan umum order", job.detail_perconto ?? "—"],
             ["Nomor invoice", invoice.nomor_invoice ?? "Belum diterbitkan"],
             ["Status tagihan", invoice.status ? String(invoice.status).replaceAll("_", " ") : "Belum ditagihkan"],
@@ -536,22 +492,22 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
 
       <section className="overflow-hidden rounded-2xl border bg-background shadow-sm">
         <div className="border-b bg-muted/30 px-5 py-4 sm:px-6">
-          <h2 className="font-semibold">Dokumen LHU dan serah terima</h2>
-          <p className="mt-1 text-sm text-muted-foreground">LHU dapat dibuka setelah invoice lunas. Bukti dan catatan serah terima tersimpan di sini.</p>
+          <h2 className="font-semibold">Dokumen hasil dan serah terima</h2>
+          <p className="mt-1 text-sm text-muted-foreground">LHU/LHS final tersimpan pada alur verifikasi di atas. Serah terima hasil dicatat setelah invoice lunas.</p>
         </div>
         <div className="grid gap-3 p-4 sm:grid-cols-2 sm:p-5">
           <div className="min-w-0 rounded-xl border p-4">
-            <p className="text-sm font-semibold">Laporan Hasil Uji (LHU)</p>
+            <p className="text-sm font-semibold">Laporan hasil {expectedReport}</p>
             <p className="mt-1 text-xs text-muted-foreground">
-              {job.nomor_lhu || "Nomor LHU belum dicatat"}
-              {job.tanggal_lhu ? ` · ${dateLabel(job.tanggal_lhu)}` : ""}
+              {latestReport?.nomor_laporan ?? job.nomor_lhu ?? `Nomor ${expectedReport} belum diajukan`}
+              {(latestReport?.tanggal_laporan ?? job.tanggal_lhu) ? ` · ${dateLabel(latestReport?.tanggal_laporan ?? job.tanggal_lhu)}` : ""}
             </p>
-            {job.file_lhu && isInvoicePaid ? (
-              <a className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-primary underline-offset-4 hover:underline" href={fileUrl(String(job.file_lhu))} target="_blank" rel="noreferrer">
-                <FileText size={15} /> Buka / unduh LHU
+            {resultFile && isInvoicePaid ? (
+              <a className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-primary underline-offset-4 hover:underline" href={fileUrl(String(resultFile))} target="_blank" rel="noreferrer">
+                <FileText size={15} /> Buka / unduh {expectedReport}
               </a>
             ) : (
-              <p className="mt-3 text-sm text-muted-foreground">{job.file_lhu ? "LHU tersedia setelah invoice lunas." : "File LHU belum diunggah."}</p>
+              <p className="mt-3 text-sm text-muted-foreground">{resultFile ? `${expectedReport} tersedia setelah invoice lunas.` : `File ${expectedReport} belum diajukan.`}</p>
             )}
           </div>
           <div className="min-w-0 rounded-xl border p-4">
@@ -960,47 +916,10 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
       </Modal>
 
       <Modal
-        open={lhuOpen}
-        onClose={() => setLhuOpen(false)}
-        title="Input LHU dan Siapkan Tagihan"
-        description={`${job.nomor_job} · ${job.nama_pelanggan}`}
-        size="md"
-        bodyClassName="space-y-4"
-        footer={
-          <>
-            <Button variant="outline" onClick={() => setLhuOpen(false)}>
-              Batal
-            </Button>
-            <Button disabled={readyInvoiceMutation.isPending} onClick={submitLhu}>
-              {readyInvoiceMutation.isPending ? <LoaderCircle className="animate-spin" size={16} /> : <FileCheck2 size={15} />} Simpan LHU · Siap Ditagih
-            </Button>
-          </>
-        }
-      >
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="grid gap-1 text-sm">
-            Nomor LHU *<Input maxLength={100} value={lhuNumber} onChange={(event) => setLhuNumber(event.target.value)} />
-          </label>
-          <label className="grid gap-1 text-sm">
-            Tanggal LHU *<Input type="date" value={lhuDate} onChange={(event) => setLhuDate(event.target.value)} />
-          </label>
-          <div className="sm:col-span-2">
-            <DocumentUploadField label="File LHU *" accept=".pdf,.jpg,.jpeg,.png" value={lhuFile} onChange={setLhuFile} disabled={readyInvoiceMutation.isPending} className="p-3 sm:p-3" />
-            <p className="mt-1 text-xs text-muted-foreground">Unggah file LHU dalam format PDF, JPG, atau PNG (maks. 10 MB).</p>
-          </div>
-        </div>
-        {lhuError && (
-          <Alert variant="destructive">
-            <AlertDescription>{lhuError}</AlertDescription>
-          </Alert>
-        )}
-      </Modal>
-
-      <Modal
         open={handoverOpen}
         onClose={() => setHandoverOpen(false)}
-        title="Catat Serah Terima LHU"
-        description={`${job.nomor_job} · LHU ${job.nomor_lhu ?? "—"}`}
+        title={`Catat Serah Terima ${expectedReport}`}
+        description={`${job.nomor_job} · ${expectedReport} ${latestReport?.nomor_laporan ?? job.nomor_lhu ?? "—"}`}
         size="md"
         bodyClassName="space-y-4"
         footer={
@@ -1020,7 +939,7 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
             Tanggal serah terima *<Input type="date" value={handoverForm.tanggal_serah_terima} onChange={(event) => setHandoverForm((current) => ({ ...current, tanggal_serah_terima: event.target.value }))} />
           </label>
           <label className="grid gap-1 text-sm">
-            Nama penerima *<Input maxLength={200} value={handoverForm.nama_penerima} onChange={(event) => setHandoverForm((current) => ({ ...current, nama_penerima: event.target.value }))} placeholder="Nama penerima LHU" />
+            Nama penerima *<Input maxLength={200} value={handoverForm.nama_penerima} onChange={(event) => setHandoverForm((current) => ({ ...current, nama_penerima: event.target.value }))} placeholder={`Nama penerima ${expectedReport}`} />
           </label>
           <div className="sm:col-span-2">
             <DocumentUploadField label="Bukti serah terima *" accept=".pdf,.jpg,.jpeg,.png" value={handoverFile} onChange={setHandoverFile} disabled={handoverMutation.isPending} className="p-3 sm:p-3" />

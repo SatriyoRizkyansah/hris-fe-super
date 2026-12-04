@@ -152,23 +152,33 @@ export type ProjectDetail = Omit<ProyekItemDto, "nama_client" | "client_id" | "c
     nama_job?: string | null;
     kategori_job?: JobDraft["kategori_job"] | null;
     ada_sampel?: boolean | null;
+    status_pelaksanaan?: "BELUM_DIMULAI" | "DALAM_PENGUJIAN" | "MENUNGGU_VERIFIKASI_HASIL" | "SELESAI_TEKNIS";
     unit_pemilik_id?: string | null;
     unit_pemilik?: { id: string; kode_unit?: string; nama_unit?: string } | null;
     nilai_alokasi?: number | null;
     can_upload_bukti_hasil?: boolean;
-    can_verify_bukti_hasil?: boolean;
+    can_checkpoint_bukti_hasil?: boolean;
+    can_review_l1_bukti_hasil?: boolean;
+    can_review_l2_bukti_hasil?: boolean;
     bukti_hasil_list?: Array<{
       id: string;
       versi: number;
       jenis_laporan: "LHU" | "LHS";
-      status: "MENUNGGU_VERIFIKASI" | "FINAL_VERIFIED" | "PERLU_REVISI";
+      nomor_laporan: string;
+      tanggal_laporan: string;
+      status: "MENUNGGU_KETUA_KELOMPOK" | "MENUNGGU_L1" | "MENUNGGU_L2" | "FINAL_VERIFIED" | "PERLU_REVISI";
       file_path: string;
       catatan_pengaju?: string | null;
-      catatan_verifikator?: string | null;
       diunggah_pada: string;
       diunggah_oleh?: { id: string; nama: string } | null;
-      diverifikasi_pada?: string | null;
-      diverifikasi_oleh?: { id: string; nama: string } | null;
+      review_list?: Array<{
+        tahap: "CHECKPOINT" | "L1" | "L2";
+        keputusan: "SETUJU" | "PERLU_REVISI";
+        catatan?: string | null;
+        direview_pada: string;
+        reviewer?: { id: string; nama: string } | null;
+        role_reviewer: string;
+      }>;
     }>;
     termin_alokasi_list?: Array<{
       termin_id: string;

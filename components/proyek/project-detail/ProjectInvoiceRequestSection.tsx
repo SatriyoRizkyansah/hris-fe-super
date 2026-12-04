@@ -73,7 +73,7 @@ export function ProjectInvoiceRequestSection({ projectId }: Props) {
   const hasFinalResult = (job: Row) => {
     if (!usesJobTermAllocation) return true;
     const expected = job.ada_sampel == null ? null : job.ada_sampel ? "LHU" : "LHS";
-    return Boolean(expected && job.bukti_hasil_status === "FINAL_VERIFIED" && job.bukti_hasil_jenis_terakhir === expected);
+    return Boolean(expected && job.bukti_hasil_status === "FINAL_VERIFIED" && job.bukti_hasil_jenis_terakhir === expected && job.status_pelaksanaan === "SELESAI_TEKNIS");
   };
   const eligibleTerms = terms.filter((term) => term.dapat_diajukan
     && Number(term.sisa_kuota_idr ?? 0) > 0
@@ -281,7 +281,7 @@ export function ProjectInvoiceRequestSection({ projectId }: Props) {
           <div className="space-y-4 p-4">
             {usesJobTermAllocation && jobs.some((job) => !hasFinalResult(job)) && (
               <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-                Job tanpa LHU/LHS final verified belum dapat dipilih. DPM pemilik dapat mengunggah bukti di bagian “Bukti hasil Job sebelum invoice”; Koordinator DPM lain menyelesaikan verifikasinya.
+                Job tanpa LHU/LHS final verified belum dapat dipilih. Penyusun laporan mengajukan bukti, lalu Ketua Kelompok, Koordinator L1, dan Pimpinan L2 menyelesaikan tahap verifikasinya.
               </p>
             )}
             <label className="grid gap-1.5 text-sm font-medium">Pilih Job *

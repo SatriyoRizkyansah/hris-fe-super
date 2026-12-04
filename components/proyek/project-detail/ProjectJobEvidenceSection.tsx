@@ -11,16 +11,25 @@ import { formatDate } from "@/lib/hris/format";
 import type { ProjectDetail } from "./types";
 
 type Job = NonNullable<ProjectDetail["job_list"]>[number];
-type EvidenceStatus = NonNullable<Job["bukti_hasil_list"]>[number]["status"];
+type Evidence = NonNullable<Job["bukti_hasil_list"]>[number];
+type ReviewStage = "CHECKPOINT" | "L1" | "L2";
 
-const statusLabel: Record<EvidenceStatus, string> = {
-  MENUNGGU_VERIFIKASI: "Menunggu verifikasi",
+const statusLabel: Record<Evidence["status"], string> = {
+  MENUNGGU_KETUA_KELOMPOK: "Menunggu Ketua Kelompok",
+  MENUNGGU_L1: "Menunggu review teknis L1",
+  MENUNGGU_L2: "Menunggu persetujuan Pimpinan L2",
   FINAL_VERIFIED: "Final verified",
-  PERLU_REVISI: "Perlu revisi",
+  PERLU_REVISI: "Dikembalikan untuk revisi",
 };
 
-const statusTone = (status: EvidenceStatus) =>
+const statusTone = (status: Evidence["status"]) =>
   status === "FINAL_VERIFIED" ? "ok" : status === "PERLU_REVISI" ? "danger" : "warn";
+
+const stageLabel: Record<ReviewStage, string> = {
+  CHECKPOINT: "Ketua Kelompok",
+  L1: "Koordinator · L1",
+  L2: "Pimpinan · L2",
+};
 
 export function ProjectJobEvidenceSection({
   project,
@@ -30,6 +39,8 @@ export function ProjectJobEvidenceSection({
   onChanged: () => Promise<void>;
 }) {
   const [files, setFiles] = useState<Record<string, File | null>>({});
+  const [reportNumbers, setReportNumbers] = useState<Record<string, string>>({});
+  const [reportDates, setReportDates] = useState<Record<string, string>>({});
   const [uploadNotes, setUploadNotes] = useState<Record<string, string>>({});
   const [reviewNotes, setReviewNotes] = useState<Record<string, string>>({});
   const [workingJob, setWorkingJob] = useState<string | null>(null);
@@ -41,34 +52,12 @@ export function ProjectJobEvidenceSection({
   const isProjectApproved = project.status_proyek === "DISETUJUI_PIMPINAN";
   const isProjectClosed = project.status_proyek === "SELESAI";
 
-  if (!isProjectApproved && !isProjectClosed) {
-    return (
-      <section className="overflow-hidden rounded-2xl border border-border bg-background shadow-sm">
-        <div className="border-b bg-muted/40 px-5 py-4">
-          <h2 className="font-semibold">Bukti hasil Job sebelum invoice</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Form bukti hasil tersedia setelah proyek disetujui Pimpinan.
-          </p>
-        </div>
-        <div className="p-5">
-          <div className="flex items-start gap-3 rounded-xl border border-primary/15 bg-primary/5 p-4 text-sm">
-            <CircleHelp className="mt-0.5 size-5 shrink-0 text-primary" />
-            <div>
-              <p className="font-medium">Menunggu persetujuan Pimpinan</p>
-              <p className="mt-1 text-muted-foreground">
-                Setelah proyek disetujui, DPM pemilik Job dapat mengunggah LHU/LHS untuk diverifikasi sebelum invoice diajukan.
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
-    );
-  }
-
   async function upload(job: Job) {
     const file = files[job.id];
-    if (!file) {
-      setError(`Pilih file ${job.ada_sampel ? "LHU" : "LHS"} untuk Job ${job.nomor_job}.`);
+    const nomor = reportNumbers[job.id]?.trim();
+    const tanggal = reportDates[job.id];
+    if (!file || !nomor || !tanggal) {
+      setError(`Lengkapi file, nomor, dan tanggal ${job.ada_sampel ? "LHU" : "LHS"} untuk Job ${job.nomor_job}.`);
       return;
     }
     setWorkingJob(job.id);
@@ -77,19 +66,25 @@ export function ProjectJobEvidenceSection({
       await uploadHrisFile(
         `/api/proyek/jobs/${job.id}/bukti-hasil`,
         file,
-        uploadNotes[job.id]?.trim() ? { catatan_pengaju: uploadNotes[job.id].trim() } : {},
+        {
+          nomor_laporan: nomor,
+          tanggal_laporan: tanggal,
+          ...(uploadNotes[job.id]?.trim() ? { catatan_pengaju: uploadNotes[job.id].trim() } : {}),
+        },
       );
       setFiles((current) => ({ ...current, [job.id]: null }));
+      setReportNumbers((current) => ({ ...current, [job.id]: "" }));
+      setReportDates((current) => ({ ...current, [job.id]: "" }));
       setUploadNotes((current) => ({ ...current, [job.id]: "" }));
       await onChanged();
     } catch (cause) {
-      setError(apiErrorMessage(cause, "Bukti hasil gagal diunggah."));
+      setError(apiErrorMessage(cause, "Laporan hasil gagal diajukan."));
     } finally {
       setWorkingJob(null);
     }
   }
 
-  async function review(job: Job, evidenceId: string, decision: "FINAL_VERIFIED" | "PERLU_REVISI") {
+  async function review(job: Job, evidenceId: string, stage: ReviewStage, decision: "SETUJU" | "PERLU_REVISI") {
     const note = reviewNotes[job.id]?.trim() ?? "";
     if (decision === "PERLU_REVISI" && !note) {
       setError(`Catatan revisi wajib diisi untuk Job ${job.nomor_job}.`);
@@ -105,7 +100,7 @@ export function ProjectJobEvidenceSection({
       setReviewNotes((current) => ({ ...current, [job.id]: "" }));
       await onChanged();
     } catch (cause) {
-      setError(apiErrorMessage(cause, "Verifikasi bukti hasil gagal disimpan."));
+      setError(apiErrorMessage(cause, "Review laporan hasil gagal disimpan."));
     } finally {
       setWorkingJob(null);
     }
@@ -114,90 +109,117 @@ export function ProjectJobEvidenceSection({
   return (
     <section className="overflow-hidden rounded-2xl border border-border bg-background shadow-sm">
       <div className="border-b bg-muted/40 px-5 py-4">
-        <h2 className="font-semibold">Bukti hasil Job sebelum invoice</h2>
+        <h2 className="font-semibold">LHU / LHS Job sebelum invoice</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          DPM pemilik mengunggah PDF LHU/LHS. Koordinator DPM lain memverifikasi; hanya versi final yang membuka pengajuan invoice.
+          Laporan melewati checkpoint Ketua Kelompok, review teknis L1 oleh Koordinator, lalu persetujuan final L2 oleh Pimpinan.
         </p>
       </div>
       <div className="space-y-4 p-5">
         {error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">{error}</p>}
+        {!isProjectApproved && !isProjectClosed && (
+          <div className="flex items-start gap-3 rounded-xl border border-primary/15 bg-primary/5 p-4 text-sm">
+            <CircleHelp className="mt-0.5 size-5 shrink-0 text-primary" />
+            <div>
+              <p className="font-medium">Menunggu persetujuan proyek</p>
+              <p className="mt-1 text-muted-foreground">Pengajuan laporan Job dibuka setelah proyek disetujui Pimpinan. Persetujuan laporan L2 merupakan keputusan teknis terpisah.</p>
+            </div>
+          </div>
+        )}
         {jobs.map((job) => {
           const expected = job.ada_sampel == null ? null : job.ada_sampel ? "LHU" : "LHS";
           const evidence = job.bukti_hasil_list ?? [];
           const latest = evidence[0];
           const busy = workingJob === job.id;
           const documents = evidence.map((item) => ({
-            label: `${item.jenis_laporan} v${item.versi} · ${statusLabel[item.status]}`,
+            label: `${item.jenis_laporan} ${item.nomor_laporan} · v${item.versi} · ${statusLabel[item.status]}`,
             path: item.file_path,
           }));
+          const reviewStage = latest?.status === "MENUNGGU_KETUA_KELOMPOK"
+            ? "CHECKPOINT"
+            : latest?.status === "MENUNGGU_L1"
+              ? "L1"
+              : latest?.status === "MENUNGGU_L2"
+                ? "L2"
+                : null;
+          const canReview = Boolean(
+            latest && (
+              (reviewStage === "CHECKPOINT" && job.can_checkpoint_bukti_hasil) ||
+              (reviewStage === "L1" && job.can_review_l1_bukti_hasil) ||
+              (reviewStage === "L2" && job.can_review_l2_bukti_hasil)
+            ),
+          );
+
           return (
             <article key={job.id} className="space-y-3 rounded-xl border border-border p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <h3 className="font-medium">Job {job.nomor_job}{job.nama_job ? ` · ${job.nama_job}` : ""}</h3>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    {job.unit_pemilik?.nama_unit ?? "DPM belum tersedia"} · Bukti wajib: {expected ?? "belum ditentukan"}
+                    {job.unit_pemilik?.nama_unit ?? "DPM belum tersedia"} · Bukti wajib: {expected ?? "jalur sampel belum ditentukan"}
+                    {job.status_pelaksanaan ? ` · Status teknis: ${job.status_pelaksanaan.replaceAll("_", " ").toLocaleLowerCase("id-ID")}` : ""}
                   </p>
                 </div>
-              {latest ? <StatusBadge status={statusTone(latest.status)}>{latest.status === "FINAL_VERIFIED" ? "Siap ditagihkan" : statusLabel[latest.status]}</StatusBadge> : <StatusBadge>Bukti belum diajukan</StatusBadge>}
+                {latest ? <StatusBadge status={statusTone(latest.status)}>{statusLabel[latest.status]}</StatusBadge> : <StatusBadge>Bukti belum diajukan</StatusBadge>}
               </div>
 
-              {latest?.catatan_verifikator && (
-                <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">Catatan verifikator: {latest.catatan_verifikator}</p>
-              )}
-              {latest && <p className="text-xs text-muted-foreground">
-                Versi {latest.versi} diunggah {formatDate(latest.diunggah_pada)} oleh {latest.diunggah_oleh?.nama ?? "pengguna"}
-                {latest.diverifikasi_oleh?.nama ? ` · diperiksa ${latest.diverifikasi_oleh.nama}` : ""}
-              </p>}
+              {latest && <div className="rounded-lg bg-muted/30 px-3 py-2 text-sm">
+                <p className="font-medium">{latest.jenis_laporan} {latest.nomor_laporan} · tanggal {formatDate(latest.tanggal_laporan)}</p>
+                <p className="mt-1 text-xs text-muted-foreground">Versi {latest.versi} diajukan {formatDate(latest.diunggah_pada)} oleh {latest.diunggah_oleh?.nama ?? "pengguna"}</p>
+                {latest.catatan_pengaju && <p className="mt-2 text-muted-foreground">Catatan pengaju: {latest.catatan_pengaju}</p>}
+              </div>}
+
+              {latest?.review_list?.length ? <div className="space-y-2 rounded-lg border border-border/70 p-3">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Riwayat review versi ini</p>
+                {latest.review_list.map((review, index) => <div key={`${review.tahap}-${index}`} className="flex flex-wrap justify-between gap-2 text-xs">
+                  <span>{stageLabel[review.tahap]} · {review.keputusan === "SETUJU" ? "disetujui" : "perlu revisi"} oleh {review.reviewer?.nama ?? review.role_reviewer}</span>
+                  <span className="text-muted-foreground">{formatDate(review.direview_pada)}{review.catatan ? ` · ${review.catatan}` : ""}</span>
+                </div>)}
+              </div> : null}
+
               {documents.length > 0 && <DocumentLinks documents={documents} columns={2} />}
 
-              {isProjectApproved && job.can_upload_bukti_hasil && (
-                <div className="grid items-end gap-3 rounded-xl bg-muted/20 p-3 sm:p-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(16rem,0.85fr)]">
-                  <DocumentUploadField
-                    label={`Unggah ${expected ?? "LHU/LHS"} · PDF maksimal 10 MB`}
-                    accept=".pdf,application/pdf"
-                    value={files[job.id] ?? null}
-                    onChange={(file) => setFiles((current) => ({ ...current, [job.id]: file }))}
-                    onUpload={() => void upload(job)}
-                    actionLabel="Ajukan verifikasi"
-                    pendingLabel="Mengirim..."
-                    pending={busy}
-                    disabled={busy}
-                    className="border-0 bg-transparent p-0 shadow-none"
-                  />
+              {isProjectApproved && job.can_upload_bukti_hasil && expected && (
+                <div className="grid items-end gap-3 rounded-xl bg-muted/20 p-3 sm:p-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(14rem,0.85fr)]">
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <label className="grid gap-1.5 text-sm font-medium">Nomor {expected} *
+                      <input value={reportNumbers[job.id] ?? ""} onChange={(event) => setReportNumbers((current) => ({ ...current, [job.id]: event.target.value }))} maxLength={100} className="h-10 rounded-lg border border-input bg-background px-3 font-normal" />
+                    </label>
+                    <label className="grid gap-1.5 text-sm font-medium">Tanggal laporan *
+                      <input type="date" value={reportDates[job.id] ?? ""} onChange={(event) => setReportDates((current) => ({ ...current, [job.id]: event.target.value }))} className="h-10 rounded-lg border border-input bg-background px-3 font-normal" />
+                    </label>
+                    <DocumentUploadField
+                      label={`Unggah ${expected} · PDF maksimal 10 MB`}
+                      accept=".pdf,application/pdf"
+                      value={files[job.id] ?? null}
+                      onChange={(file) => setFiles((current) => ({ ...current, [job.id]: file }))}
+                      onUpload={() => void upload(job)}
+                      actionLabel="Ajukan ke Ketua Kelompok"
+                      pendingLabel="Mengirim..."
+                      pending={busy}
+                      disabled={busy}
+                      className="border-0 bg-transparent p-0 shadow-none sm:col-span-2"
+                    />
+                  </div>
                   <label className="grid gap-1.5 text-sm font-medium">
                     Catatan pengajuan <span className="font-normal text-muted-foreground">(opsional)</span>
-                    <textarea
-                      value={uploadNotes[job.id] ?? ""}
-                      onChange={(event) => setUploadNotes((current) => ({ ...current, [job.id]: event.target.value }))}
-                      maxLength={1000}
-                      rows={2}
-                      placeholder="Tambahkan keterangan jika diperlukan"
-                      className="min-h-16 resize-y rounded-lg border border-input bg-background px-3 py-2 text-sm font-normal outline-none transition focus-visible:ring-2 focus-visible:ring-ring"
-                    />
+                    <textarea value={uploadNotes[job.id] ?? ""} onChange={(event) => setUploadNotes((current) => ({ ...current, [job.id]: event.target.value }))} maxLength={1000} rows={3} placeholder="Tambahkan keterangan jika diperlukan" className="min-h-16 resize-y rounded-lg border border-input bg-background px-3 py-2 text-sm font-normal outline-none transition focus-visible:ring-2 focus-visible:ring-ring" />
                   </label>
                 </div>
               )}
 
-              {isProjectApproved && job.can_verify_bukti_hasil && latest?.status === "MENUNGGU_VERIFIKASI" && (
+              {canReview && latest && reviewStage && (
                 <div className="grid gap-2 rounded-lg border border-primary/20 bg-primary/5 p-3">
+                  <p className="text-sm font-medium">Tugas review: {stageLabel[reviewStage]}</p>
                   <label className="grid gap-1 text-xs font-medium">
-                    Catatan verifikasi / revisi
-                    <textarea
-                      value={reviewNotes[job.id] ?? ""}
-                      onChange={(event) => setReviewNotes((current) => ({ ...current, [job.id]: event.target.value }))}
-                      maxLength={1000}
-                      rows={2}
-                      className="rounded-md border border-input bg-background px-3 py-2 text-sm"
-                      placeholder="Wajib diisi jika meminta revisi"
-                    />
+                    Catatan review / revisi
+                    <textarea value={reviewNotes[job.id] ?? ""} onChange={(event) => setReviewNotes((current) => ({ ...current, [job.id]: event.target.value }))} maxLength={1000} rows={2} className="rounded-md border border-input bg-background px-3 py-2 text-sm" placeholder="Wajib diisi jika meminta revisi" />
                   </label>
                   <div className="flex flex-wrap gap-2">
-                    <Button type="button" disabled={busy} onClick={() => void review(job, latest.id, "FINAL_VERIFIED")}>
+                    <Button type="button" disabled={busy} onClick={() => void review(job, latest.id, reviewStage, "SETUJU")}>
                       {busy ? <LoaderCircle className="animate-spin" /> : <Check />}
-                      Tandai final verified
+                      {reviewStage === "L2" ? "Setujui final dan buka invoice" : "Setujui dan teruskan"}
                     </Button>
-                    <Button type="button" variant="outline" disabled={busy || !reviewNotes[job.id]?.trim()} onClick={() => void review(job, latest.id, "PERLU_REVISI")}>
+                    <Button type="button" variant="outline" disabled={busy || !reviewNotes[job.id]?.trim()} onClick={() => void review(job, latest.id, reviewStage, "PERLU_REVISI")}>
                       {busy ? <LoaderCircle className="animate-spin" /> : <RotateCcw />}
                       Minta revisi
                     </Button>

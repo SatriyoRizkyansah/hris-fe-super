@@ -48,8 +48,26 @@ export function useUserRoles() {
     params: {},
     queryFn: async () => ({
       status: 200,
-      message: "Daftar role HRIS",
-      data: ["SUPERADMIN", "KOORDINATOR", "SUBKOOR", "KARYAWAN", "KEUANGAN", "KEU_BILLING", "KEU_BENDAHARA", "KEU_BENDAHARA_PENGELUARAN", "KEU_BENDAHARA_PENDAPATAN", "KEU_KARWAS", "PIMPINAN", "SPI"].map((kode) => ({ id: kode, kode, nama: kode })),
+      message: "Daftar role Keuangan dan layanan pengujian",
+      data: [
+        { kode: "SUPERADMIN", nama: "Superadmin" },
+        { kode: "KOORDINATOR", nama: "Koordinator" },
+        { kode: "SUBKOOR", nama: "Subkoordinator" },
+        { kode: "PILT", nama: "PILT / Front Office" },
+        { kode: "PJU_ADMIN", nama: "Admin Pembagian Job (PJU)" },
+        { kode: "LABORATORIUM", nama: "Laboratorium" },
+        { kode: "ANALIS", nama: "Analis" },
+        { kode: "KETUA_KELOMPOK", nama: "Ketua Kelompok Pengujian" },
+        { kode: "KARYAWAN", nama: "Karyawan" },
+        { kode: "KEUANGAN", nama: "Keuangan (Legacy)" },
+        { kode: "KEU_BILLING", nama: "Keuangan - Billing" },
+        { kode: "KEU_BENDAHARA", nama: "Keuangan - Bendahara" },
+        { kode: "KEU_BENDAHARA_PENGELUARAN", nama: "Bendahara Pengeluaran" },
+        { kode: "KEU_BENDAHARA_PENDAPATAN", nama: "Bendahara Penerimaan" },
+        { kode: "KEU_KARWAS", nama: "Keuangan - KARWAS" },
+        { kode: "PIMPINAN", nama: "Pimpinan" },
+        { kode: "SPI", nama: "Satuan Pengawasan Intern (SPI)" },
+      ].map(({ kode, nama }) => ({ id: kode, kode, nama })),
     }),
   });
 }

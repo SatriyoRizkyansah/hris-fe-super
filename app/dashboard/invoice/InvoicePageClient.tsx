@@ -156,7 +156,11 @@ const sourceLabel = (row: Row) => {
   const project = nested(termin ?? {}, "proyek");
   const retail = nested(row, "retail_job");
   if (project) return `${String(project.no_kontrak ?? "")} · ${String(project.nama_proyek ?? "Proyek")} · Termin ${String(termin?.nomor_termin ?? "")}`;
-  if (retail) return `${String(retail.nomor_job ?? "")} · ${String(retail.nama_pelanggan ?? "Retail")} · LHU ${String(retail.nomor_lhu ?? "—")}`;
+  if (retail) {
+    const latest = Array.isArray(retail.bukti_hasil_list) ? retail.bukti_hasil_list[0] : null;
+    const reportType = retail.ada_sampel === false ? "LHS" : "LHU";
+    return `${String(retail.nomor_job ?? "")} · ${String(retail.nama_pelanggan ?? "Retail")} · ${reportType} ${String(latest?.nomor_laporan ?? retail.nomor_lhu ?? "—")}`;
+  }
   return "—";
 };
 /**
@@ -550,7 +554,7 @@ export default function InvoicePageClient() {
     () =>
       retailJobRows.map((item) => ({
         value: String(item.id),
-        label: `${String(item.nomor_job ?? "Job retail")} · ${String(item.nama_pelanggan ?? "Klien")} · LHU ${String(item.nomor_lhu ?? "—")} · ${formatRupiah(item.nilai_layanan)}`,
+        label: `${String(item.nomor_job ?? "Job retail")} · ${String(item.nama_pelanggan ?? "Klien")} · ${item.ada_sampel === false ? "LHS" : "LHU"} ${String(item.bukti_hasil_list?.[0]?.nomor_laporan ?? item.nomor_lhu ?? "—")} · ${formatRupiah(item.nilai_layanan)}`,
       })),
     [retailJobRows],
   );
@@ -1731,7 +1735,7 @@ export default function InvoicePageClient() {
         title={invoiceSource === "retail" ? "Buat Invoice Layanan Retail" : "Buat Invoice Proyek"}
         description={
           invoiceSource === "retail"
-            ? "Tagihan retail diterbitkan setelah LHU tercatat. Porsi penerimaan untuk OPS_KANTOR mengikuti persentase yang dikonfigurasi."
+            ? "Tagihan retail diterbitkan setelah LHU/LHS final verified oleh Pimpinan. Porsi penerimaan untuk OPS_KANTOR mengikuti persentase yang dikonfigurasi."
             : "Invoice langsung diterbitkan sebagai piutang. Status lunas dicatat Bendahara setelah pembayaran terkonfirmasi di rekening."
         }
         size="md"
@@ -2163,7 +2167,7 @@ export default function InvoicePageClient() {
                       {[
                         ["No. job", retailJob.nomor_job ?? "—"],
                         ["Nama klien", retailJob.nama_pelanggan ?? "—"],
-                        ["Nomor LHU", retailJob.nomor_lhu ?? "—"],
+                        [retailJob.ada_sampel === false ? "Nomor LHS" : "Nomor LHU", retailJob.bukti_hasil_list?.[0]?.nomor_laporan ?? retailJob.nomor_lhu ?? "—"],
                         ["Tanggal order", date(retailJob.tanggal_permohonan)],
                         ["Unit pelaksana", retailJob.unit_pelaksana?.nama_unit ?? "—"],
                         ["Jenis layanan / sampel", retailJob.detail_perconto ?? "—"],
