@@ -27,6 +27,7 @@ import {
   FileClock,
   ExternalLink,
   HandCoins,
+  PackageCheck,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/legacy-button";
@@ -78,6 +79,17 @@ const sections = [
     ],
   },
   {
+    title: "Pengujian",
+    items: [
+      { href: "/dashboard/pengujian", label: "Ringkasan Pengujian", icon: Gauge, roles: ["superadmin", "pilt", "pju_admin", "laboratorium", "analis", "ketua_kelompok", "koordinator", "pimpinan"] },
+      { href: "/dashboard/pengujian/sampel", label: "Penerimaan Sampel", icon: PackageCheck, roles: ["superadmin", "pilt"] },
+      { href: "/dashboard/pengujian/pembagian", label: "Pembagian Job", icon: ClipboardCheck, roles: ["superadmin", "pju_admin", "laboratorium"] },
+      { href: "/dashboard/pengujian/tugas-analis", label: "Tugas Analis", icon: FileClock, roles: ["superadmin", "analis"] },
+      { href: "/dashboard/pengujian/laboratorium", label: "Pemeriksaan Laboratorium", icon: FileText, roles: ["superadmin", "laboratorium"] },
+      { href: "/dashboard/pengujian/verifikasi", label: "Verifikasi LHU / LHS", icon: ClipboardCheck, roles: ["superadmin", "ketua_kelompok", "koordinator", "pimpinan"] },
+    ],
+  },
+  {
     title: "Keuangan",
     items: [
       { href: "/dashboard/pengajuan-belanja", label: "Pengajuan Belanja", icon: Wallet, roles: ["keu_bendahara_pengeluaran"] },
@@ -119,6 +131,12 @@ const allowedPath: Record<string, string[]> = {
   "/dashboard/pegawai": ["superadmin", "koordinator"],
   "/dashboard/unit-kerja": ["superadmin", "koordinator"],
   "/dashboard/proyek": ["superadmin", "koordinator", "subkoor", "keuangan", "keu_billing", "keu_karwas", "pimpinan", "laboratorium", "ketua_kelompok"],
+  "/dashboard/pengujian": ["superadmin", "pilt", "pju_admin", "laboratorium", "analis", "ketua_kelompok", "koordinator", "pimpinan"],
+  "/dashboard/pengujian/sampel": ["superadmin", "pilt"],
+  "/dashboard/pengujian/pembagian": ["superadmin", "pju_admin", "laboratorium"],
+  "/dashboard/pengujian/tugas-analis": ["superadmin", "analis"],
+  "/dashboard/pengujian/laboratorium": ["superadmin", "laboratorium"],
+  "/dashboard/pengujian/verifikasi": ["superadmin", "ketua_kelompok", "koordinator", "pimpinan"],
   "/dashboard/client": clientReaders,
   "/dashboard/termin": ["superadmin", "keuangan", "keu_billing"],
   "/dashboard/invoice": ["superadmin", "keuangan", "keu_billing", "keu_bendahara", "keu_bendahara_pendapatan", "pimpinan", "spi"],
@@ -155,6 +173,16 @@ const homeForRole = (value: string) =>
               ? "/dashboard/invoice"
               : value === "keu_bendahara"
                 ? "/dashboard/pengajuan-belanja"
+                : value === "pilt"
+                  ? "/dashboard/pengujian/sampel"
+                  : value === "pju_admin"
+                    ? "/dashboard/pengujian/pembagian"
+                    : value === "analis"
+                      ? "/dashboard/pengujian/tugas-analis"
+                      : value === "laboratorium"
+                        ? "/dashboard/pengujian/laboratorium"
+                        : value === "ketua_kelompok"
+                          ? "/dashboard/pengujian/verifikasi"
                 : ["subkoor", "spi", "karyawan"].includes(value)
                   ? "/dashboard/profil"
                   : "/dashboard";
@@ -248,7 +276,7 @@ export default function Sidebar({ collapsed, open, onToggle, role = "", accesses
                 <ul className="nav">
                   {visibleItems.map(({ href, label, icon: Icon }) => {
                     const visibleLabel = role === "keu_bendahara_pendapatan" && href === "/dashboard/invoice" ? "Penerimaan Invoice" : label;
-                    const active = href === "/dashboard" || href === "/dashboard/karwas" || href === "/dashboard/alokasi-gaji" ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
+                    const active = href === "/dashboard" || href === "/dashboard/karwas" || href === "/dashboard/alokasi-gaji" || href === "/dashboard/pengujian" ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
                     return (
                       <li key={href}>
                         <Link
