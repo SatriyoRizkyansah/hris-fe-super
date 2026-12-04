@@ -69,27 +69,49 @@ export function ProjectInvoiceRequestSection({ projectId }: Props) {
   const history = rowsOf(historyQuery.data);
   const mataUang = String(project.mata_uang ?? "IDR");
   const kurs = mataUang === "USD" ? Number(project.kurs_kontrak ?? 0) : 1;
-  const eligibleTerms = terms.filter((term) => term.dapat_diajukan && Number(term.sisa_kuota_idr ?? 0) > 0);
+  const usesJobTermAllocation = Boolean(project.pakai_alokasi_job_termin);
+  const hasFinalResult = (job: Row) => {
+    if (!usesJobTermAllocation) return true;
+    const expected = job.ada_sampel == null ? null : job.ada_sampel ? "LHU" : "LHS";
+    return Boolean(expected && job.bukti_hasil_status === "FINAL_VERIFIED" && job.bukti_hasil_jenis_terakhir === expected);
+  };
+  const eligibleTerms = terms.filter((term) => term.dapat_diajukan
+    && Number(term.sisa_kuota_idr ?? 0) > 0
+    && (!usesJobTermAllocation || jobs.some((job) => hasFinalResult(job) && (job.termin_alokasi_list as Row[] | undefined)?.some((allocation) =>
+      String(allocation.termin_id) === String(term.id) && Number(allocation.sisa_dapat_ditagihkan_idr ?? 0) > 0,
+    ))));
   const correctionTermId = editingRequest
     ? String(editingRequest.termin_id ?? editingRequest.termin?.id ?? "")
     : "";
   const selectedTerm = editingRequest
     ? terms.find((term) => String(term.id) === correctionTermId)
     : terms.find((term) => String(term.id) === terminId) ?? eligibleTerms[0];
-  const eligibleJobs = useMemo(() => jobs.filter((job) => Number(job.sisa_dapat_ditagihkan_idr ?? 0) > 0), [jobs]);
+  const eligibleJobs = useMemo(() => jobs.filter((job) => {
+    if (usesJobTermAllocation) {
+      const allocation = (job.termin_alokasi_list as Row[] | undefined)?.find((item) => String(item.termin_id) === String(selectedTerm?.id));
+      return hasFinalResult(job) && Number(allocation?.sisa_dapat_ditagihkan_idr ?? 0) > 0;
+    }
+    return Number(job.sisa_dapat_ditagihkan_idr ?? 0) > 0;
+  }), [jobs, usesJobTermAllocation, selectedTerm?.id]);
   const selectedJob = eligibleJobs.find((job) => String(job.id) === jobId) ?? (editingRequest ? undefined : eligibleJobs[0]);
   const termRemainingValas = Number(selectedTerm?.sisa_kuota_idr ?? 0) / (kurs || 1);
   const jobRemainingValas = Number(selectedJob?.sisa_dapat_ditagihkan_idr ?? 0) / (kurs || 1);
   const jobAllocationValas = Number(selectedJob?.nilai_alokasi_idr ?? 0) / (kurs || 1);
+  const selectedJobTermAllocation = (selectedJob?.termin_alokasi_list as Row[] | undefined)?.find((item) => String(item.termin_id) === String(selectedTerm?.id));
+  const jobTermRemainingValas = selectedJobTermAllocation
+    ? Number(selectedJobTermAllocation.sisa_dapat_ditagihkan_idr ?? 0) / (kurs || 1)
+    : Number.POSITIVE_INFINITY;
   const roundCurrency = (value: number) => mataUang === "USD" ? Math.round((value + Number.EPSILON) * 100) / 100 : Math.round(value);
   const totalAmount = roundCurrency(amountMode === "PERCENT"
     ? jobAllocationValas * (Number(amountPercent) || 0) / 100
     : Number(amount) || 0);
   const amountAsJobPercent = jobAllocationValas > 0 ? totalAmount / jobAllocationValas * 100 : 0;
-  const maxAmount = Math.min(jobRemainingValas, termRemainingValas);
+  const maxAmount = Math.min(jobRemainingValas, termRemainingValas, jobTermRemainingValas);
   const maxPercent = jobAllocationValas > 0 ? Math.min(100, maxAmount / jobAllocationValas * 100) : 0;
   const exceedsJob = totalAmount > jobRemainingValas + 0.001;
   const exceedsTerm = totalAmount > termRemainingValas + 0.001;
+  const exceedsJobTerm = usesJobTermAllocation && totalAmount > jobTermRemainingValas + 0.001;
+  const exceedsAnyLimit = exceedsJob || exceedsTerm || exceedsJobTerm;
 
   function changeAmountMode(nextMode: "AMOUNT" | "PERCENT") {
     if (nextMode === amountMode) return;
@@ -124,7 +146,7 @@ export function ProjectInvoiceRequestSection({ projectId }: Props) {
     mutationFn: async ({ requestId }) => {
       if (!selectedTerm) throw new Error("Pilih termin yang masih memiliki kuota.");
       if (!selectedJob) throw new Error("Pilih Job yang masih memiliki alokasi untuk ditagihkan.");
-      if (exceedsJob || exceedsTerm) throw new Error("Nilai pengajuan melebihi sisa alokasi Job atau kuota termin.");
+      if (exceedsJob || exceedsTerm || exceedsJobTerm) throw new Error("Nilai pengajuan melebihi sisa alokasi Job, porsi Job pada termin, atau kuota termin.");
       if (totalAmount <= 0) throw new Error("Isi nilai netto invoice lebih dari nol.");
       const job_list = [{ job_proyek_id: String(selectedJob.id), nilai_netto: totalAmount }];
       return requestHrisApi(requestId
@@ -235,7 +257,7 @@ export function ProjectInvoiceRequestSection({ projectId }: Props) {
         description={editingRequest ? "Perbarui data sesuai catatan Billing, lalu kirim ulang pengajuan ini untuk diperiksa kembali." : "Satu pengajuan ditujukan untuk satu Job. Ajukan sebagian atau seluruh sisa alokasi; Billing akan memeriksa dan menerbitkan proforma."}
         size="xl"
         bodyClassName="space-y-4"
-        footer={<><Button variant="outline" onClick={() => { setOpen(false); setEditingRequest(null); }}>Batal</Button><Button disabled={submitMutation.isPending || !selectedTerm || !selectedJob || !totalAmount || exceedsJob || exceedsTerm} onClick={() => submitMutation.mutate({ requestId: editingRequest ? String(editingRequest.id) : null })}>{submitMutation.isPending ? <LoaderCircle size={16} className="animate-spin" /> : <Send size={16} />} {editingRequest ? "Kirim ulang ke Billing" : "Kirim ke Billing"}</Button></>}
+        footer={<><Button variant="outline" onClick={() => { setOpen(false); setEditingRequest(null); }}>Batal</Button><Button disabled={submitMutation.isPending || !selectedTerm || !selectedJob || !totalAmount || exceedsAnyLimit} onClick={() => submitMutation.mutate({ requestId: editingRequest ? String(editingRequest.id) : null })}>{submitMutation.isPending ? <LoaderCircle size={16} className="animate-spin" /> : <Send size={16} />} {editingRequest ? "Kirim ulang ke Billing" : "Kirim ke Billing"}</Button></>}
       >
         <div className="rounded-lg border bg-muted/20 p-4">
           <div className="grid gap-3 sm:grid-cols-2">
@@ -248,7 +270,7 @@ export function ProjectInvoiceRequestSection({ projectId }: Props) {
         <label className="grid gap-1.5 text-sm font-medium">Termin kontrak *
           <select className="h-10 rounded-md border border-input bg-background px-3 font-normal disabled:bg-muted disabled:text-muted-foreground" value={String(selectedTerm?.id ?? "")} onChange={(event) => setTerminId(event.target.value)} disabled={Boolean(editingRequest)}>
             <option value="">Pilih termin</option>
-            {terms.map((term) => <option key={String(term.id)} value={String(term.id)} disabled={!term.dapat_diajukan || Number(term.sisa_kuota_idr ?? 0) <= 0}>Termin {String(term.nomor_termin)} Â· sisa {formatRupiah(term.sisa_kuota_idr)}{!term.dapat_diajukan ? " Â· menunggu termin sebelumnya" : ""}</option>)}
+            {terms.map((term) => <option key={String(term.id)} value={String(term.id)} disabled={!term.dapat_diajukan || Number(term.sisa_kuota_idr ?? 0) <= 0}>Termin {String(term.nomor_termin)} Â· sisa {formatRupiah(term.sisa_kuota_idr)}{!term.dapat_diajukan && !usesJobTermAllocation ? " Â· menunggu termin sebelumnya" : ""}</option>)}
           </select>
         </label>
         <div className="rounded-lg border">
@@ -257,10 +279,20 @@ export function ProjectInvoiceRequestSection({ projectId }: Props) {
             <div className="text-right text-xs text-muted-foreground">Sisa kuota termin <div className="font-semibold text-foreground">{currency(termRemainingValas, mataUang)}</div></div>
           </div>
           <div className="space-y-4 p-4">
+            {usesJobTermAllocation && jobs.some((job) => !hasFinalResult(job)) && (
+              <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                Job tanpa LHU/LHS final verified belum dapat dipilih. DPM pemilik dapat mengunggah bukti di bagian “Bukti hasil Job sebelum invoice”; Koordinator DPM lain menyelesaikan verifikasinya.
+              </p>
+            )}
             <label className="grid gap-1.5 text-sm font-medium">Pilih Job *
               <select className="h-10 rounded-md border border-input bg-background px-3 font-normal" value={String(selectedJob?.id ?? "")} onChange={(event) => { setJobId(event.target.value); setAmount(""); setAmountPercent(""); }} disabled={!eligibleJobs.length}>
                 <option value="">Pilih Job yang akan ditagihkan</option>
-                {eligibleJobs.map((job) => <option key={String(job.id)} value={String(job.id)}>{String(job.nomor_job)} - {String(job.nama_job ?? "Job")} - sisa {currency(Number(job.sisa_dapat_ditagihkan_idr ?? 0) / (kurs || 1), mataUang)}</option>)}
+                  {eligibleJobs.map((job) => {
+                    const termAllocation = (job.termin_alokasi_list as Row[] | undefined)?.find((item) => String(item.termin_id) === String(selectedTerm?.id));
+                    const remaining = usesJobTermAllocation ? Number(termAllocation?.sisa_dapat_ditagihkan_idr ?? 0) : Number(job.sisa_dapat_ditagihkan_idr ?? 0);
+                    const jobName = String(job.nama_job ?? "").trim() || "Nama Job belum diisi";
+                    return <option key={String(job.id)} value={String(job.id)}>{String(job.nomor_job)} · {jobName} · sisa {currency(remaining / (kurs || 1), mataUang)}</option>;
+                  })}
               </select>
             </label>
             {selectedJob ? (
@@ -268,11 +300,13 @@ export function ProjectInvoiceRequestSection({ projectId }: Props) {
                 <div className="min-w-0">
                   <p className="font-medium">{String(selectedJob.nomor_job)} - {String(selectedJob.nama_job ?? "Job")}</p>
                   <p className="mt-1 text-xs text-muted-foreground">DPM pemilik: {String(selectedJob.dpm?.nama_unit ?? "Belum tercatat")}</p>
+                  {usesJobTermAllocation && <p className="mt-1 text-xs text-emerald-700">{String(selectedJob.jenis_bukti_hasil ?? "LHU/LHS")} final verified · Job memenuhi gerbang bukti hasil.</p>}
                   <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
                     <div><dt className="text-muted-foreground">Nilai alokasi Job</dt><dd className="mt-0.5 font-medium">{currency(jobAllocationValas, mataUang)}</dd></div>
                     <div><dt className="text-muted-foreground">Sudah terbit</dt><dd className="mt-0.5 font-medium">{currency(Number(selectedJob.sudah_diajukan_idr ?? 0) / (kurs || 1), mataUang)}</dd></div>
                     <div><dt className="text-muted-foreground">Menunggu Billing</dt><dd className="mt-0.5 font-medium">{currency(Number(selectedJob.menunggu_billing_idr ?? 0) / (kurs || 1), mataUang)}</dd></div>
                     <div><dt className="text-muted-foreground">Sisa dapat ditagihkan</dt><dd className="mt-0.5 font-semibold text-emerald-700">{currency(jobRemainingValas, mataUang)}</dd></div>
+                    {usesJobTermAllocation && <div><dt className="text-muted-foreground">Sisa Job pada Termin {String(selectedTerm?.nomor_termin ?? "")}</dt><dd className="mt-0.5 font-semibold text-sky-700">{currency(jobTermRemainingValas, mataUang)}</dd></div>}
                   </dl>
                 </div>
                 <div className="grid content-start gap-2">
@@ -289,20 +323,20 @@ export function ProjectInvoiceRequestSection({ projectId }: Props) {
                   </div>
                   {amountMode === "AMOUNT" ? (
                     mataUang === "IDR" ? (
-                      <MoneyInput aria-label="Nilai netto invoice Job" aria-invalid={exceedsJob || exceedsTerm} value={amount} onValueChange={setAmount} placeholder="0" />
+                      <MoneyInput aria-label="Nilai netto invoice Job" aria-invalid={exceedsAnyLimit} value={amount} onValueChange={setAmount} placeholder="0" />
                     ) : (
                       <span className="flex h-9 min-w-0 items-center rounded-md border border-input bg-background px-3 focus-within:ring-2 focus-within:ring-ring/40">
                         <span className="mr-2 shrink-0 text-sm text-muted-foreground">USD</span>
-                        <Input aria-label="Nilai netto invoice Job" aria-invalid={exceedsJob || exceedsTerm} type="number" min="0" max={maxAmount} step="0.01" inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} className="h-full border-0 px-0 shadow-none focus-visible:ring-0" placeholder="0.00" />
+                        <Input aria-label="Nilai netto invoice Job" aria-invalid={exceedsAnyLimit} type="number" min="0" max={maxAmount} step="0.01" inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} className="h-full border-0 px-0 shadow-none focus-visible:ring-0" placeholder="0.00" />
                       </span>
                     )
                   ) : (
                     <span className="flex h-9 min-w-0 items-center rounded-md border border-input bg-background px-3 focus-within:ring-2 focus-within:ring-ring/40">
-                      <Input aria-label="Persentase nilai alokasi Job" aria-invalid={exceedsJob || exceedsTerm} type="number" min="0" max={maxPercent} step="0.01" inputMode="decimal" value={amountPercent} onChange={(event) => setAmountPercent(event.target.value)} className="h-full border-0 px-0 shadow-none focus-visible:ring-0" placeholder="0" />
+                      <Input aria-label="Persentase nilai alokasi Job" aria-invalid={exceedsAnyLimit} type="number" min="0" max={maxPercent} step="0.01" inputMode="decimal" value={amountPercent} onChange={(event) => setAmountPercent(event.target.value)} className="h-full border-0 px-0 shadow-none focus-visible:ring-0" placeholder="0" />
                       <span className="ml-2 shrink-0 text-sm text-muted-foreground">%</span>
                     </span>
                   )}
-                  <div className={`rounded-md border px-3 py-2 ${exceedsJob || exceedsTerm ? "border-rose-200 bg-rose-50 text-rose-800" : "bg-background text-muted-foreground"}`}>
+                  <div className={`rounded-md border px-3 py-2 ${exceedsAnyLimit ? "border-rose-200 bg-rose-50 text-rose-800" : "bg-background text-muted-foreground"}`}>
                     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs">
                       <span>{amountMode === "PERCENT" ? `${Number(amountPercent || 0).toFixed(2)}% dari nilai alokasi Job` : `${amountAsJobPercent.toFixed(2)}% dari nilai alokasi Job`}</span>
                       <span>Alokasi Job {currency(jobAllocationValas, mataUang)}</span>
@@ -311,16 +345,17 @@ export function ProjectInvoiceRequestSection({ projectId }: Props) {
                       <span className="text-xs">Nilai netto yang diajukan</span>
                       <strong className="text-sm tabular-nums text-foreground">{currency(totalAmount, mataUang)}</strong>
                     </div>
-                    <p className={`mt-1 text-xs ${exceedsJob || exceedsTerm ? "text-rose-700" : ""}`}>
+                    <p className={`mt-1 text-xs ${exceedsAnyLimit ? "text-rose-700" : ""}`}>
                       Maksimal {currency(maxAmount, mataUang)} berdasarkan sisa Job dan kuota termin.
                       {exceedsJob ? " Porsi melebihi sisa alokasi Job." : exceedsTerm ? " Porsi melebihi sisa kuota termin." : ""}
+                      {exceedsJobTerm ? ` Porsi melebihi sisa alokasi Job pada Termin ${String(selectedTerm?.nomor_termin ?? "")}.` : ""}
                     </p>
                   </div>
                 </div>
               </div>
             ) : <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">{editingRequest ? "Job pada pengajuan ini tidak tersedia untuk akun Anda atau sudah tidak memiliki sisa alokasi." : "Belum ada Job dengan sisa alokasi yang dapat ditagihkan oleh DPM ini."}</p>}
           </div>
-          <div className={`flex flex-wrap items-center justify-between gap-2 border-t px-4 py-3 ${exceedsJob || exceedsTerm ? "bg-red-50 text-red-800" : "bg-amber-50 text-amber-900"}`}>
+          <div className={`flex flex-wrap items-center justify-between gap-2 border-t px-4 py-3 ${exceedsAnyLimit ? "bg-red-50 text-red-800" : "bg-amber-50 text-amber-900"}`}>
             <span className="text-sm">Nilai netto pengajuan untuk 1 Job</span><div className="text-right"><strong className="tabular-nums">{currency(totalAmount, mataUang)}</strong><p className="text-xs">{amountAsJobPercent.toFixed(2)}% dari alokasi Job Â· Setara {formatRupiah(totalAmount * (kurs || 1))}{exceedsJob ? ` Â· melebihi sisa Job ${currency(jobRemainingValas, mataUang)}` : exceedsTerm ? ` Â· melebihi sisa termin ${currency(termRemainingValas, mataUang)}` : ""}</p></div>
           </div>
         </div>

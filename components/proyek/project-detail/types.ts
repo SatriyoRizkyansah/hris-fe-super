@@ -137,6 +137,7 @@ export type ProjectDetail = Omit<ProyekItemDto, "nama_client" | "client_id" | "c
   nomor_order_pilt?: string | null;
   unit_akun_proyek_id?: string | null;
   file_bast?: string | null;
+  pakai_alokasi_job_termin?: boolean;
   selesai_oleh_id?: string | null;
   selesai_pada?: string | null;
   perpanjangan_list?: ProjectExtensionRow[];
@@ -150,9 +151,30 @@ export type ProjectDetail = Omit<ProyekItemDto, "nama_client" | "client_id" | "c
     nomor_job: string;
     nama_job?: string | null;
     kategori_job?: JobDraft["kategori_job"] | null;
+    ada_sampel?: boolean | null;
     unit_pemilik_id?: string | null;
     unit_pemilik?: { id: string; kode_unit?: string; nama_unit?: string } | null;
     nilai_alokasi?: number | null;
+    can_upload_bukti_hasil?: boolean;
+    can_verify_bukti_hasil?: boolean;
+    bukti_hasil_list?: Array<{
+      id: string;
+      versi: number;
+      jenis_laporan: "LHU" | "LHS";
+      status: "MENUNGGU_VERIFIKASI" | "FINAL_VERIFIED" | "PERLU_REVISI";
+      file_path: string;
+      catatan_pengaju?: string | null;
+      catatan_verifikator?: string | null;
+      diunggah_pada: string;
+      diunggah_oleh?: { id: string; nama: string } | null;
+      diverifikasi_pada?: string | null;
+      diverifikasi_oleh?: { id: string; nama: string } | null;
+    }>;
+    termin_alokasi_list?: Array<{
+      termin_id: string;
+      nomor_termin: number;
+      nilai_alokasi: number | string;
+    }>;
     ringkasan_keuangan?: {
       nilai_alokasi?: number | null;
       direct_cost?: number;

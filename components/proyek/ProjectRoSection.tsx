@@ -9,7 +9,7 @@ import { formatDate, formatRupiah, roStatusTone } from "@/lib/hris/format";
 import type { ProjectDetail } from "@/components/proyek/project-detail/types";
 
 type Row = Record<string, any>;
-type JobGroup = { key: string; number: string; name: string; category: string; owner: string; rows: Row[] };
+type JobGroup = { key: string; number: string; name: string; category: string; owner: string; adaSampel: boolean | null; terminAllocations: Array<{ nomor_termin: number; nilai_alokasi: number | string }>; rows: Row[] };
 type Props = {
   roRows: Row[];
   project: ProjectDetail;
@@ -36,6 +36,8 @@ function groupRosByJob(roRows: Row[], project: ProjectDetail): JobGroup[] {
       name: String(job.nama_job ?? ""),
       category: String(job.kategori_job ?? ""),
       owner: String(job.unit_pemilik?.nama_unit ?? ""),
+      adaSampel: typeof job.ada_sampel === "boolean" ? job.ada_sampel : null,
+      terminAllocations: job.termin_alokasi_list ?? [],
       rows: [],
     });
     if (job.id) keysById.set(String(job.id), key);
@@ -55,6 +57,8 @@ function groupRosByJob(roRows: Row[], project: ProjectDetail): JobGroup[] {
           name: String(row.nama_job ?? row.job_proyek?.nama_job ?? ""),
           category: String(row.kategori_job ?? ""),
           owner: String(row.job_proyek?.unit_pemilik?.nama_unit ?? ""),
+          adaSampel: null,
+          terminAllocations: [],
           rows: [],
         });
       }
@@ -91,6 +95,8 @@ export function ProjectRoSection({ roRows, project, roDetails, roLoading, expand
                     {group.category ? `${group.category.replaceAll("_", " ")} · ` : ""}
                     DPM pemilik Job: {text(group.owner, "belum tersedia")}
                   </p>
+                  {group.adaSampel !== null && <p className="mt-1 text-xs text-muted-foreground">Jalur hasil: {group.adaSampel ? "Dengan sampel — LHU" : "Tanpa sampel — LHS"}</p>}
+                  {group.terminAllocations.length > 0 && <p className="mt-1 text-xs text-muted-foreground">Alokasi tagih: {group.terminAllocations.map((item) => `Termin ${item.nomor_termin} ${formatRupiah(item.nilai_alokasi)}`).join(" · ")}</p>}
                 </div>
                 <span className="shrink-0 rounded-full bg-background px-2.5 py-1 text-xs text-muted-foreground">
                   {group.rows.length} RO · total pagu {formatRupiah(group.rows.reduce((sum, row) => sum + plannedOf(row), 0))}

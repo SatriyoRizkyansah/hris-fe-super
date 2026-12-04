@@ -16,6 +16,8 @@ export type DocumentUploadFieldProps = {
   pending?: boolean;
   disabled?: boolean;
   className?: string;
+  actionLabel?: string;
+  pendingLabel?: string;
 };
 
 function documentUrl(path: string, apiBaseUrl?: string) {
@@ -24,7 +26,7 @@ function documentUrl(path: string, apiBaseUrl?: string) {
   return `${base}/api/${normalizedPath.startsWith("uploaded/") ? normalizedPath : `uploaded/${normalizedPath.replace(/^uploads\//, "")}`}`;
 }
 
-export function DocumentUploadField({ label, accept, value, onChange, onUpload, currentFile, apiBaseUrl, pending = false, disabled = false, className }: DocumentUploadFieldProps) {
+export function DocumentUploadField({ label, accept, value, onChange, onUpload, currentFile, apiBaseUrl, pending = false, disabled = false, className, actionLabel = "Upload", pendingLabel = "Mengunggah..." }: DocumentUploadFieldProps) {
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const [invalidFile, setInvalidFile] = useState(false);
@@ -89,7 +91,7 @@ export function DocumentUploadField({ label, accept, value, onChange, onUpload, 
         {onUpload && (
           <Button type="button" disabled={!value || invalidFile || pending || disabled} onClick={onUpload}>
             {pending ? <LoaderCircle className="animate-spin" /> : hasCurrentFile && !value ? <Download /> : <Upload />}
-            {pending ? "Mengunggah..." : "Upload"}
+            {pending ? pendingLabel : actionLabel}
           </Button>
         )}
       </div>

@@ -17,6 +17,7 @@ import { ActiveRoRevisionSection } from "@/components/proyek/project-detail/Acti
 import { ProjectDocumentsSection } from "@/components/proyek/project-detail/ProjectDocumentsSection";
 import { ProjectMarginSection } from "@/components/proyek/project-detail/ProjectMarginSection";
 import { ProjectInvoiceRequestSection } from "@/components/proyek/project-detail/ProjectInvoiceRequestSection";
+import { ProjectJobEvidenceSection } from "@/components/proyek/project-detail/ProjectJobEvidenceSection";
 import { ProjectDetailActionDialogs, type ProjectWorkflowAction } from "@/components/proyek/project-detail/ProjectDetailActionDialogs";
 import type { ProjectDetail, ProjectExtensionRow, ProjectDetailRow as Row } from "@/components/proyek/project-detail/types";
 import { browserApi } from "@/lib/api/browser-client";
@@ -799,6 +800,7 @@ export default function ProyekDetailClientPage({ id }: { id: string }) {
             hasRestrictedRos={hasRestrictedRos}
           />
           <ProjectRoSection roRows={roRows} project={project} roDetails={roDetails} roLoading={roLoading} expandedRos={expandedRos} toggleRo={toggleRo} />
+          <ProjectJobEvidenceSection project={project} onChanged={invalidate} />
           <ActiveRoRevisionSection
             project={project}
             isLayanan={isLayanan}

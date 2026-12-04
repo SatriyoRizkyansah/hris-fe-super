@@ -30,7 +30,7 @@ type Lookup = {
   nomor_rekening?: string;
 };
 type AllocationRo = { key: string; mak_id: string; plafon: string; rekening_id: string; unit_penanggung_jawab_id: string; unit_kolaborasi_ids: string[] };
-type AllocationJob = { key: string; job_proyek_id: string; nomor_job?: string; nomor_job_reservasi_id?: string; unit_pemilik_id: string; nilai_alokasi: string; nama_job: string; kategori_job: string; ros: AllocationRo[] };
+type AllocationJob = { key: string; job_proyek_id: string; nomor_job?: string; nomor_job_reservasi_id?: string; unit_pemilik_id: string; nilai_alokasi: string; termin_alokasi: Record<string, string>; ada_sampel: boolean | null; nama_job: string; kategori_job: string; ros: AllocationRo[] };
 type ProjectInfoForm = {
   nama_proyek: string;
   no_kontrak: string;
@@ -79,8 +79,8 @@ function newRo(ownerUnitId = ""): AllocationRo {
   return { key: createClientId(), mak_id: "", plafon: "", rekening_id: "", unit_penanggung_jawab_id: ownerUnitId, unit_kolaborasi_ids: [] };
 }
 
-function newJob(ownerUnitId = ""): AllocationJob {
-  return { key: createClientId(), job_proyek_id: "", unit_pemilik_id: ownerUnitId, nilai_alokasi: "", nama_job: "", kategori_job: "", ros: [newRo(ownerUnitId)] };
+function newJob(ownerUnitId = "", terms: Array<{ key: string }> = []): AllocationJob {
+  return { key: createClientId(), job_proyek_id: "", unit_pemilik_id: ownerUnitId, nilai_alokasi: "", termin_alokasi: Object.fromEntries(terms.map((term) => [term.key, ""])), ada_sampel: null, nama_job: "", kategori_job: "", ros: [newRo(ownerUnitId)] };
 }
 
 function projectInfoFrom(project: ProjectDetail): ProjectInfoForm {
@@ -221,6 +221,19 @@ export function ProjectDpmAllocationSection({
   const totalJobAllocation = isLeadUnit
     ? jobs.reduce((sum, job) => sum + (Number(job.nilai_alokasi) || 0), 0)
     : existingJobs.reduce((sum, job) => sum + Number(job.nilai_alokasi ?? 0), 0);
+  const remainingContractAllocation = contractValue - totalJobAllocation;
+  let calculatedTermAmount = 0;
+  const termTargets = projectInfo.termin_list.map((term, index) => {
+    const value = index === projectInfo.termin_list.length - 1
+      ? contractValue - calculatedTermAmount
+      : Math.round((contractValue * (Number(term.persentase) || 0)) / 100);
+    calculatedTermAmount += value;
+    return { ...term, nomor_termin: index + 1, nilai_termin: value };
+  });
+  const allocatedPerTerm = new Map(termTargets.map((term) => [term.key, jobs.reduce((sum, job) => sum + (Number(job.termin_alokasi?.[term.key]) || 0), 0)]));
+  const jobTermAllocationsValid = jobs.every((job) =>
+    termTargets.reduce((sum, term) => sum + (Number(job.termin_alokasi?.[term.key]) || 0), 0) === (Number(job.nilai_alokasi) || 0),
+  ) && termTargets.every((term) => (allocatedPerTerm.get(term.key) ?? 0) === term.nilai_termin);
   const directCostValue = plannedDirectCost;
   const totalMargin = contractValue - directCostValue;
   const marginOfProjectPercent = contractValue > 0
@@ -253,13 +266,13 @@ export function ProjectDpmAllocationSection({
       const isOwnedHere = job.unit_pemilik_id === targetUnitId;
       const jobIdentityValid = Boolean(job.job_proyek_id || job.nomor_job_reservasi_id)
         && (!isLeadUnit || (ownerIsParticipant && Number(job.nilai_alokasi) > 0));
-      const detailsValid = !isOwnedHere || (Boolean(job.nama_job.trim() && job.kategori_job) && job.ros.length > 0);
+      const detailsValid = !isOwnedHere || (Boolean(job.nama_job.trim() && job.kategori_job) && job.ros.length > 0 && (!(isLeadUnit || project.pakai_alokasi_job_termin) || job.ada_sampel !== null));
       return jobIdentityValid
         && detailsValid
         && (!isOwnedHere || job.ros.every((ro) => Boolean(ro.mak_id) && Number(ro.plafon) > 0 && participantIds.has(ro.unit_penanggung_jawab_id)));
     })
     && addedCollaboratorIds.every((unitId) => jobs.some((job) => job.unit_pemilik_id === unitId))
-    && (!isLeadUnit || (projectInfoValid && totalJobAllocation === contractValue && participantsAsOptions.every((option) => jobs.some((job) => job.unit_pemilik_id === option.value))));
+    && (!isLeadUnit || (projectInfoValid && totalJobAllocation === contractValue && jobTermAllocationsValid && participantsAsOptions.every((option) => jobs.some((job) => job.unit_pemilik_id === option.value))));
   const allocationValidationIssues = (() => {
     const issues: string[] = [];
     if (!targetUnitId) issues.push("Pilih unit DPM yang akan mengisi alokasi.");
@@ -276,6 +289,7 @@ export function ProjectDpmAllocationSection({
       if (isOwnedHere) {
         if (!job.nama_job.trim()) issues.push(`${jobLabel}: isi nama Job.`);
         if (!job.kategori_job) issues.push(`${jobLabel}: pilih kategori Job.`);
+        if ((isLeadUnit || project.pakai_alokasi_job_termin) && job.ada_sampel === null) issues.push(`${jobLabel}: pilih jalur pekerjaan dengan atau tanpa sampel agar jenis laporan LHU/LHS dapat ditentukan.`);
         if (job.ros.length === 0) issues.push(`${jobLabel}: tambahkan minimal satu alokasi RO.`);
       }
       if (isOwnedHere) {
@@ -306,6 +320,18 @@ export function ProjectDpmAllocationSection({
       if (Boolean(projectInfo.mulai_kontrak) !== Boolean(projectInfo.berakhir_kontrak)) issues.push("Isi kedua tanggal kontrak atau kosongkan keduanya.");
       else if (projectInfo.mulai_kontrak && projectInfo.berakhir_kontrak < projectInfo.mulai_kontrak) issues.push("Tanggal berakhir kontrak tidak boleh sebelum tanggal mulai.");
       if (contractValue > 0 && totalJobAllocation !== contractValue) issues.push(`Total nilai alokasi Job harus sama dengan nilai kontrak (alokasi ${formatRupiah(totalJobAllocation)} dari ${formatRupiah(contractValue)}).`);
+      jobs.forEach((job, jobIndex) => {
+        const jobTermTotal = termTargets.reduce((sum, term) => sum + (Number(job.termin_alokasi?.[term.key]) || 0), 0);
+        if (jobTermTotal !== (Number(job.nilai_alokasi) || 0)) {
+          issues.push(`Job ${job.nomor_job || String(jobIndex + 1)}: total alokasi ke termin harus sama dengan nilai Job (${formatRupiah(jobTermTotal)} dari ${formatRupiah(Number(job.nilai_alokasi) || 0)}).`);
+        }
+      });
+      termTargets.forEach((term) => {
+        const allocated = allocatedPerTerm.get(term.key) ?? 0;
+        if (allocated !== term.nilai_termin) {
+          issues.push(`Termin ${term.nomor_termin}: total alokasi dari semua Job harus sama dengan nilai termin (${formatRupiah(allocated)} dari ${formatRupiah(term.nilai_termin)}).`);
+        }
+      });
       participantsAsOptions.forEach((option) => {
         if (!jobs.some((job) => job.unit_pemilik_id === option.value)) issues.push(`${option.label}: tetapkan sebagai pemilik minimal satu Job.`);
       });
@@ -350,7 +376,6 @@ export function ProjectDpmAllocationSection({
       nextProjectInfo.no_kontrak = contractReservation.current.number;
       nextProjectInfo.no_kontrak_reservasi_id = contractReservation.current.id;
     }
-    setProjectInfo(nextProjectInfo);
     const isLead = participant?.peran?.toUpperCase() === "PENGUSUL";
     const rows: AllocationJob[] = existingJobs.flatMap((job) => {
       const ownedRos = (job.ro_list ?? []).filter((ro) => ro.id_unit_koordinator === unitId);
@@ -363,8 +388,13 @@ export function ProjectDpmAllocationSection({
         nomor_job: job.nomor_job,
         unit_pemilik_id: ownerId,
         nilai_alokasi: job.nilai_alokasi == null ? "" : String(job.nilai_alokasi),
+        ada_sampel: typeof job.ada_sampel === "boolean" ? job.ada_sampel : null,
         nama_job: job.nama_job ?? "",
         kategori_job: job.kategori_job ?? "",
+        termin_alokasi: Object.fromEntries(nextProjectInfo.termin_list.map((term, index) => {
+          const allocation = (job.termin_alokasi_list ?? []).find((item) => Number(item.nomor_termin) === index + 1);
+          return [term.key, allocation ? String(allocation.nilai_alokasi) : ""];
+        })),
         ros: ownedRos.map((ro) => ({
           key: createClientId(),
           mak_id: ro.mak_id ?? "",
@@ -377,21 +407,30 @@ export function ProjectDpmAllocationSection({
         })),
       }];
     });
-    const initialJobs = rows.length ? rows : (isLead ? [newJob(unitId)] : []);
+    const initialJobs = rows.length ? rows : (isLead ? [newJob(unitId, nextProjectInfo.termin_list)] : []);
     const candidateDraft = readAllocationDrafts(project.id, identity.userId)[unitId];
     const localDraft = candidateDraft?.unitId === unitId ? candidateDraft : undefined;
     const draftJobs = Array.isArray(localDraft?.jobs) ? localDraft.jobs : null;
-    const nextJobs = draftJobs ?? initialJobs;
+    let resolvedProjectInfo = nextProjectInfo;
     if (localDraft) {
       setAddedCollaboratorIds(Array.isArray(localDraft.addedCollaboratorIds) ? localDraft.addedCollaboratorIds : []);
       if (localDraft.projectInfo) {
         const savedProjectInfo = normalizeProjectInfoDraft(localDraft.projectInfo, project);
-        setProjectInfo(savedProjectInfo);
+        resolvedProjectInfo = savedProjectInfo;
         contractReservation.current = savedProjectInfo.no_kontrak_reservasi_id && savedProjectInfo.no_kontrak
           ? { id: savedProjectInfo.no_kontrak_reservasi_id, number: savedProjectInfo.no_kontrak }
           : null;
       }
     }
+    const nextJobs = (draftJobs ?? initialJobs).map((job) => ({
+      ...job,
+      ada_sampel: typeof job.ada_sampel === "boolean" ? job.ada_sampel : rows.find((row) => row.job_proyek_id === job.job_proyek_id)?.ada_sampel ?? null,
+      termin_alokasi: Object.fromEntries(resolvedProjectInfo.termin_list.map((term, index) => [
+        term.key,
+        job.termin_alokasi?.[term.key] ?? (draftJobs ? "" : rows.find((row) => row.job_proyek_id === job.job_proyek_id)?.termin_alokasi[term.key] ?? ""),
+      ])),
+    }));
+    setProjectInfo(resolvedProjectInfo);
     setJobs(nextJobs);
     setError("");
     for (const job of nextJobs) if (!job.job_proyek_id && !job.nomor_job_reservasi_id) void reserveJobNumber(job.key);
@@ -468,7 +507,8 @@ export function ProjectDpmAllocationSection({
       const job_list = jobs.map((job) => ({
         ...(job.job_proyek_id ? { job_proyek_id: job.job_proyek_id } : { nomor_job_reservasi_id: job.nomor_job_reservasi_id }),
         ...(isLeadUnit ? { unit_pemilik_id: job.unit_pemilik_id, nilai_alokasi: Number(job.nilai_alokasi) } : {}),
-        ...(job.unit_pemilik_id === targetUnitId ? { nama_job: job.nama_job.trim(), kategori_job: job.kategori_job } : {}),
+        ...(isLeadUnit ? { termin_alokasi_list: projectInfo.termin_list.map((term, index) => ({ nomor_termin: index + 1, nilai_alokasi: Number(job.termin_alokasi?.[term.key] || 0) })) } : {}),
+        ...(job.unit_pemilik_id === targetUnitId ? { nama_job: job.nama_job.trim(), kategori_job: job.kategori_job, ...(job.ada_sampel !== null ? { ada_sampel: job.ada_sampel } : {}) } : {}),
         ro_list: job.unit_pemilik_id === targetUnitId ? job.ros.map((ro) => ({
           mak_id: ro.mak_id,
           id_unit_koordinator: targetUnitId,
@@ -550,8 +590,14 @@ export function ProjectDpmAllocationSection({
     ? [...allocationValidationIssues, "Tunggu unggahan dokumen proyek selesai."]
     : allocationValidationIssues;
 
-  function updateJob(key: string, field: keyof AllocationJob, value: string) {
+  function updateJob(key: string, field: "unit_pemilik_id" | "nilai_alokasi" | "nama_job" | "kategori_job", value: string) {
     setJobs((current) => current.map((job) => job.key === key ? { ...job, [field]: value } : job));
+  }
+
+  function updateJobSample(key: string, value: string) {
+    setJobs((current) => current.map((job) => job.key === key
+      ? { ...job, ada_sampel: value === "" ? null : value === "true" }
+      : job));
   }
 
   function changeJobOwner(key: string, unitId: string) {
@@ -567,9 +613,31 @@ export function ProjectDpmAllocationSection({
   }
 
   function addJob() {
-    const job = newJob(targetUnitId);
+    const job = newJob(targetUnitId, projectInfo.termin_list);
     setJobs((current) => [...current, job]);
     void reserveJobNumber(job.key);
+  }
+
+  function updateJobTermAllocation(jobKey: string, termKey: string, value: string) {
+    setJobs((current) => current.map((job) => job.key === jobKey
+      ? { ...job, termin_alokasi: { ...job.termin_alokasi, [termKey]: value } }
+      : job));
+  }
+
+  function addTerm() {
+    const term = { key: createClientId(), persentase: "" };
+    setProjectInfo((current) => ({ ...current, termin_list: [...current.termin_list, term] }));
+    setJobs((current) => current.map((job) => ({ ...job, termin_alokasi: { ...job.termin_alokasi, [term.key]: "" } })));
+  }
+
+  function removeTerm(termKey: string) {
+    const remainingTerms = projectInfo.termin_list.filter((term) => term.key !== termKey);
+    setProjectInfo((current) => ({ ...current, termin_list: remainingTerms }));
+    setJobs((current) => current.map((job) => ({
+      ...job,
+      // Termin dinomori ulang oleh form. Reset nominal agar porsi tidak berpindah tanpa disadari.
+      termin_alokasi: Object.fromEntries(remainingTerms.map((term) => [term.key, ""])),
+    })));
   }
 
   function addRo(jobKey: string) {
@@ -621,6 +689,7 @@ export function ProjectDpmAllocationSection({
     if (jobs.some((job) => job.unit_pemilik_id === targetUnitId && (!job.nama_job.trim() || !job.kategori_job || !job.ros.length))) return setError("Lengkapi nama, kategori, dan minimal satu RO untuk setiap Job milik unit ini.");
     if (isLeadUnit && jobs.some((job) => Number(job.nilai_alokasi) <= 0)) return setError("Isi alokasi nilai kontrak untuk setiap Job.");
     if (isLeadUnit && totalJobAllocation !== contractValue) return setError("Jumlah alokasi seluruh Job harus sama dengan nilai kontrak.");
+    if (isLeadUnit && !jobTermAllocationsValid) return setError("Lengkapi alokasi nominal Job pada setiap termin hingga total per Job dan total per termin seimbang.");
     if (isLeadUnit && participantsAsOptions.some((option) => !jobs.some((job) => job.unit_pemilik_id === option.value))) return setError("Setiap DPM yang terlibat harus ditetapkan sebagai pemilik minimal satu Job.");
     if (isLeadUnit && !projectInfoValid) return setError("Lengkapi informasi proyek, kontrak, nilai, dan rencana termin 100%.");
     if (uploadContract.isPending || uploadRab.isPending) return setError("Tunggu unggahan dokumen selesai sebelum menyimpan alokasi.");
@@ -905,7 +974,7 @@ export function ProjectDpmAllocationSection({
                 <p className={`text-sm font-medium ${termsValid ? "text-foreground" : "text-rose-800"}`}>Rencana termin *</p>
                 <p className="text-xs text-muted-foreground">Persentase semua termin harus berjumlah tepat 100%.</p>
               </div>
-              <Button type="button" size="sm" variant="outline" onClick={() => setProjectInfo((current) => ({ ...current, termin_list: [...current.termin_list, { key: createClientId(), persentase: "" }] }))}><Plus size={13} /> Tambah</Button>
+              <Button type="button" size="sm" variant="outline" onClick={addTerm}><Plus size={13} /> Tambah</Button>
             </div>
             {projectInfo.termin_list.map((term, index) => (
               <div key={term.key} className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
@@ -921,7 +990,7 @@ export function ProjectDpmAllocationSection({
                     onChange={(event) => setProjectInfo((current) => ({ ...current, termin_list: current.termin_list.map((item) => item.key === term.key ? { ...item, persentase: event.target.value } : item) }))}
                   />
                 </label>
-                {projectInfo.termin_list.length > 1 && <Button type="button" size="sm" variant="ghost" aria-label="Hapus termin" onClick={() => setProjectInfo((current) => ({ ...current, termin_list: current.termin_list.filter((item) => item.key !== term.key) }))}><Trash2 size={14} /></Button>}
+                {projectInfo.termin_list.length > 1 && <Button type="button" size="sm" variant="ghost" aria-label="Hapus termin" onClick={() => removeTerm(term.key)}><Trash2 size={14} /></Button>}
               </div>
             ))}
             <div className={`rounded-md px-2.5 py-2 text-xs ${termsValid ? "bg-emerald-100/70 text-emerald-800" : "bg-rose-100 text-rose-800"}`} role="status" aria-live="polite">
@@ -977,10 +1046,32 @@ export function ProjectDpmAllocationSection({
               <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full bg-emerald-500" />Margin</span>
             </div>
           </div>
-          {isLeadUnit && <div className={`flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm ${totalJobAllocation === contractValue && contractValue > 0 ? "border-emerald-200 bg-emerald-50/60 text-emerald-800" : "border-rose-300 bg-rose-50/80 text-rose-900"}`}>
-            <span>Total alokasi nilai Job</span>
-            <strong className="tabular-nums">{formatRupiah(totalJobAllocation)} / {formatRupiah(contractValue)}</strong>
-            <span className="text-xs">{totalJobAllocation === contractValue && contractValue > 0 ? "Pembagian nilai kontrak seimbang" : `Selisih ${formatRupiah(contractValue - totalJobAllocation)} untuk dibagi atau disesuaikan`}</span>
+          {isLeadUnit && <div className={`space-y-3 rounded-lg border p-3 ${remainingContractAllocation === 0 && contractValue > 0 ? "border-emerald-200 bg-emerald-50/50" : remainingContractAllocation < 0 ? "border-rose-200 bg-rose-50/60" : "border-amber-200 bg-amber-50/60"}`}>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div className="rounded-md bg-background/80 px-3 py-2">
+                <p className="text-xs text-muted-foreground">Plafon kontrak</p>
+                <p className="mt-1 text-sm font-semibold tabular-nums">{formatRupiah(contractValue)}</p>
+              </div>
+              <div className="rounded-md bg-background/80 px-3 py-2">
+                <p className="text-xs text-muted-foreground">Sudah dibagikan ke Job</p>
+                <p className="mt-1 text-sm font-semibold tabular-nums">{formatRupiah(totalJobAllocation)}</p>
+              </div>
+              <div className="rounded-md bg-background/80 px-3 py-2">
+                <p className="text-xs text-muted-foreground">{remainingContractAllocation < 0 ? "Kelebihan alokasi" : "Sisa plafon kontrak"}</p>
+                <p className={`mt-1 text-sm font-semibold tabular-nums ${remainingContractAllocation < 0 ? "text-rose-700" : remainingContractAllocation === 0 ? "text-emerald-700" : "text-amber-800"}`}>
+                  {formatRupiah(Math.abs(remainingContractAllocation))}
+                </p>
+              </div>
+            </div>
+            <p className={`text-xs ${remainingContractAllocation < 0 ? "text-rose-800" : remainingContractAllocation === 0 ? "text-emerald-800" : "text-amber-900"}`}>
+              {contractValue <= 0
+                ? "Isi plafon kontrak terlebih dahulu."
+                : remainingContractAllocation < 0
+                  ? "Total alokasi Job melebihi plafon kontrak. Kurangi alokasi Job sebesar nilai kelebihan."
+                  : remainingContractAllocation === 0
+                    ? "Seluruh plafon kontrak sudah dibagikan ke Job."
+                    : "Nilai ini adalah plafon kontrak yang belum dibagikan. Gunakan sebagai acuan saat mengisi Nilai alokasi Job."}
+            </p>
           </div>}
           {totalMargin < 0 && <p className="text-xs text-amber-800">Direct Cost saat ini lebih besar dari alokasi nilai proyek. Kondisi ini tetap dapat dikirim untuk ditinjau pada tahap validasi.</p>}
         </section>
@@ -998,6 +1089,9 @@ export function ProjectDpmAllocationSection({
             ? job.ros.reduce((sum, ro) => sum + (Number(ro.plafon) || 0), 0)
             : savedDirectCost;
           const jobAllocation = Number(job.nilai_alokasi) || 0;
+          const otherJobsAllocation = totalJobAllocation - jobAllocation;
+          const availableForThisJob = Math.max(0, contractValue - otherJobsAllocation);
+          const remainingAfterThisJob = contractValue - otherJobsAllocation - jobAllocation;
           const jobMargin = jobAllocation - jobDirectCost;
           const jobMarginPercent = jobAllocation > 0 ? (jobMargin / jobAllocation) * 100 : null;
           const owner = participantsAsOptions.find((option) => option.value === job.unit_pemilik_id);
@@ -1020,7 +1114,14 @@ export function ProjectDpmAllocationSection({
                     : <FilterCombobox options={participantsAsOptions} value={job.unit_pemilik_id} onValueChange={(value) => changeJobOwner(job.key, value)} label="Pilih DPM pemilik" invalid={!job.unit_pemilik_id || !participantIds.has(job.unit_pemilik_id)} />}
                   {ownerHasSavedRos && <span className="text-xs text-muted-foreground">Pemilik dikunci karena Job ini sudah memiliki alokasi RO.</span>}
                 </label>
-                <label className="grid min-w-0 gap-1.5 text-sm font-medium"><span className={Number(job.nilai_alokasi) <= 0 ? "text-rose-800" : undefined}>Nilai alokasi Job *</span><MoneyInput aria-label="Nilai alokasi Job" aria-invalid={Number(job.nilai_alokasi) <= 0} value={job.nilai_alokasi} onValueChange={(value) => updateJob(job.key, "nilai_alokasi", value)} /></label>
+                <label className="grid min-w-0 gap-1.5 text-sm font-medium">
+                  <span className={jobAllocation <= 0 || jobAllocation > availableForThisJob ? "text-rose-800" : undefined}>Nilai alokasi Job *</span>
+                  <MoneyInput aria-label="Nilai alokasi Job" aria-invalid={jobAllocation <= 0 || jobAllocation > availableForThisJob} value={job.nilai_alokasi} onValueChange={(value) => updateJob(job.key, "nilai_alokasi", value)} />
+                  <span className="text-xs font-normal text-muted-foreground">Maksimum untuk Job ini: {formatRupiah(availableForThisJob)} (plafon kontrak dikurangi alokasi Job lain).</span>
+                  {jobAllocation > availableForThisJob
+                    ? <span className="text-xs font-normal text-rose-700">Nilai Job melebihi sisa plafon sebesar {formatRupiah(jobAllocation - availableForThisJob)}.</span>
+                    : <span className="text-xs font-normal text-muted-foreground">Sisa plafon kontrak setelah Job ini: {formatRupiah(Math.max(0, remainingAfterThisJob))}.</span>}
+                </label>
               </div>}
 
               {!isLeadUnit && <div className="grid gap-3 sm:grid-cols-2">
@@ -1032,6 +1133,7 @@ export function ProjectDpmAllocationSection({
                 <div className="grid gap-3 sm:grid-cols-2">
                   <label className="grid min-w-0 gap-1.5 text-sm font-medium"><span className={!job.nama_job.trim() ? "text-rose-800" : undefined}>Nama Job *</span><Input aria-invalid={!job.nama_job.trim()} value={job.nama_job} onChange={(event) => updateJob(job.key, "nama_job", event.target.value)} /></label>
                   <label className="grid min-w-0 gap-1.5 text-sm font-medium"><span className={!job.kategori_job ? "text-rose-800" : undefined}>Kategori Job *</span><FilterCombobox options={categoryOptions} value={job.kategori_job} onValueChange={(value) => updateJob(job.key, "kategori_job", value)} label="Pilih kategori" invalid={!job.kategori_job} /></label>
+                  {(isLeadUnit || project.pakai_alokasi_job_termin) && <label className="grid min-w-0 gap-1.5 text-sm font-medium"><span className={job.ada_sampel === null ? "text-rose-800" : undefined}>Jalur sampel *</span><select className="h-9 rounded-md border border-input bg-background px-3 font-normal" aria-invalid={job.ada_sampel === null} value={job.ada_sampel === null ? "" : String(job.ada_sampel)} onChange={(event) => updateJobSample(job.key, event.target.value)}><option value="">Pilih jalur kerja</option><option value="true">Dengan sampel → LHU</option><option value="false">Tanpa sampel → LHS</option></select><span className="text-xs text-muted-foreground">JLT menentukan jenis laporan dari jalur sampel pekerjaan.</span></label>}
                 </div>
                 {job.ros.map((ro, roIndex) => {
                 const collaborators = participantsAsOptions.filter((option, optionIndex, options) =>
@@ -1093,6 +1195,105 @@ export function ProjectDpmAllocationSection({
             </article>
           );
         })}
+
+        {isLeadUnit && termTargets.length > 0 && <section className="space-y-4 rounded-xl border border-sky-200 bg-sky-50/30 p-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-semibold">Pembagian tagihan Job per termin</h3>
+              <p className="mt-1 max-w-3xl text-xs text-muted-foreground">Isi nominal pada perpotongan Job dan termin. Setiap baris harus sama dengan nilai Job; setiap kolom harus memenuhi target termin. Tombol “Isi sisa” mengisi nilai terbesar yang masih muat di kedua batas tersebut.</p>
+            </div>
+            <span className="rounded-full border bg-background px-3 py-1 text-xs font-medium text-muted-foreground">
+              {jobs.filter((job) => Number(job.nilai_alokasi) > 0 && termTargets.reduce((sum, term) => sum + (Number(job.termin_alokasi?.[term.key]) || 0), 0) === Number(job.nilai_alokasi)).length}/{jobs.length} Job seimbang · {termTargets.filter((term) => (allocatedPerTerm.get(term.key) ?? 0) === term.nilai_termin).length}/{termTargets.length} termin terpenuhi
+            </span>
+          </div>
+
+          <div className="overflow-x-auto rounded-lg border bg-background">
+            <table className="w-full min-w-[760px] border-collapse text-left text-sm">
+              <thead>
+                <tr className="border-b bg-muted/40">
+                  <th className="sticky left-0 z-10 min-w-52 bg-muted/40 px-3 py-3 font-semibold">Job</th>
+                  <th className="min-w-36 px-3 py-3 text-right font-semibold">Nilai Job</th>
+                  {termTargets.map((term) => <th key={term.key} className="min-w-48 px-3 py-3 font-semibold">
+                    <span className="block">Termin {String(term.nomor_termin).padStart(2, "0")}</span>
+                    <span className="mt-0.5 block text-xs font-normal text-muted-foreground">Target {formatRupiah(term.nilai_termin)}</span>
+                  </th>)}
+                  <th className="min-w-40 px-3 py-3 font-semibold">Total Job</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {jobs.map((job, index) => {
+                  const jobAllocation = Number(job.nilai_alokasi) || 0;
+                  const rowTotal = termTargets.reduce((sum, term) => sum + (Number(job.termin_alokasi?.[term.key]) || 0), 0);
+                  const rowDifference = jobAllocation - rowTotal;
+                  const rowBalanced = jobAllocation > 0 && rowDifference === 0;
+                  const selectedExisting = existingJobs.find((item) => item.id === job.job_proyek_id);
+                  const ownerLabel = participantsAsOptions.find((option) => option.value === job.unit_pemilik_id)?.label ?? selectedExisting?.unit_pemilik?.nama_unit ?? "DPM belum ditentukan";
+                  return <tr key={job.key} className="align-top">
+                    <th scope="row" className="sticky left-0 z-[1] bg-background px-3 py-3 text-left font-medium">
+                      <span className="block">{job.nomor_job ?? `Job ${String(index + 1).padStart(2, "0")}`}</span>
+                      <span className="mt-0.5 block max-w-52 truncate text-xs font-normal text-foreground">Nama: {job.nama_job?.trim() || "Belum diisi"}</span>
+                      <span className="mt-0.5 block max-w-52 truncate text-xs font-normal text-muted-foreground">DPM: {ownerLabel}</span>
+                    </th>
+                    <td className="px-3 py-3 text-right font-medium tabular-nums">{formatRupiah(jobAllocation)}</td>
+                    {termTargets.map((term) => {
+                      const value = Number(job.termin_alokasi?.[term.key]) || 0;
+                      const rowWithoutCell = rowTotal - value;
+                      const columnTotal = allocatedPerTerm.get(term.key) ?? 0;
+                      const columnWithoutJob = columnTotal - value;
+                      const cellCapacity = Math.max(0, Math.min(jobAllocation - rowWithoutCell, term.nilai_termin - columnWithoutJob));
+                      const exceedsCellCapacity = value > cellCapacity;
+                      const canFillRemainder = cellCapacity > value;
+                      return <td key={term.key} className="px-3 py-2.5">
+                        <MoneyInput
+                          aria-label={`Alokasi ${job.nomor_job ?? `Job ${index + 1}`} pada Termin ${term.nomor_termin}`}
+                          aria-invalid={exceedsCellCapacity}
+                          value={job.termin_alokasi?.[term.key] ?? ""}
+                          onValueChange={(nextValue) => updateJobTermAllocation(job.key, term.key, nextValue)}
+                        />
+                        {canFillRemainder && <Button
+                          type="button"
+                          variant="ghost"
+                          size="xs"
+                          className="mt-1 h-6 px-1.5 text-[11px] text-primary"
+                          title={`Isi sampai ${formatRupiah(cellCapacity)} berdasarkan sisa Job dan termin`}
+                          onClick={() => updateJobTermAllocation(job.key, term.key, String(cellCapacity))}
+                        >Isi sisa {formatRupiah(cellCapacity)}</Button>}
+                        {exceedsCellCapacity && <span className="mt-1 block text-[11px] text-rose-700">Melebihi kapasitas sel</span>}
+                      </td>;
+                    })}
+                    <td className="px-3 py-3">
+                      <span className={`block text-xs font-semibold ${rowBalanced ? "text-emerald-700" : rowDifference < 0 ? "text-rose-700" : "text-amber-700"}`}>
+                        {jobAllocation <= 0 ? "Isi nilai Job" : rowBalanced ? "Seimbang" : rowDifference < 0 ? `Lebih ${formatRupiah(Math.abs(rowDifference))}` : `Sisa ${formatRupiah(rowDifference)}`}
+                      </span>
+                      <span className="mt-0.5 block text-xs tabular-nums text-muted-foreground">{formatRupiah(rowTotal)} / {formatRupiah(jobAllocation)}</span>
+                    </td>
+                  </tr>;
+                })}
+              </tbody>
+              <tfoot>
+                <tr className="border-t-2 bg-muted/20">
+                  <th scope="row" className="sticky left-0 z-[1] bg-muted/20 px-3 py-3 text-left font-semibold">Total per termin</th>
+                  <td className="px-3 py-3 text-right text-xs text-muted-foreground">Target kontrak {formatRupiah(contractValue)}</td>
+                  {termTargets.map((term) => {
+                    const total = allocatedPerTerm.get(term.key) ?? 0;
+                    const difference = term.nilai_termin - total;
+                    const balanced = difference === 0;
+                    return <td key={term.key} className="px-3 py-3">
+                      <span className={`block text-xs font-semibold ${balanced ? "text-emerald-700" : difference < 0 ? "text-rose-700" : "text-amber-700"}`}>
+                        {balanced ? "Target terpenuhi" : difference < 0 ? `Lebih ${formatRupiah(Math.abs(difference))}` : `Belum teralokasi ${formatRupiah(difference)}`}
+                      </span>
+                      <span className="mt-0.5 block text-xs tabular-nums text-muted-foreground">{formatRupiah(total)} / {formatRupiah(term.nilai_termin)}</span>
+                    </td>;
+                  })}
+                  <td className="px-3 py-3 text-xs font-semibold tabular-nums">{formatRupiah(termTargets.reduce((sum, term) => sum + (allocatedPerTerm.get(term.key) ?? 0), 0))} / {formatRupiah(contractValue)}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+          {termTargets.some((term) => (allocatedPerTerm.get(term.key) ?? 0) !== term.nilai_termin) && <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            Alokasi Job per baris bisa sudah penuh tetapi pembagian antar-termin masih perlu diselaraskan. Kurangi nilai pada termin yang berlebih, lalu isi sisa ke Job/termin yang masih kurang. Nilai dan DPM pemilik Job tidak berubah.
+          </p>}
+        </section>}
 
         {error && <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
 
