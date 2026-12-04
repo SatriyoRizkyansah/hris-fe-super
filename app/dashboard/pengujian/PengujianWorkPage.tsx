@@ -153,6 +153,14 @@ function reportStatus(job: Job) {
   return String(job.laporan_terakhir?.status ?? "BELUM_DIAJUKAN");
 }
 
+function isInTechnicalStage(job: Job) {
+  return job.sumber === "PROYEK"
+    ? job.status_pelaksanaan === "DALAM_PENGUJIAN"
+    : ["PERMOHONAN_DITERIMA", "PERCONTO_DITERIMA", "PENGUJIAN"].includes(
+        job.status_pelaksanaan,
+      );
+}
+
 function jobDetailHref(job: Job) {
   return `/dashboard/pengujian/job/${job.sumber.toLocaleLowerCase("id-ID")}/${job.id}`;
 }
@@ -212,10 +220,16 @@ export default function PengujianWorkPage({
   );
   const activeJobs = jobs.filter((job) => !reportFinal(job));
   const waitingSample = activeJobs.filter(
-    (job) => job.ada_sampel && !sampleReceived(job),
+    (job) =>
+      job.ada_sampel &&
+      !sampleReceived(job) &&
+      isInTechnicalStage(job) &&
+      (!job.laporan_terakhir || job.laporan_terakhir.status === "PERLU_REVISI"),
   );
   const waitingDistribution = activeJobs.filter(
     (job) =>
+      isInTechnicalStage(job) &&
+      (!job.laporan_terakhir || job.laporan_terakhir.status === "PERLU_REVISI") &&
       (!job.ada_sampel || sampleReceived(job)) &&
       (!job.proses?.tugas?.length || job.proses?.status === "DALAM_PENGUJIAN"),
   );
@@ -436,6 +450,8 @@ export default function PengujianWorkPage({
               key={`${job.sumber}-${job.id}`}
               job={job}
               view={view}
+              currentUserId={user.data?.id ?? ""}
+              currentUserRole={role}
               analysts={analystsQuery.data ?? []}
               analystsLoading={analystsQuery.isLoading}
               busy={busy}
@@ -581,6 +597,8 @@ function DashboardSummary({
 function JobCard({
   job,
   view,
+  currentUserId,
+  currentUserRole,
   analysts,
   analystsLoading,
   busy,
@@ -588,6 +606,8 @@ function JobCard({
 }: {
   job: Job;
   view: View;
+  currentUserId: string;
+  currentUserRole: string;
   analysts: AnyRow[];
   analystsLoading: boolean;
   busy: string;
@@ -990,6 +1010,8 @@ function JobCard({
         <ReportReview
           evidence={latest}
           job={job}
+          currentUserId={currentUserId}
+          currentUserRole={currentUserRole}
           busy={busy}
           execute={execute}
         />
@@ -1278,11 +1300,15 @@ function LabTaskReview({
 function ReportReview({
   evidence,
   job,
+  currentUserId,
+  currentUserRole,
   busy,
   execute,
 }: {
   evidence: AnyRow;
   job: Job;
+  currentUserId: string;
+  currentUserRole: string;
   busy: string;
   execute: (
     key: string,
@@ -1291,6 +1317,9 @@ function ReportReview({
   ) => Promise<void>;
 }) {
   const [note, setNote] = useState("");
+  const isUploader =
+    evidence.diunggah_oleh_id === currentUserId &&
+    currentUserRole !== "superadmin";
   const stage =
     evidence.status === "MENUNGGU_KETUA_KELOMPOK"
       ? "checkpoint Ketua Kelompok"
@@ -1346,24 +1375,31 @@ function ReportReview({
           className="rounded-md border bg-background px-3 py-2"
         />
       </label>
-      <div className="mt-3 flex flex-wrap gap-2">
-        <Button
-          type="button"
-          disabled={busy === `verifikasi:${evidence.id}`}
-          onClick={() => void review("SETUJU")}
-        >
-          <Check className="mr-2 h-4 w-4" />
-          Setujui · lanjutkan
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          disabled={!note.trim() || busy === `verifikasi:${evidence.id}`}
-          onClick={() => void review("PERLU_REVISI")}
-        >
-          Minta revisi
-        </Button>
-      </div>
+      {isUploader ? (
+        <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          Anda mengunggah laporan ini. Gunakan akun reviewer lain untuk
+          melanjutkan verifikasi.
+        </p>
+      ) : (
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button
+            type="button"
+            disabled={busy === `verifikasi:${evidence.id}`}
+            onClick={() => void review("SETUJU")}
+          >
+            <Check className="mr-2 h-4 w-4" />
+            Setujui · lanjutkan
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!note.trim() || busy === `verifikasi:${evidence.id}`}
+            onClick={() => void review("PERLU_REVISI")}
+          >
+            Minta revisi
+          </Button>
+        </div>
+      )}
     </section>
   );
 }
