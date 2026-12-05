@@ -354,7 +354,7 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
       isInTechnicalStage(job) &&
       (job.perconto_list?.length ?? 0) > 0 &&
       (job.proses?.tugas?.length ?? 0) > 0 &&
-      (job.perconto_list ?? []).some((sample: AnyRow) => availableAtPju(sample) > 0) &&
+      jobCanSendPlannedPerconto(job) &&
       (!job.laporan_terakhir || job.laporan_terakhir.status === "PERLU_REVISI"),
   );
   const stageByRole: Record<string, string[]> = {
@@ -397,18 +397,18 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
       owner: "PJU ADMIN / LABORATORIUM",
       icon: UsersRound,
       color: "violet",
-      summary: "Tugas, jumlah, metode, dan Analis ditetapkan untuk setiap Job.",
+      summary: "Tugas Analis dibuat, lalu perconto dan jumlah kebutuhan direncanakan untuk Job.",
       result: jobsLoading ? "Memuat antrean…" : `${waitingDistribution.length} Job siap dibagikan`,
-      next: "Job bersampel bisa dibagikan setelah perconto dicatat PILT. Job tanpa sampel dapat langsung dibagikan.",
+      next: "Rencana hanya mencadangkan jumlah perconto. Barang belum dianggap diserahkan sampai aksi serah-terima dilakukan.",
     },
     {
       title: "Serah perconto ke Lab",
       owner: "PJU ADMIN / KETUA KELOMPOK",
       icon: PackageCheck,
       color: "amber",
-      summary: "Pilih perconto dan jumlah yang diserahkan untuk Job terkait.",
+      summary: "Kirim jumlah dari rencana alokasi yang sudah dibuat di detail Job.",
       result: jobsLoading ? "Memuat antrean…" : `${waitingLabHandoff.length} Job memiliki perconto tersisa untuk diserahkan`,
-      next: "Tahap khusus LHU. Jumlah yang diserahkan dicatat per perconto dan Job, lalu Laboratorium mengonfirmasi jumlah fisik yang diterima.",
+      next: "Jumlah fisik yang dikirim dicatat terpisah; Laboratorium tetap mengonfirmasi jumlah yang diterima.",
     },
     {
       title: "Terima dan distribusikan",
@@ -568,12 +568,12 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
     },
     pembagian: {
       title: "Pembagian Job ke Analis",
-      description: "PJU Admin atau Laboratorium menetapkan parameter kerja, jumlah sampel, metode, dan Analis penanggung jawab.",
+      description: "Buat tugas Analis dan rencanakan perconto yang akan dipakai Job. Rencana mencadangkan stok, tetapi belum mencatat serah-terima fisik.",
       icon: UsersRound,
     },
     "serah-lab": {
       title: "Serah Perconto ke Laboratorium",
-      description: "PJU Admin atau Ketua Kelompok memilih perconto untuk Job dan mencatat jumlah yang diserahkan. Laboratorium mengonfirmasi penerimaan sebelum membagikannya kepada Analis.",
+      description: "Buka detail Job untuk mengirim jumlah dari rencana alokasi. Laboratorium mengonfirmasi jumlah fisik yang diterima.",
       icon: PackageCheck,
     },
     "lab-perconto": {
@@ -662,7 +662,7 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
               ? `${row.relatedJobs.length} Job terkait`
               : row.task
                 ? `${row.job.nomor_job} · ${jobTitle(row.job)} · ${row.task.analis?.nama ?? "Analis"}`
-                : `${sourceLabel(row.job)}${row.job.no_kontrak ? ` · Kontrak ${row.job.no_kontrak}` : ""}`}
+                : `${row.job.nama_proyek ? `Proyek: ${row.job.nama_proyek} · ` : ""}${sourceLabel(row.job)}${row.job.no_kontrak ? ` · Kontrak ${row.job.no_kontrak}` : ""}`}
           </p>
         </div>
       ),
@@ -830,7 +830,7 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
           initialActiveStage={initialFlowStage[view]}
           compact
           compactGridClassName="grid-cols-1 sm:grid-cols-2 xl:grid-cols-4"
-          footerNote="Dengan sampel: PILT mencatat perconto → PJU/Ketua menyerahkan ke Laboratorium → Laboratorium menerima dan membagikan ke Analis → hasil menjadi LHU. Tanpa sampel: tahap perconto dilewati dan hasil menjadi LHS."
+          footerNote="Dengan sampel: PILT mencatat perconto → PJU/Laboratorium membagikan tugas dan merencanakan jumlah perconto per Job → PJU/Ketua menyerahkan jumlah fisik ke Laboratorium → Laboratorium mengonfirmasi lalu membagikan ke Analis → hasil menjadi LHU. Tanpa sampel: tahap perconto dilewati dan hasil menjadi LHS."
         />
       )}
 
@@ -1069,8 +1069,7 @@ function JobCard({
             nama_tugas: taskName,
             parameter_uji: parameter,
             metode_uji: method,
-            jumlah: Number(quantity),
-            satuan: unit,
+            ...(!job.ada_sampel ? { jumlah: Number(quantity), satuan: unit } : {}),
             analis_id: analisId,
           }),
         }),
@@ -1168,14 +1167,22 @@ function JobCard({
                 Metode uji
                 <input value={method} onChange={(event) => setMethod(event.target.value)} maxLength={200} className="h-10 rounded-md border bg-background px-3" />
               </label>
-              <label className="grid gap-1 text-sm">
-                Jumlah *
-                <input required type="number" min="1" step="1" value={quantity} onChange={(event) => setQuantity(event.target.value)} className="h-10 rounded-md border bg-background px-3" />
-              </label>
-              <label className="grid gap-1 text-sm">
-                Satuan
-                <SatuanSelect value={unit} onChange={setUnit} />
-              </label>
+              {job.ada_sampel ? (
+                <p className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900 md:col-span-2 xl:col-span-3">
+                  Jumlah perconto untuk LHU diatur pada rencana dan serah-terima perconto. Analis mengisi jumlah yang benar-benar dikerjakan setelah menerima perconto.
+                </p>
+              ) : (
+                <>
+                  <label className="grid gap-1 text-sm">
+                    Target jumlah pekerjaan *
+                    <input required type="number" min="1" step="1" value={quantity} onChange={(event) => setQuantity(event.target.value)} className="h-10 rounded-md border bg-background px-3" />
+                  </label>
+                  <label className="grid gap-1 text-sm">
+                    Satuan target
+                    <SatuanSelect value={unit} onChange={setUnit} />
+                  </label>
+                </>
+              )}
               <div className="md:col-span-2 xl:col-span-3">
                 <Button type="submit" disabled={!analisId || busy === `bagi:${job.id}`}>
                   <UsersRound className="mr-2 h-4 w-4" />
@@ -1186,10 +1193,17 @@ function JobCard({
           )}
           <TaskList
             tasks={tasks}
+            requiresSample={Boolean(job.ada_sampel)}
             canWithdraw={showAssignmentForm && ["superadmin", "pju_admin", "laboratorium"].includes(currentUserRole.toLowerCase())}
             busy={busy}
             execute={execute}
           />
+          {job.ada_sampel && tasks.some((task) => task.status !== "DITARIK") && (
+            <PercontoAllocationPlan job={job} busy={busy} execute={execute} />
+          )}
+          {job.ada_sampel && tasks.some((task) => task.status !== "DITARIK") && (
+            <PjuLabHandoff job={job} busy={busy} execute={execute} />
+          )}
         </div>
       )}
 
@@ -1242,7 +1256,7 @@ function JobCard({
               </div>
             </form>
           )}
-          {view !== "lab-perconto" && tasks.length > 0 && <TaskList tasks={tasks} />}
+          {view !== "lab-perconto" && tasks.length > 0 && <TaskList tasks={tasks} requiresSample={Boolean(job.ada_sampel)} />}
         </div>
       )}
 
@@ -1385,7 +1399,7 @@ function SampleIntakeCard({ group, busy, execute, compact = false }: { group: Jo
                 <p className="mt-1 text-xs text-muted-foreground">
                   {dateLabel(sample.tanggal_diterima)} · diterima {sample.penerima?.nama ?? "PILT"}
                 </p>
-                {sample.keterangan && <p className="mt-2 text-sm text-muted-foreground">{sample.keterangan}</p>}
+                {sample.keterangan && !compact && <p className="mt-2 text-sm text-muted-foreground">{sample.keterangan}</p>}
               </div>
               <Button type="button" variant="outline" className={compact ? "h-8 px-3 text-xs" : undefined} onClick={() => printPercontoLabel(sample)}>
                 Cetak label
@@ -1403,112 +1417,153 @@ function SampleIntakeCard({ group, busy, execute, compact = false }: { group: Jo
 
 function PercontoStatusDetails({ sample }: { sample: AnyRow }) {
   const handoffs: AnyRow[] = sample.serah_terima_lab_list ?? [];
-  const activeHandoffs = handoffs.filter((row) => row.status !== "DITOLAK");
   const waitingHandoffs = handoffs.filter((row) => row.status === "MENUNGGU_PENERIMAAN");
   const acceptedHandoffs = handoffs.filter((row) => ["DITERIMA", "DITERIMA_SEBAGIAN"].includes(row.status));
   const legacyDistributions: AnyRow[] = (sample.distribusi_list ?? []).filter((row: AnyRow) => !row.serah_terima_lab_id);
+  const plans: AnyRow[] = sample.rencana_alokasi_list ?? [];
   const distributedRows = [
     ...handoffs.flatMap((row) => row.distribusi_perconto_list ?? []),
     ...legacyDistributions,
   ];
   const total = Number(sample.jumlah ?? 0);
+  const plannedQuantity = plans.reduce((sum, row) => sum + Number(row.jumlah_rencana ?? 0), 0);
   const waitingQuantity = waitingHandoffs.reduce((sum, row) => sum + Number(row.jumlah_dikirim ?? 0), 0);
   const acceptedQuantity = acceptedHandoffs.reduce((sum, row) => sum + Number(row.jumlah_diterima ?? 0), 0);
+  const sentQuantity = handoffs.filter((row) => row.status !== "DITOLAK").reduce((sum, row) => sum + Number(row.jumlah_dikirim ?? 0), 0);
   const distributedQuantity = distributedRows.reduce((sum, row) => sum + Number(row.jumlah ?? 0), 0);
   const legacyQuantity = legacyDistributions.reduce((sum, row) => sum + Number(row.jumlah ?? 0), 0);
   const availableQuantity = Math.max(0, total - waitingQuantity - acceptedQuantity - legacyQuantity);
+  const planRemainder = Math.max(0, plannedQuantity - waitingQuantity - acceptedQuantity - legacyQuantity);
   const acceptedByAnalyst = distributedRows
     .filter((row) => row.status === "DITERIMA")
     .reduce((sum, row) => sum + Number(row.jumlah ?? 0), 0);
   const waitingForAnalyst = Math.max(0, distributedQuantity - acceptedByAnalyst);
-  const steps: { title: string; detail: string; state: "done" | "partial" | "current" | "waiting" }[] = [
+  const analystCount = new Set(distributedRows.map((row) => row.tugas_id).filter(Boolean)).size;
+  type FlowState = "done" | "partial" | "current" | "waiting" | "planned" | "blocked";
+  const steps: { title: string; detail: string; status: string; state: FlowState }[] = [
     {
       title: "PILT menerima",
-      detail: `${total} ${sample.satuan} - ${dateLabel(sample.tanggal_diterima)}`,
+      detail: `${total} ${sample.satuan} · ${dateLabel(sample.tanggal_diterima)}`,
+      status: "Diterima",
       state: "done",
     },
     {
-      title: "Diserahkan ke Lab",
-      detail: activeHandoffs.length
-        ? `${activeHandoffs.length} serah-terima - ${waitingQuantity + acceptedQuantity} ${sample.satuan}`
-        : legacyDistributions.length
-          ? `${legacyDistributions.length} distribusi lama tercatat`
-          : handoffs.some((row) => row.status === "DITOLAK")
-            ? "Serah-terima ditolak - perlu diserahkan ulang"
-            : `${availableQuantity} ${sample.satuan} masih di PILT`,
-      state: activeHandoffs.length || legacyDistributions.length
-        ? availableQuantity > 0 ? "partial" : "done"
-        : handoffs.some((row) => row.status === "DITOLAK") ? "current" : "waiting",
+      title: "Alokasi ke Job",
+      detail: plans.length
+        ? `${plans.length} Job · ${plannedQuantity} ${sample.satuan}`
+        : "Belum ada rencana alokasi untuk Job",
+      status: plans.length ? "Direncanakan" : "Belum dialokasikan",
+      state: plans.length ? "planned" : "waiting",
     },
     {
-      title: "Lab menerima",
-      detail: acceptedQuantity > 0
-        ? `${acceptedQuantity} ${sample.satuan} diterima${waitingQuantity > 0 ? ` - ${waitingQuantity} menunggu` : ""}`
-        : waitingQuantity > 0
-          ? `${waitingQuantity} ${sample.satuan} menunggu konfirmasi`
-          : "Menunggu serah-terima",
-      state: acceptedQuantity > 0
-        ? waitingQuantity > 0 || availableQuantity > 0 ? "partial" : "done"
-        : waitingQuantity > 0 ? "current" : "waiting",
-    },
-    {
-      title: "Dibagikan ke Analis",
-      detail: distributedQuantity > 0
-        ? `${distributedQuantity} ${sample.satuan} - ${distributedRows.length} distribusi${waitingForAnalyst > 0 ? ` - ${waitingForAnalyst} menunggu Analis` : ""}`
+      title: "Serah-terima ke Lab",
+      detail: waitingQuantity > 0
+        ? `${sentQuantity} ${sample.satuan} dikirim · ${waitingQuantity} menunggu Lab · ${acceptedQuantity} diterima`
         : acceptedQuantity > 0
-          ? `${acceptedQuantity} ${sample.satuan} menunggu dibagikan`
-          : "Menunggu Lab menerima perconto",
+          ? `${sentQuantity} ${sample.satuan} dikirim · ${acceptedQuantity} diterima Lab · ${planRemainder} dari rencana belum diterima`
+          : handoffs.some((row) => row.status === "DITOLAK")
+            ? "Serah-terima ditolak; perlu dikirim ulang"
+            : plans.length
+              ? `${plannedQuantity} ${sample.satuan} direncanakan · ${availableQuantity} ${sample.satuan} masih di PILT`
+              : "Belum ada pergerakan ke Laboratorium",
+      status: waitingQuantity > 0
+        ? "Menunggu konfirmasi Lab"
+        : acceptedQuantity > 0
+          ? planRemainder > 0 ? "Sebagian diterima" : "Diterima Lab"
+          : handoffs.some((row) => row.status === "DITOLAK")
+            ? "Perlu serah ulang"
+            : plans.length ? "Perlu diserahkan" : "Belum dikirim",
+      state: waitingQuantity > 0
+        ? acceptedQuantity > 0 ? "partial" : "current"
+        : acceptedQuantity > 0
+          ? planRemainder > 0 ? "partial" : "done"
+          : handoffs.some((row) => row.status === "DITOLAK") || plans.length ? "current" : "waiting",
+    },
+    {
+      title: "Distribusi ke Analis",
+      detail: distributedQuantity > 0
+        ? `${distributedQuantity} ${sample.satuan} · ${analystCount || distributedRows.length} tugas Analis${waitingForAnalyst > 0 ? ` · ${waitingForAnalyst} menunggu konfirmasi` : ""}`
+        : acceptedQuantity > 0
+          ? `${acceptedQuantity} ${sample.satuan} tersedia di Laboratorium`
+          : waitingQuantity > 0
+          ? "Menunggu Laboratorium mengonfirmasi perconto diterima."
+            : "Belum ada perconto yang tersedia di Laboratorium",
+      status: distributedQuantity > 0
+        ? waitingForAnalyst > 0 ? "Menunggu konfirmasi Analis" : "Diterima Analis"
+        : acceptedQuantity > 0
+          ? "Siap didistribusikan"
+          : waitingQuantity > 0
+            ? "Menunggu penerimaan Lab"
+            : "Belum dimulai",
       state: distributedQuantity > 0
-        ? acceptedQuantity > distributedQuantity || waitingForAnalyst > 0 ? "partial" : "done"
-        : acceptedQuantity > 0 ? "current" : "waiting",
+        ? waitingForAnalyst > 0 ? "partial" : "done"
+        : acceptedQuantity > 0 ? "current" : waitingQuantity > 0 ? "blocked" : "waiting",
     },
   ];
-  const stateLabel = {
-    done: "Selesai",
-    partial: "Sebagian",
-    current: "Menunggu proses",
-    waiting: "Belum dimulai",
-  };
   const stateStyle = {
     done: "border-emerald-200 bg-emerald-50 text-emerald-800",
     partial: "border-amber-200 bg-amber-50 text-amber-900",
     current: "border-sky-200 bg-sky-50 text-sky-900",
     waiting: "border-muted bg-muted/30 text-muted-foreground",
+    planned: "border-indigo-200 bg-indigo-50 text-indigo-800",
+    blocked: "border-rose-200 bg-rose-50 text-rose-800",
   };
   const stateTextStyle = {
     done: "text-emerald-800",
     partial: "text-amber-900",
     current: "text-sky-900",
     waiting: "text-muted-foreground",
+    planned: "text-indigo-800",
+    blocked: "text-rose-800",
   };
 
   return (
     <div className="space-y-2">
-      <div className="overflow-x-auto pb-1">
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-1">
-          {steps.map((step, index) => (
-            <div key={step.title} className="relative min-w-0 pr-2">
-              {index < steps.length - 1 && <div className={`absolute left-5 right-0 top-2.5 hidden h-0.5 sm:block ${step.state === "done" ? "bg-emerald-300" : "bg-border"}`} />}
-              <div className="relative flex items-center gap-1.5">
-                <span className={`z-10 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[10px] font-semibold ${stateStyle[step.state]}`}>
-                  {step.state === "done" ? "✓" : index + 1}
-                </span>
-                <p className="truncate text-[11px] font-semibold">{step.title}</p>
-              </div>
-              <p className="mt-1 break-words pl-6 text-[10px] leading-4 text-muted-foreground">{step.detail}</p>
-              <p className={`mt-0.5 pl-6 text-[10px] font-medium ${stateTextStyle[step.state]}`}>
-                {stateLabel[step.state]}
-              </p>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4 xl:gap-1">
+        {steps.map((step, index) => (
+          <div key={step.title} className="relative min-w-0 pr-2">
+            {index < steps.length - 1 && (
+              <div className={`absolute left-6 right-0 top-3 hidden h-0.5 xl:block ${step.state === "done" ? "bg-emerald-300" : step.state === "planned" ? "bg-indigo-200" : "bg-border"}`} />
+            )}
+            <div className="relative flex h-6 items-center">
+              <span className={`z-10 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs font-semibold ${stateStyle[step.state]}`}>
+                {step.state === "done" ? "✓" : index + 1}
+              </span>
             </div>
-          ))}
-        </div>
+            <p className="mt-1 min-h-8 text-xs font-semibold leading-4">{step.title}</p>
+            <span className={`inline-flex max-w-full whitespace-normal rounded-full border px-2 py-0.5 text-[11px] font-medium leading-4 ${stateStyle[step.state]}`}>
+              {step.status}
+            </span>
+            <p className={`mt-1 break-words text-[11px] leading-4 ${stateTextStyle[step.state]}`}>{step.detail}</p>
+          </div>
+        ))}
       </div>
 
       <details className="rounded-md border bg-background">
         <summary className="cursor-pointer px-3 py-2 text-xs font-medium text-primary">
-          Buka rincian per Job dan Analis ({handoffs.length} serah-terima, {distributedRows.length} distribusi)
+          Rincian alokasi dan perpindahan ({plans.length} rencana Job, {handoffs.length} serah-terima, {distributedRows.length} distribusi)
         </summary>
         <div className="space-y-2 border-t p-3">
+          {sample.keterangan && <p className="rounded-md bg-muted/20 p-2 text-xs text-muted-foreground">Catatan PILT: {sample.keterangan}</p>}
+          {plans.length > 0 && (
+            <div className="rounded-md bg-indigo-50/70 p-2.5">
+              <p className="text-xs font-semibold text-indigo-950">Rencana penggunaan per Job</p>
+              <div className="mt-1 space-y-1">
+                {plans.map((plan) => {
+                  const job = plan.proses?.job_proyek ?? plan.proses?.retail_job;
+                  const name = job?.nama_job ?? job?.nama_pelanggan;
+                  return (
+                    <p key={plan.id} className="text-[11px] text-indigo-950">
+                      {job?.nomor_job ? `Job ${job.nomor_job}` : "Job belum tercatat"}{name ? ` · ${name}` : ""} · {plan.jumlah_rencana} {plan.satuan} direncanakan
+                    </p>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+          {plans.length === 0 && handoffs.length === 0 && distributedRows.length === 0 && (
+            <p className="rounded-md bg-muted/20 p-2.5 text-xs text-muted-foreground">Belum ada rencana alokasi atau perpindahan perconto untuk Job.</p>
+          )}
           {handoffs.length ? handoffs.map((handoff) => {
             const job = handoff.proses?.job_proyek ?? handoff.proses?.retail_job;
             const jobName = job?.nama_job ?? job?.nama_pelanggan;
@@ -1572,14 +1627,159 @@ function Info({ label, value }: { label: string; value: string }) {
   );
 }
 
-function availableAtPju(sample: AnyRow) {
-  const handoffReserved = (sample.serah_terima_lab_list ?? []).reduce((total: number, handoff: AnyRow) => {
-    if (handoff.status === "MENUNGGU_PENERIMAAN") return total + Number(handoff.jumlah_dikirim);
-    if (["DITERIMA", "DITERIMA_SEBAGIAN"].includes(handoff.status)) return total + Number(handoff.jumlah_diterima ?? 0);
+function processReservations(sample: AnyRow) {
+  const planned = new Map<string, number>();
+  const committed = new Map<string, number>();
+  for (const row of sample.rencana_alokasi_list ?? []) {
+    planned.set(row.proses_id, (planned.get(row.proses_id) ?? 0) + Number(row.jumlah_rencana));
+  }
+  for (const row of sample.serah_terima_lab_list ?? []) {
+    if (!row.proses_id) continue;
+    const quantity = row.status === "MENUNGGU_PENERIMAAN"
+      ? Number(row.jumlah_dikirim)
+      : ["DITERIMA", "DITERIMA_SEBAGIAN"].includes(row.status)
+        ? Number(row.jumlah_diterima ?? 0)
+        : 0;
+    committed.set(row.proses_id, (committed.get(row.proses_id) ?? 0) + quantity);
+  }
+  for (const row of sample.distribusi_list ?? []) {
+    if (row.serah_terima_lab_id || !row.proses_id) continue;
+    committed.set(row.proses_id, (committed.get(row.proses_id) ?? 0) + Number(row.jumlah));
+  }
+  return [...new Set([...planned.keys(), ...committed.keys()])].map((processId) => ({
+    processId,
+    quantity: Math.max(planned.get(processId) ?? 0, committed.get(processId) ?? 0),
+  }));
+}
+
+function availableForJob(sample: AnyRow, processId?: string | null) {
+  const reservedByOtherJobs = processReservations(sample)
+    .filter((row) => row.processId !== processId)
+    .reduce((total, row) => total + row.quantity, 0);
+  return Math.max(0, Number(sample.jumlah) - reservedByOtherJobs);
+}
+
+function usedByJob(sample: AnyRow, processId?: string | null) {
+  if (!processId) return 0;
+  const handoffs = (sample.serah_terima_lab_list ?? []).reduce((total: number, row: AnyRow) => {
+    if (row.proses_id !== processId) return total;
+    if (row.status === "MENUNGGU_PENERIMAAN") return total + Number(row.jumlah_dikirim);
+    if (["DITERIMA", "DITERIMA_SEBAGIAN"].includes(row.status)) return total + Number(row.jumlah_diterima ?? 0);
     return total;
   }, 0);
-  const legacyAnalystDispatch = (sample.distribusi_list ?? []).filter((row: AnyRow) => !row.serah_terima_lab_id).reduce((total: number, row: AnyRow) => total + Number(row.jumlah), 0);
-  return Math.max(0, Number(sample.jumlah) - handoffReserved - legacyAnalystDispatch);
+  const directDispatch = (sample.distribusi_list ?? [])
+    .filter((row: AnyRow) => !row.serah_terima_lab_id && row.proses_id === processId)
+    .reduce((total: number, row: AnyRow) => total + Number(row.jumlah), 0);
+  return handoffs + directDispatch;
+}
+
+function jobCanSendPlannedPerconto(job: Job) {
+  const processId = job.proses?.id;
+  const samples: AnyRow[] = job.perconto_list ?? [];
+  return (job.proses?.rencana_perconto_list ?? []).some((plan: AnyRow) => {
+    const sample = samples.find((row) => row.id === plan.perconto_id);
+    return sample && Number(plan.jumlah_rencana) > usedByJob(sample, processId) + 0.0005;
+  });
+}
+
+function PercontoAllocationPlan({ job, busy, execute }: { job: Job; busy: string; execute: (key: string, action: () => Promise<unknown>, message: string) => Promise<void> }) {
+  const savedPlans: AnyRow[] = job.proses?.rencana_perconto_list ?? [];
+  const savedSignature = JSON.stringify(savedPlans.map((row) => ({ perconto_id: row.perconto_id, jumlah_rencana: Number(row.jumlah_rencana) })));
+  const [rows, setRows] = useState<Array<{ perconto_id: string; jumlah_rencana: string }>>(() =>
+    savedPlans.map((row) => ({ perconto_id: row.perconto_id, jumlah_rencana: String(row.jumlah_rencana) })),
+  );
+  const [sampleId, setSampleId] = useState("");
+  const [quantity, setQuantity] = useState("1");
+  const processId = job.proses?.id;
+  const samples: AnyRow[] = job.perconto_list ?? [];
+
+  useEffect(() => {
+    setRows(savedPlans.map((row) => ({ perconto_id: row.perconto_id, jumlah_rencana: String(row.jumlah_rencana) })));
+  }, [job.id, savedSignature]);
+
+  const selectedSample = samples.find((sample) => sample.id === sampleId);
+  const selectedAvailable = selectedSample ? availableForJob(selectedSample, processId) : 0;
+  const canAdd = Boolean(selectedSample) && Number(quantity) > 0 && Number(quantity) <= selectedAvailable && !rows.some((row) => row.perconto_id === sampleId);
+  const savingKey = `rencana-perconto:${job.id}`;
+
+  function addSample(event: FormEvent) {
+    event.preventDefault();
+    if (!selectedSample || !canAdd) return;
+    setRows((current) => [...current, { perconto_id: sampleId, jumlah_rencana: quantity }]);
+    setSampleId("");
+    setQuantity("1");
+  }
+
+  async function savePlan() {
+    await execute(
+      savingKey,
+      () => requestHrisApi(`/api/pengujian/jobs/${job.sumber}/${job.id}/rencana-perconto`, {
+        method: "PUT",
+        body: JSON.stringify({ perconto_list: rows.map((row) => ({ perconto_id: row.perconto_id, jumlah_rencana: Number(row.jumlah_rencana) })) }),
+      }),
+      "Rencana perconto tersimpan. Stok dicadangkan untuk Job ini; serah-terima fisik belum dicatat.",
+    );
+  }
+
+  return (
+    <section className="rounded-xl border border-sky-200 bg-sky-50/40 p-4">
+      <div>
+        <h3 className="font-semibold">Rencanakan perconto untuk Job ini</h3>
+        <p className="mt-1 text-sm text-muted-foreground">Pilih jenis perconto dan jumlah kebutuhan. Ini mencadangkan stok untuk Job, belum berarti barang sudah dikirim ke Laboratorium.</p>
+      </div>
+      {samples.length === 0 ? (
+        <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">PILT belum mencatat perconto pada proyek/order ini.</p>
+      ) : (
+        <>
+          {rows.length > 0 && (
+            <div className="mt-3 divide-y rounded-lg border bg-background">
+              {rows.map((row) => {
+                const sample = samples.find((item) => item.id === row.perconto_id);
+                const maxForJob = sample ? availableForJob(sample, processId) : Number(row.jumlah_rencana);
+                return (
+                  <div key={row.perconto_id} className="grid gap-3 p-3 sm:grid-cols-[1fr_10rem_auto] sm:items-center">
+                    <div className="min-w-0">
+                      <p className="font-medium">{sample?.nomor_perconto ?? "Perconto tidak ditemukan"} · {sample?.sifat_perconto ?? ""}</p>
+                      <p className="text-xs text-muted-foreground">Untuk Job ini tersedia hingga {maxForJob} {sample?.satuan ?? ""}; sudah termasuk alokasi Job ini.</p>
+                    </div>
+                    <label className="grid gap-1 text-xs text-muted-foreground">
+                      Jumlah rencana ({sample?.satuan ?? "satuan"})
+                      <input type="number" min="0.001" step="0.001" max={maxForJob} value={row.jumlah_rencana} onChange={(event) => setRows((current) => current.map((item) => item.perconto_id === row.perconto_id ? { ...item, jumlah_rencana: event.target.value } : item))} className="h-9 rounded-md border bg-background px-2 text-sm text-foreground" />
+                    </label>
+                    <Button type="button" variant="outline" onClick={() => setRows((current) => current.filter((item) => item.perconto_id !== row.perconto_id))}>Hapus</Button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          <form onSubmit={addSample} className="mt-3 grid gap-3 rounded-lg border bg-background p-3 sm:grid-cols-[1fr_10rem_auto] sm:items-end">
+            <label className="grid gap-1 text-sm">
+              Tambahkan perconto
+              <select value={sampleId} onChange={(event) => { setSampleId(event.target.value); const selected = samples.find((item) => item.id === event.target.value); if (selected) setQuantity(String(Math.min(1, availableForJob(selected, processId)))); }} className="h-10 rounded-md border bg-background px-3">
+                <option value="">Pilih perconto</option>
+                {samples.map((sample) => {
+                  const available = availableForJob(sample, processId);
+                  const alreadyAdded = rows.some((row) => row.perconto_id === sample.id);
+                  return <option key={sample.id} value={sample.id} disabled={available <= 0 || alreadyAdded}>{sample.nomor_perconto} · {sample.sifat_perconto} · tersedia {available} {sample.satuan}{alreadyAdded ? " · sudah direncanakan" : ""}</option>;
+                })}
+              </select>
+            </label>
+            <label className="grid gap-1 text-sm">
+              Jumlah kebutuhan
+              <input type="number" min="0.001" step="0.001" max={selectedAvailable || undefined} value={quantity} onChange={(event) => setQuantity(event.target.value)} className="h-10 rounded-md border bg-background px-3" />
+            </label>
+            <Button type="submit" variant="outline" disabled={!canAdd}>Tambahkan</Button>
+          </form>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-xs text-muted-foreground">Sisa stok yang dicadangkan tidak dapat direncanakan untuk Job lain.</p>
+            <Button type="button" onClick={() => void savePlan()} disabled={busy === savingKey || rows.some((row) => !Number(row.jumlah_rencana) || Number(row.jumlah_rencana) <= 0)}>
+              Simpan rencana perconto
+            </Button>
+          </div>
+        </>
+      )}
+    </section>
+  );
 }
 
 function PjuLabHandoff({ job, busy, execute }: { job: Job; busy: string; execute: (key: string, action: () => Promise<unknown>, message: string) => Promise<void> }) {
@@ -1588,8 +1788,13 @@ function PjuLabHandoff({ job, busy, execute }: { job: Job; busy: string; execute
   const [note, setNote] = useState("");
   const samples = job.perconto_list ?? [];
   const handoffs: AnyRow[] = job.proses?.serah_terima_lab_list ?? [];
+  const processId = job.proses?.id;
+  const plannedRows: AnyRow[] = job.proses?.rencana_perconto_list ?? [];
+  const selectedPlan = plannedRows.find((row) => row.perconto_id === sampleId);
   const selected = samples.find((sample) => sample.id === sampleId);
-  const selectedAvailable = selected ? availableAtPju(selected) : undefined;
+  const selectedAvailable = selectedPlan && selected
+    ? Math.max(0, Number(selectedPlan.jumlah_rencana) - usedByJob(selected, processId))
+    : 0;
 
   async function handoff(event: FormEvent) {
     event.preventDefault();
@@ -1613,8 +1818,8 @@ function PjuLabHandoff({ job, busy, execute }: { job: Job; busy: string; execute
   return (
     <section className="rounded-xl border border-sky-200 bg-sky-50/40 p-4">
       <div>
-        <h3 className="font-semibold">Serah-terima perconto untuk {jobTitle(job)}</h3>
-        <p className="mt-1 text-sm text-muted-foreground">Pilih perconto dan jumlah yang secara fisik diserahkan ke Laboratorium untuk Job ini.</p>
+        <h3 className="font-semibold">Serahkan perconto ke Laboratorium</h3>
+        <p className="mt-1 text-sm text-muted-foreground">Kirim jumlah dari rencana yang sudah disimpan. Laboratorium tetap mencatat jumlah fisik yang diterima.</p>
       </div>
       {handoffs.length > 0 && (
         <div className="mt-3 divide-y rounded-lg border bg-white">
@@ -1629,18 +1834,26 @@ function PjuLabHandoff({ job, busy, execute }: { job: Job; busy: string; execute
           ))}
         </div>
       )}
-      <form onSubmit={handoff} className="mt-3 grid gap-3 rounded-lg border bg-white p-3 md:grid-cols-[1.5fr_1fr_1fr_auto] md:items-end">
+      {!plannedRows.length ? (
+        <p className="mt-3 rounded-lg bg-white p-3 text-sm text-muted-foreground">
+          Simpan rencana alokasi perconto terlebih dahulu. <Link className="font-medium text-primary underline" href={jobDetailHref(job, "pembagian")}>Buka tahap Pembagian Tugas</Link>. Rencana belum mencatat barang diserahkan.
+        </p>
+      ) : <form onSubmit={handoff} className="mt-3 grid gap-3 rounded-lg border bg-white p-3 md:grid-cols-[1.5fr_1fr_1fr_auto] md:items-end">
         <label className="grid gap-1 text-sm">
           Perconto *
-          <select required value={sampleId} onChange={(event) => setSampleId(event.target.value)} className="h-10 rounded-md border bg-background px-3">
+          <select required value={sampleId} onChange={(event) => {
+            const nextId = event.target.value;
+            setSampleId(nextId);
+            const nextPlan = plannedRows.find((row) => row.perconto_id === nextId);
+            const nextSample = samples.find((row) => row.id === nextId);
+            const remaining = nextPlan && nextSample ? Math.max(0, Number(nextPlan.jumlah_rencana) - usedByJob(nextSample, processId)) : 0;
+            setQuantity(String(Math.min(1, remaining)));
+          }} className="h-10 rounded-md border bg-background px-3">
             <option value="">Pilih perconto</option>
-            {samples.map((sample: AnyRow) => {
-              const available = availableAtPju(sample);
-              return (
-                <option key={sample.id} value={sample.id} disabled={available <= 0}>
-                  {sample.nomor_perconto} · {sample.sifat_perconto} · sisa {available} {sample.satuan}
-                </option>
-              );
+            {plannedRows.map((plan: AnyRow) => {
+              const sample = samples.find((item) => item.id === plan.perconto_id) ?? plan.perconto;
+              const remaining = sample ? Math.max(0, Number(plan.jumlah_rencana) - usedByJob(sample, processId)) : 0;
+              return <option key={plan.perconto_id} value={plan.perconto_id} disabled={remaining <= 0}>{sample?.nomor_perconto} · rencana {plan.jumlah_rencana} {plan.satuan} · sisa untuk diserahkan {remaining} {plan.satuan}</option>;
             })}
           </select>
         </label>
@@ -1652,10 +1865,10 @@ function PjuLabHandoff({ job, busy, execute }: { job: Job; busy: string; execute
           Catatan
           <input maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} className="h-10 rounded-md border bg-background px-3" />
         </label>
-        <Button type="submit" disabled={!sampleId || busy === `serah-lab:${job.id}`}>
+        <Button type="submit" disabled={!sampleId || !selectedAvailable || Number(quantity) > Number(selectedAvailable) || busy === `serah-lab:${job.id}`}>
           <PackageCheck className="mr-2 h-4 w-4" /> Serahkan ke Lab
         </Button>
-      </form>
+      </form>}
       {samples.length === 0 && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">PILT belum mencatat perconto untuk proyek/order ini.</p>}
     </section>
   );
@@ -1818,11 +2031,13 @@ function PercontoDispatch({ task, handoffs, busy, execute }: { task: AnyRow; han
 
 function TaskList({
   tasks,
+  requiresSample = false,
   canWithdraw = false,
   busy = "",
   execute,
 }: {
   tasks: AnyRow[];
+  requiresSample?: boolean;
   canWithdraw?: boolean;
   busy?: string;
   execute?: (key: string, action: () => Promise<unknown>, message: string) => Promise<void>;
@@ -1852,7 +2067,7 @@ function TaskList({
           </div>
           <p className="text-sm">{task.analis?.nama ?? "Analis tidak diketahui"}</p>
           <p className="text-sm text-muted-foreground">
-            {task.jumlah} {task.satuan} · {statusLabel(task.status)}
+            {requiresSample ? taskSampleQuantityLabel(task) : `${task.jumlah} ${task.satuan}`} · {statusLabel(task.status)}
           </p>
           {task.jumlah_dikerjakan != null && (
             <p className="text-xs text-emerald-700">
@@ -1878,6 +2093,17 @@ function TaskList({
       ))}
     </div>
   );
+}
+
+function taskSampleQuantityLabel(task: AnyRow) {
+  const distributions: AnyRow[] = task.distribusi_perconto_list ?? [];
+  if (!distributions.length) return "Jumlah mengikuti distribusi perconto";
+  const totals = new Map<string, number>();
+  distributions.forEach((distribution) => {
+    const unit = String(distribution.satuan || "Satuan tidak diketahui");
+    totals.set(unit, (totals.get(unit) ?? 0) + Number(distribution.jumlah || 0));
+  });
+  return `Perconto: ${Array.from(totals, ([unit, amount]) => `${amount} ${unit}`).join(", ")}`;
 }
 
 function WithdrawTaskControl({
@@ -2020,7 +2246,8 @@ function AnalystTask({
           <h3 className="font-medium">{task.nama_tugas}</h3>
           <p className="mt-1 text-sm text-muted-foreground">
             {task.parameter_uji || "Parameter tidak dicantumkan"}
-            {task.metode_uji ? ` · ${task.metode_uji}` : ""} · {task.jumlah} {task.satuan}
+            {task.metode_uji ? ` · ${task.metode_uji}` : ""}
+            {requiresSample ? " · Jumlah mengikuti perconto yang diterima" : ` · Target ${task.jumlah} ${task.satuan}`}
           </p>
         </div>
         <span className="rounded-full bg-muted px-3 py-1 text-xs">{statusLabel(task.status)}</span>
@@ -2274,7 +2501,7 @@ function JobDetail({ job }: { job: Job }) {
       )}
       <div className="rounded-xl border p-4">
         <h3 className="font-semibold">Tugas dan hasil Analis</h3>
-        {tasks.length ? <TaskList tasks={tasks} /> : <p className="mt-2 text-sm text-muted-foreground">Belum ada tugas yang tercatat.</p>}
+        {tasks.length ? <TaskList tasks={tasks} requiresSample={Boolean(job.ada_sampel)} /> : <p className="mt-2 text-sm text-muted-foreground">Belum ada tugas yang tercatat.</p>}
       </div>
       <div className="rounded-xl border p-4">
         <h3 className="font-semibold">LHU / LHS dan verifikasi</h3>
