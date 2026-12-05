@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Ban, CircleDollarSign, Eye, FileCheck2, Landmark, LoaderCircle, Plus, ReceiptText, Scale, Trash2, Upload } from "lucide-react";
+import { Ban, CircleDollarSign, Eye, FileCheck2, FileText, Landmark, LoaderCircle, Plus, ReceiptText, Scale, Trash2, Upload } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent } from "@/components/ui/card";

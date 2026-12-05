@@ -84,6 +84,7 @@ const sections = [
       { href: "/dashboard/pengujian", label: "Ringkasan Pengujian", icon: Gauge, roles: ["superadmin", "pilt", "pilt_penerimaan_sampel", "pju_admin", "laboratorium", "analis", "ketua_kelompok", "koordinator", "pimpinan"] },
       { href: "/dashboard/pengujian/sampel", label: "Penerimaan Sampel", icon: PackageCheck, roles: ["superadmin", "pilt", "pilt_penerimaan_sampel"] },
       { href: "/dashboard/pengujian/pembagian", label: "Pembagian Job", icon: ClipboardCheck, roles: ["superadmin", "pju_admin", "laboratorium"] },
+      { href: "/dashboard/pengujian/serah-lab", label: "Serah Perconto ke Lab", icon: PackageCheck, roles: ["superadmin", "pju_admin", "ketua_kelompok"] },
       { href: "/dashboard/pengujian/tugas-analis", label: "Tugas Analis", icon: FileClock, roles: ["superadmin", "analis"] },
       { href: "/dashboard/pengujian/laboratorium", label: "Pemeriksaan Laboratorium", icon: FileText, roles: ["superadmin", "laboratorium"] },
       { href: "/dashboard/pengujian/verifikasi", label: "Verifikasi LHU / LHS", icon: ClipboardCheck, roles: ["superadmin", "ketua_kelompok", "koordinator", "pimpinan"] },
@@ -135,6 +136,7 @@ const allowedPath: Record<string, string[]> = {
   "/dashboard/pengujian": ["superadmin", "pilt", "pilt_penerimaan_sampel", "pju_admin", "laboratorium", "analis", "ketua_kelompok", "koordinator", "pimpinan"],
   "/dashboard/pengujian/sampel": ["superadmin", "pilt", "pilt_penerimaan_sampel"],
   "/dashboard/pengujian/pembagian": ["superadmin", "pju_admin", "laboratorium"],
+  "/dashboard/pengujian/serah-lab": ["superadmin", "pju_admin", "ketua_kelompok"],
   "/dashboard/pengujian/tugas-analis": ["superadmin", "analis"],
   "/dashboard/pengujian/laboratorium": ["superadmin", "laboratorium"],
   "/dashboard/pengujian/verifikasi": ["superadmin", "ketua_kelompok", "koordinator", "pimpinan"],
@@ -247,7 +249,7 @@ export default function Sidebar({ collapsed, open, onToggle, role = "", accesses
     if (match === "/dashboard/dana-operasional" && nextRole === "koordinator") return isGeneralCoordinator;
     if (match === "/dashboard/retail") {
       if (["superadmin", "keuangan", "keu_billing", "keu_bendahara", "keu_bendahara_pengeluaran", "keu_karwas"].includes(nextRole)) return true;
-      if (["pilt", "pju_admin", "laboratorium", "analis", "ketua_kelompok"].includes(nextRole) && Boolean(currentUser.data?.unitKerjaId)) return true;
+      if (["pilt", "pju_admin", "laboratorium", "analis", "ketua_kelompok"].includes(nextRole) && Boolean(currentUser.data?.unitKerja)) return true;
       if (nextRole === "koordinator" && currentUser.data?.unitKerjaKode === "ORG-UMUM") return true;
       return ["koordinator", "subkoor"].includes(nextRole) && currentUser.data?.role?.toLowerCase() !== "superadmin" && currentUser.data?.canManageRetail === true;
     }
