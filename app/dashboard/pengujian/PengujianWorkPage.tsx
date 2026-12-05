@@ -27,6 +27,12 @@ import {
   uploadHrisFile,
 } from "@/lib/hris/api";
 import { useCurrentUser } from "@/lib/api/hooks";
+import { SatuanSelect } from "@/lib/pengujian/satuan";
+import {
+  WorkflowDiagram,
+  type WorkflowAction,
+  type WorkflowStage,
+} from "@/components/common/WorkflowDiagram";
 
 type View =
   | "dashboard"
@@ -56,62 +62,6 @@ type Job = {
   proses?: AnyRow | null;
   laporan_terakhir?: AnyRow | null;
 };
-
-const navItems: { view: View; label: string; href: string; roles: string[] }[] =
-  [
-    {
-      view: "dashboard",
-      label: "Ringkasan",
-      href: "/dashboard/pengujian",
-      roles: [
-        "superadmin",
-        "pilt",
-        "pilt_penerimaan_sampel",
-        "pju_admin",
-        "laboratorium",
-        "analis",
-        "ketua_kelompok",
-        "koordinator",
-        "pimpinan",
-      ],
-    },
-    {
-      view: "sampel",
-      label: "Penerimaan Sampel",
-      href: "/dashboard/pengujian/sampel",
-      roles: ["superadmin", "pilt", "pilt_penerimaan_sampel"],
-    },
-    {
-      view: "pembagian",
-      label: "Pembagian Job",
-      href: "/dashboard/pengujian/pembagian",
-      roles: ["superadmin", "pju_admin", "laboratorium"],
-    },
-    {
-      view: "serah-lab",
-      label: "Serah Perconto ke Lab",
-      href: "/dashboard/pengujian/serah-lab",
-      roles: ["superadmin", "pju_admin", "ketua_kelompok"],
-    },
-    {
-      view: "analis",
-      label: "Tugas Analis",
-      href: "/dashboard/pengujian/tugas-analis",
-      roles: ["superadmin", "analis"],
-    },
-    {
-      view: "laboratorium",
-      label: "Pemeriksaan Laboratorium",
-      href: "/dashboard/pengujian/laboratorium",
-      roles: ["superadmin", "laboratorium"],
-    },
-    {
-      view: "verifikasi",
-      label: "Verifikasi LHU / LHS",
-      href: "/dashboard/pengujian/verifikasi",
-      roles: ["superadmin", "ketua_kelompok", "koordinator", "pimpinan"],
-    },
-  ];
 
 function rowsOf(value: unknown): AnyRow[] {
   let current: any = value;
@@ -257,7 +207,6 @@ export default function PengujianWorkPage({
     enabled: view === "pembagian" || view === "laboratorium",
   });
   const jobs = jobsQuery.data ?? [];
-  const visibleNav = navItems.filter((item) => item.roles.includes(role));
   const selectedJob = jobs.find(
     (job) =>
       job.id === jobId && job.sumber.toLowerCase() === source?.toLowerCase(),
@@ -282,13 +231,13 @@ export default function PengujianWorkPage({
       isInTechnicalStage(job) &&
       (job.perconto_list?.length ?? 0) > 0 &&
       (job.proses?.tugas?.length ?? 0) > 0 &&
+      (job.perconto_list ?? []).some((sample: AnyRow) => availableAtPju(sample) > 0) &&
       (!job.laporan_terakhir || job.laporan_terakhir.status === "PERLU_REVISI"),
   );
   const stageByRole: Record<string, string[]> = {
     ketua_kelompok: ["MENUNGGU_KETUA_KELOMPOK"],
     koordinator: ["MENUNGGU_L1"],
-    pimpinan: ["MENUNGGU_L2"],
-    superadmin: ["MENUNGGU_KETUA_KELOMPOK", "MENUNGGU_L1", "MENUNGGU_L2"],
+    superadmin: ["MENUNGGU_KETUA_KELOMPOK", "MENUNGGU_L1"],
   };
   const waitingVerification = jobs.filter((job) =>
     (stageByRole[role] ?? []).includes(reportStatus(job)),
@@ -298,6 +247,137 @@ export default function PengujianWorkPage({
       job.proses?.status === "SIAP_PENERBITAN_LAPORAN" &&
       ["BELUM_DIAJUKAN", "PERLU_REVISI"].includes(reportStatus(job)),
   );
+  const tasks = activeJobs.flatMap((job) => job.proses?.tugas ?? []);
+  const waitingLabReceiptCount = activeJobs.reduce(
+    (total, job) =>
+      total +
+      (job.proses?.serah_terima_lab_list ?? []).filter(
+        (handoff: AnyRow) => handoff.status === "MENUNGGU_PENERIMAAN",
+      ).length,
+    0,
+  );
+  const waitingLabDistributionCount = activeJobs.reduce(
+    (total, job) =>
+      total +
+      (job.proses?.tugas ?? []).filter(
+        (task: AnyRow) =>
+          job.ada_sampel &&
+          task.status === "DITUGASKAN" &&
+          !(task.distribusi_perconto_list ?? []).length,
+      ).length,
+    0,
+  );
+  const analystActiveTaskCount = tasks.filter((task: AnyRow) =>
+    ["DITUGASKAN", "DALAM_ANALISIS", "PERLU_PERBAIKAN"].includes(task.status),
+  ).length;
+  const labReviewTaskCount = tasks.filter(
+    (task: AnyRow) => task.status === "MENUNGGU_PEMERIKSAAN_LAB",
+  ).length;
+  const sampleJobCount = activeJobs.filter((job) => job.ada_sampel).length;
+  const noSampleJobCount = activeJobs.filter((job) => job.ada_sampel === false).length;
+  const canOpen = (allowedRoles: string[]) =>
+    role === "superadmin" || allowedRoles.includes(role);
+  const flowAction = (
+    allowedRoles: string[],
+    destination: View,
+    label: string,
+    href: string,
+  ): WorkflowAction | undefined =>
+    canOpen(allowedRoles) && view !== destination ? { label, href } : undefined;
+  const flowStages: WorkflowStage[] = [
+    {
+      title: "Job aktif dan jalur hasil",
+      owner: "PILT / PEMILIK JOB",
+      icon: Activity,
+      color: "sky",
+      summary: "Job proyek atau retail masuk proses teknis setelah diaktifkan.",
+      result: jobsQuery.isLoading ? "Memuat antrean…" : `${activeJobs.length} Job aktif · ${sampleJobCount} jalur LHU · ${noSampleJobCount} jalur LHS`,
+      next: "Tentukan kebutuhan sampel pada Job. Dengan sampel, laporan akhirnya LHU; tanpa sampel, proses langsung menuju LHS.",
+    },
+    {
+      title: "Penerimaan perconto",
+      owner: "PILT",
+      icon: PackageCheck,
+      color: "sky",
+      summary: "PILT mencatat jenis, jumlah, satuan, kondisi, dan tanggal perconto diterima.",
+      result: jobsQuery.isLoading ? "Memuat antrean…" : `${waitingSample.length} Job pada antrean PILT`,
+      next: "Tahap ini hanya berlaku untuk Job dengan sampel. Job tanpa sampel melewati penerimaan perconto dan tetap memakai alur LHS.",
+    },
+    {
+      title: "Pembagian tugas",
+      owner: "PJU ADMIN / LABORATORIUM",
+      icon: UsersRound,
+      color: "violet",
+      summary: "Tugas, jumlah, metode, dan Analis ditetapkan untuk setiap Job.",
+      result: jobsQuery.isLoading ? "Memuat antrean…" : `${waitingDistribution.length} Job siap dibagikan`,
+      next: "Job bersampel bisa dibagikan setelah perconto dicatat PILT. Job tanpa sampel dapat langsung dibagikan.",
+    },
+    {
+      title: "Serah perconto ke Lab",
+      owner: "PJU ADMIN / KETUA KELOMPOK",
+      icon: PackageCheck,
+      color: "amber",
+      summary: "Pilih perconto dan jumlah yang diserahkan untuk Job terkait.",
+      result: jobsQuery.isLoading ? "Memuat antrean…" : `${waitingLabHandoff.length} Job memiliki perconto tersisa untuk diserahkan`,
+      next: "Tahap khusus LHU. Jumlah yang diserahkan dicatat per perconto dan Job, lalu Laboratorium mengonfirmasi jumlah fisik yang diterima.",
+    },
+    {
+      title: "Terima dan distribusikan",
+      owner: "LABORATORIUM",
+      icon: FlaskConical,
+      color: "indigo",
+      summary: "Laboratorium mengonfirmasi penerimaan perconto dan membagikannya ke tugas Analis.",
+      result: jobsQuery.isLoading ? "Memuat antrean…" : `${waitingLabReceiptCount} serah-terima menunggu · ${waitingLabDistributionCount} tugas menunggu distribusi`,
+      next: "Analis belum dapat memulai tugas sampel sebelum distribusi diterima. Job tanpa sampel melewati tahap ini.",
+    },
+    {
+      title: "Analisis dan kirim hasil",
+      owner: "ANALIS",
+      icon: Beaker,
+      color: "violet",
+      summary: "Analis mengerjakan tugas dan mencatat jumlah aktual sebelum mengirim hasil.",
+      result: jobsQuery.isLoading ? "Memuat antrean…" : `${analystActiveTaskCount} tugas aktif`,
+      next: "Jumlah aktual harus sesuai satuan dan tidak melebihi jumlah yang ditugaskan atau diterima. Hasil diteruskan ke Laboratorium.",
+    },
+    {
+      title: "Periksa dan susun laporan",
+      owner: "LABORATORIUM",
+      icon: ClipboardCheck,
+      color: "indigo",
+      summary: "Laboratorium memeriksa hasil tiap Analis, lalu menyusun draf laporan Job.",
+      result: jobsQuery.isLoading ? "Memuat antrean…" : `${labReviewTaskCount} hasil menunggu pemeriksaan · ${readyReport.length} Job siap dibuatkan laporan`,
+      next: "Hasil Analis yang belum disetujui perlu dikembalikan atau diperbaiki. Setelah semua hasil disetujui, Laboratorium mengajukan LHU/LHS.",
+    },
+    {
+      title: "Verifikasi laporan final",
+      owner: "KETUA KELOMPOK → KOORDINATOR",
+      icon: ShieldCheck,
+      color: "emerald",
+      summary: "Ketua Kelompok memeriksa laporan, lalu Koordinator memberikan verifikasi final.",
+      result: jobsQuery.isLoading ? "Memuat antrean…" : `${waitingVerification.length} laporan menunggu role aktif`,
+      next: "Setelah verifikasi Koordinator, laporan menjadi bukti hasil final. Persetujuan L2 Pimpinan tidak digunakan pada alur saat ini.",
+    },
+  ];
+  const flowActions: (WorkflowAction | undefined)[] = [
+    undefined,
+    flowAction(["pilt", "pilt_penerimaan_sampel"], "sampel", "Buka antrean PILT", "/dashboard/pengujian/sampel"),
+    flowAction(["pju_admin", "laboratorium"], "pembagian", "Buka pembagian Job", "/dashboard/pengujian/pembagian"),
+    flowAction(["pju_admin", "ketua_kelompok"], "serah-lab", "Buka serah perconto", "/dashboard/pengujian/serah-lab"),
+    flowAction(["laboratorium"], "laboratorium", "Buka antrean Lab", "/dashboard/pengujian/laboratorium"),
+    flowAction(["analis"], "analis", "Buka tugas Analis", "/dashboard/pengujian/tugas-analis"),
+    flowAction(["laboratorium"], "laboratorium", "Buka pemeriksaan Lab", "/dashboard/pengujian/laboratorium"),
+    flowAction(["ketua_kelompok", "koordinator"], "verifikasi", "Buka verifikasi", "/dashboard/pengujian/verifikasi"),
+  ];
+  const initialFlowStage: Record<View, number> = {
+    dashboard: 0,
+    sampel: 1,
+    pembagian: 2,
+    "serah-lab": 3,
+    analis: 5,
+    laboratorium: labReviewTaskCount + readyReport.length > 0 ? 6 : 4,
+    verifikasi: 7,
+    detail: 0,
+  };
 
   const filteredJobs = useMemo(() => {
     if (view === "sampel") return waitingSample;
@@ -400,7 +480,7 @@ export default function PengujianWorkPage({
     verifikasi: {
       title: "Verifikasi LHU / LHS",
       description:
-        "Saat ini laporan melewati checkpoint Ketua Kelompok dan review final Koordinator. L2 Pimpinan dapat diaktifkan kembali sesuai kebijakan.",
+        "Laporan diperiksa Ketua Kelompok lalu diverifikasi final oleh Koordinator. Persetujuan L2 Pimpinan dilewati pada alur saat ini.",
       icon: ShieldCheck,
     },
     detail: {
@@ -447,21 +527,6 @@ export default function PengujianWorkPage({
         </Button>
       </header>
 
-      <nav
-        aria-label="Halaman Pengujian"
-        className="flex gap-2 overflow-x-auto pb-1"
-      >
-        {visibleNav.map((item) => (
-          <Link
-            key={item.href}
-            href={item.href}
-            className={`whitespace-nowrap rounded-full border px-4 py-2 text-sm transition ${item.view === view ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-muted"}`}
-          >
-            {item.label}
-          </Link>
-        ))}
-      </nav>
-
       {feedback && (
         <Alert variant={feedback.type === "error" ? "destructive" : "default"}>
           <AlertDescription>{feedback.text}</AlertDescription>
@@ -484,6 +549,18 @@ export default function PengujianWorkPage({
           </CardContent>
         </Card>
       )}
+
+      <WorkflowDiagram
+        key={view}
+        title="Alur pengujian Job"
+        description="Ikuti urutan kerja, lihat antrean pada tiap tahap, dan buka halaman yang sesuai dengan role Anda. Setiap Job dapat berjalan pada tahap yang berbeda."
+        stages={flowStages}
+        actions={flowActions}
+        initialActiveStage={initialFlowStage[view]}
+        compact
+        compactGridClassName="grid-cols-1 sm:grid-cols-2 xl:grid-cols-4"
+        footerNote="Dengan sampel: PILT mencatat perconto → PJU/Ketua menyerahkan ke Laboratorium → Laboratorium menerima dan membagikan ke Analis → hasil menjadi LHU. Tanpa sampel: tahap perconto dilewati dan hasil menjadi LHS. Antrean menyesuaikan lingkup akses role aktif."
+      />
 
       {view === "dashboard" && (
         <DashboardSummary jobs={jobs} loading={jobsQuery.isLoading} role={role} />
@@ -600,7 +677,7 @@ function DashboardSummary({
         ),
       ).length,
       href: "/dashboard/pengujian/verifikasi",
-      roles: ["superadmin", "ketua_kelompok", "koordinator", "pimpinan"],
+      roles: ["superadmin", "ketua_kelompok", "koordinator"],
       icon: ShieldCheck,
     },
   ];
@@ -626,36 +703,6 @@ function DashboardSummary({
           </Link>
         ))}
       </div>
-      <section className="rounded-2xl border bg-card p-6 shadow-sm">
-        <h2 className="font-semibold">Satu alur untuk dua jenis layanan</h2>
-        <p className="mt-2 max-w-4xl text-sm leading-6 text-muted-foreground">
-          RO biasa dan RO retail masuk antrean teknis yang sama. Job dengan
-          sampel menjalani penerimaan sampel, lalu pembagian dan analisis. Job
-          tanpa sampel melewati intake sampel. Keduanya menghasilkan LHU (dengan
-          sampel) atau LHS (tanpa sampel), kemudian melewati checkpoint Ketua
-          Kelompok dan review final Koordinator. Verifikasi L2 Pimpinan tidak
-          diwajibkan untuk saat ini.
-        </p>
-        <div className="mt-5 grid gap-3 md:grid-cols-5">
-          {[
-            ["01", "PILT", "Penerimaan sampel bila ada"],
-            ["02", "PJU / Laboratorium", "Pembagian tugas ke Analis"],
-            ["03", "Analis", "Analisis dan kirim hasil"],
-            ["04", "Laboratorium", "Pemeriksaan dan susun LHU/LHS"],
-            ["05", "Ketua Kelompok → Koordinator", "Koordinator menyetujui final"],
-          ].map(([number, title, detail]) => (
-            <div key={number} className="rounded-xl border bg-muted/20 p-4">
-              <span className="text-xs font-semibold text-primary">
-                {number}
-              </span>
-              <p className="mt-2 text-sm font-semibold">{title}</p>
-              <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                {detail}
-              </p>
-            </div>
-          ))}
-        </div>
-      </section>
     </>
   );
 }
@@ -689,7 +736,7 @@ function JobCard({
   const [parameter, setParameter] = useState("");
   const [method, setMethod] = useState("");
   const [quantity, setQuantity] = useState("1");
-  const [unit, setUnit] = useState("SAMPEL");
+  const [unit, setUnit] = useState("Sampel");
   const [analisId, setAnalisId] = useState("");
   const [reportNumber, setReportNumber] = useState("");
   const [reportDate, setReportDate] = useState(dateToday());
@@ -884,12 +931,7 @@ function JobCard({
               </label>
               <label className="grid gap-1 text-sm">
                 Satuan
-                <input
-                  value={unit}
-                  onChange={(event) => setUnit(event.target.value)}
-                  maxLength={40}
-                  className="h-10 rounded-md border bg-background px-3"
-                />
+                <SatuanSelect value={unit} onChange={setUnit} />
               </label>
               <div className="md:col-span-2 xl:col-span-3">
                 <Button
@@ -1099,7 +1141,7 @@ function SampleIntakeCard({
   const parent = group[0];
   const [sifat, setSifat] = useState("");
   const [jumlah, setJumlah] = useState("1");
-  const [satuan, setSatuan] = useState("");
+  const [satuan, setSatuan] = useState("Sampel");
   const [tanggal, setTanggal] = useState(dateToday());
   const [keterangan, setKeterangan] = useState("");
   const samples = parent.perconto_list ?? [];
@@ -1125,7 +1167,7 @@ function SampleIntakeCard({
     );
     setSifat("");
     setJumlah("1");
-    setSatuan("");
+    setSatuan("Sampel");
     setTanggal(dateToday());
     setKeterangan("");
   }
@@ -1167,6 +1209,7 @@ function SampleIntakeCard({
         <label className="grid gap-1 text-sm">
           Jenis / sifat perconto *
           <input required maxLength={200} value={sifat} onChange={(event) => setSifat(event.target.value)} className="h-10 rounded-md border bg-background px-3" placeholder="Contoh: minyak mentah" />
+          <span className="text-xs leading-5 text-muted-foreground">Tulis jenis sampel sesuai label atau permohonan, misalnya minyak mentah, air, atau gas.</span>
         </label>
         <label className="grid gap-1 text-sm">
           Jumlah diterima *
@@ -1174,7 +1217,7 @@ function SampleIntakeCard({
         </label>
         <label className="grid gap-1 text-sm">
           Satuan *
-          <input required maxLength={40} value={satuan} onChange={(event) => setSatuan(event.target.value)} className="h-10 rounded-md border bg-background px-3" placeholder="mL, liter, botol" />
+          <SatuanSelect required value={satuan} onChange={setSatuan} />
         </label>
         <label className="grid gap-1 text-sm">
           Tanggal diterima *

@@ -29,6 +29,7 @@ import { use_mutation } from "@/lib/api/use_mutation";
 import { useCurrentUser } from "@/lib/api/hooks";
 import { apiErrorMessage, requestHrisApi } from "@/lib/hris/api";
 import { formatRupiah } from "@/lib/hris/format";
+import { SatuanSelect } from "@/lib/pengujian/satuan";
 
 type Row = Record<string, any>;
 const PILT_UNIT_CODE = "ORG-UMUM-HUKUM";
@@ -52,7 +53,7 @@ type OrderForm = {
 
 const retailWorkflowStages: WorkflowStage[] = [
   { title: "Terima order / sampel", owner: "PILT", icon: PackageCheck, color: "sky", summary: "Catat permohonan dan tanda terima jika jalurnya menggunakan sampel.", result: "PENGUJIAN", next: "Order tercatat dan masuk proses teknis." },
-  { title: "Verifikasi LHU / LHS", owner: "Laboratorium · Ketua Kelompok · Koordinator · Pimpinan", icon: FileUp, color: "violet", summary: "Laporan hasil pengujian melewati checkpoint dan verifikasi berjenjang.", result: "SIAP_DITAGIH", next: "Setelah Pimpinan menyetujui L2, order masuk antrean Billing." },
+  { title: "Verifikasi LHU / LHS", owner: "Laboratorium · Ketua Kelompok · Koordinator", icon: FileUp, color: "violet", summary: "Laboratorium menyusun laporan, Ketua Kelompok memeriksa, lalu Koordinator memverifikasi final.", result: "SIAP_DITAGIH", next: "Setelah Koordinator menyetujui laporan final, order masuk antrean Billing. Persetujuan L2 Pimpinan dilewati saat ini." },
   { title: "Terbitkan invoice", owner: "KEU_BILLING", icon: FileText, color: "amber", summary: "Terbitkan tagihan kepada klien berdasarkan nilai layanan.", result: "INVOICE_DITERBITKAN", next: "Invoice menjadi piutang sampai penerimaan pembayaran dicatat Bendahara." },
   { title: "Catat penerimaan", owner: "KEU_BENDAHARA", icon: CircleDollarSign, color: "indigo", summary: "Cocokkan mutasi bank dan catat pembayaran, termasuk pembayaran bertahap.", result: "LUNAS", next: "Pembayaran dapat dicatat bertahap; LHU dapat diserahterimakan setelah invoice lunas." },
   { title: "Serah terima LHU", owner: "PILT · jika ada sampel", icon: Printer, color: "emerald", summary: "Unggah bukti dan catat penerima dokumen LHU bila laporan tersebut berlaku.", result: "SELESAI", next: "Serah terima terbuka setelah pembayaran lunas untuk Job dengan LHU." },
@@ -61,7 +62,7 @@ const retailWorkflowStages: WorkflowStage[] = [
 const blankSampleItem = (): SampleItemForm => ({
   nama_layanan: "",
   jumlah: "1",
-  satuan: "SAMPEL",
+  satuan: "Sampel",
   id_sampel: "",
   catatan: "",
 });
@@ -419,7 +420,7 @@ export default function RetailClientPage() {
               <td className="p-2.5 pt-5 text-muted-foreground">{index + 1}</td>
               <td className="p-2.5"><Input maxLength={200} value={item.nama_layanan} onChange={(event) => setOrderForm((current) => ({ ...current, rincian_layanan: current.rincian_layanan.map((row, rowIndex) => rowIndex === index ? { ...row, nama_layanan: event.target.value } : row) }))} placeholder="Nama sampel / layanan" /></td>
               <td className="p-2.5"><Input type="number" min="1" step="1" value={item.jumlah} onChange={(event) => setOrderForm((current) => ({ ...current, rincian_layanan: current.rincian_layanan.map((row, rowIndex) => rowIndex === index ? { ...row, jumlah: event.target.value } : row) }))} /></td>
-              <td className="p-2.5"><Input maxLength={40} value={item.satuan} onChange={(event) => setOrderForm((current) => ({ ...current, rincian_layanan: current.rincian_layanan.map((row, rowIndex) => rowIndex === index ? { ...row, satuan: event.target.value } : row) }))} placeholder="SAMPEL" /></td>
+              <td className="p-2.5"><SatuanSelect className="h-10 w-full min-w-[7rem] rounded-md border border-input bg-background px-3 text-sm" value={item.satuan} onChange={(satuan) => setOrderForm((current) => ({ ...current, rincian_layanan: current.rincian_layanan.map((row, rowIndex) => rowIndex === index ? { ...row, satuan } : row) }))} /></td>
               <td className="p-2.5"><Input maxLength={100} value={item.id_sampel} onChange={(event) => setOrderForm((current) => ({ ...current, rincian_layanan: current.rincian_layanan.map((row, rowIndex) => rowIndex === index ? { ...row, id_sampel: event.target.value } : row) }))} placeholder="ID pada dokumen" /></td>
               <td className="p-2.5"><textarea className="min-h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" maxLength={2000} value={item.catatan} onChange={(event) => setOrderForm((current) => ({ ...current, rincian_layanan: current.rincian_layanan.map((row, rowIndex) => rowIndex === index ? { ...row, catatan: event.target.value } : row) }))} placeholder="Parameter / analisa / keterangan sampel" /></td>
               <td className="p-2.5 pt-4"><Button type="button" variant="ghost" size="icon" aria-label={`Hapus sampel ${index + 1}`} disabled={orderForm.rincian_layanan.length <= 1} onClick={() => setOrderForm((current) => ({ ...current, rincian_layanan: current.rincian_layanan.filter((_, rowIndex) => rowIndex !== index) }))}><Trash2 size={15} /></Button></td>

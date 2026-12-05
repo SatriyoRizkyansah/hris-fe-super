@@ -28,16 +28,21 @@ const tones = {
   emerald: { icon: "bg-emerald-100 text-emerald-700", selected: "border-emerald-300 bg-emerald-50", detail: "border-emerald-200 bg-emerald-50/70", text: "text-emerald-800" },
 } as const;
 
-export function WorkflowDiagram({ title, description, stages, actions, footerNote, compact = false, compactGridClassName }: {
+export function WorkflowDiagram({ title, description, stages, actions, footerNote, compact = false, compactGridClassName, initialActiveStage = 0 }: {
   title: string;
   description: string;
   stages: WorkflowStage[];
-  actions: WorkflowAction[];
+  actions: (WorkflowAction | undefined)[];
   footerNote?: string;
   compact?: boolean;
   compactGridClassName?: string;
+  initialActiveStage?: number;
 }) {
-  const [activeStage, setActiveStage] = useState(0);
+  const selectedInitialStage = Math.min(
+    Math.max(initialActiveStage, 0),
+    stages.length - 1,
+  );
+  const [activeStage, setActiveStage] = useState(selectedInitialStage);
   const stage = stages[activeStage];
   const Icon = stage.icon;
   const tone = tones[stage.color];
