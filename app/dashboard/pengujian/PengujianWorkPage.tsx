@@ -1258,7 +1258,14 @@ function SampleIntakeCard({ group, busy, execute, compact = false }: { group: Jo
   const [satuan, setSatuan] = useState("Sampel");
   const [tanggal, setTanggal] = useState(dateToday());
   const [keterangan, setKeterangan] = useState("");
+  const [sampleSearch, setSampleSearch] = useState("");
+  const [showReceiveForm, setShowReceiveForm] = useState(!compact);
   const samples = parent.perconto_list ?? [];
+  const visibleSamples = samples.filter((sample: AnyRow) =>
+    `${sample.nomor_perconto ?? ""} ${sample.sifat_perconto ?? ""}`
+      .toLocaleLowerCase("id-ID")
+      .includes(sampleSearch.trim().toLocaleLowerCase("id-ID")),
+  );
   async function receive(event: FormEvent) {
     event.preventDefault();
     await execute(
@@ -1281,6 +1288,7 @@ function SampleIntakeCard({ group, busy, execute, compact = false }: { group: Jo
     setSatuan("Sampel");
     setTanggal(dateToday());
     setKeterangan("");
+    if (compact) setShowReceiveForm(false);
   }
   return (
     <article className={compact ? "space-y-4" : "rounded-2xl border bg-card p-5 shadow-sm"}>
@@ -1305,7 +1313,12 @@ function SampleIntakeCard({ group, busy, execute, compact = false }: { group: Jo
           ))}
         </div>
       </div>
-      <form onSubmit={receive} className={`${compact ? "" : "mt-4"} grid gap-3 rounded-xl border bg-card p-4 md:grid-cols-2 xl:grid-cols-4`}>
+      {compact && !showReceiveForm && (
+        <Button type="button" variant="outline" onClick={() => setShowReceiveForm(true)}>
+          Catat perconto baru
+        </Button>
+      )}
+      {(!compact || showReceiveForm) && <form onSubmit={receive} className={`${compact ? "" : "mt-4"} grid gap-3 rounded-xl border bg-card p-4 md:grid-cols-2 xl:grid-cols-4`}>
         <div className="md:col-span-2 xl:col-span-4">
           <h3 className="font-semibold">Catat perconto diterima</h3>
           <p className="mt-1 text-sm text-muted-foreground">Satu proyek/order dapat memiliki beberapa perconto. Setiap catatan memperoleh ID dan QR sendiri.</p>
@@ -1336,15 +1349,30 @@ function SampleIntakeCard({ group, busy, execute, compact = false }: { group: Jo
             <PackageCheck className="mr-2 h-4 w-4" /> Catat perconto
           </Button>
         </div>
-      </form>
+      </form>}
       {samples.length > 0 && (
         <div className={`${compact ? "" : "mt-4"} space-y-3`}>
-          <h3 className="font-semibold">{compact ? "Detail perconto yang tercatat" : "Riwayat penerimaan"}</h3>
-          {samples.map((sample: AnyRow) => (
-            <div key={sample.id} className="space-y-4 rounded-xl border p-4">
-              <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-              <div className="flex h-28 w-28 shrink-0 items-center justify-center rounded-lg border bg-white p-2">
-                <QRCodeSVG id={`qr-${sample.id}`} value={sample.nomor_perconto} size={96} level="M" />
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <h3 className="font-semibold">{compact ? "Perconto yang tercatat" : "Riwayat penerimaan"}</h3>
+              <p className="text-xs text-muted-foreground">{samples.length} perconto{compact ? ` - ${visibleSamples.length} ditampilkan` : ""}</p>
+            </div>
+            {compact && (
+              <input
+                type="search"
+                value={sampleSearch}
+                onChange={(event) => setSampleSearch(event.target.value)}
+                placeholder="Cari ID atau jenis perconto"
+                aria-label="Cari ID atau jenis perconto"
+                className="h-9 w-full rounded-md border bg-background px-3 text-sm sm:max-w-xs"
+              />
+            )}
+          </div>
+          {visibleSamples.map((sample: AnyRow) => (
+            <div key={sample.id} className={compact ? "space-y-2 rounded-lg border p-3" : "space-y-4 rounded-xl border p-4"}>
+              <div className={`flex flex-col ${compact ? "gap-2" : "gap-4"} sm:flex-row sm:items-center`}>
+              <div className={`${compact ? "flex h-12 w-12" : "flex h-28 w-28"} shrink-0 items-center justify-center rounded-lg border bg-white p-1.5`}>
+                <QRCodeSVG id={`qr-${sample.id}`} value={sample.nomor_perconto} size={compact ? 40 : 96} level="M" />
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
@@ -1359,13 +1387,14 @@ function SampleIntakeCard({ group, busy, execute, compact = false }: { group: Jo
                 </p>
                 {sample.keterangan && <p className="mt-2 text-sm text-muted-foreground">{sample.keterangan}</p>}
               </div>
-              <Button type="button" variant="outline" onClick={() => printPercontoLabel(sample)}>
+              <Button type="button" variant="outline" className={compact ? "h-8 px-3 text-xs" : undefined} onClick={() => printPercontoLabel(sample)}>
                 Cetak label
               </Button>
               </div>
               {compact && <PercontoStatusDetails sample={sample} />}
             </div>
           ))}
+          {visibleSamples.length === 0 && <p className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">Tidak ada perconto yang cocok dengan pencarian.</p>}
         </div>
       )}
     </article>
@@ -1374,6 +1403,7 @@ function SampleIntakeCard({ group, busy, execute, compact = false }: { group: Jo
 
 function PercontoStatusDetails({ sample }: { sample: AnyRow }) {
   const handoffs: AnyRow[] = sample.serah_terima_lab_list ?? [];
+  const activeHandoffs = handoffs.filter((row) => row.status !== "DITOLAK");
   const waitingHandoffs = handoffs.filter((row) => row.status === "MENUNGGU_PENERIMAAN");
   const acceptedHandoffs = handoffs.filter((row) => ["DITERIMA", "DITERIMA_SEBAGIAN"].includes(row.status));
   const legacyDistributions: AnyRow[] = (sample.distribusi_list ?? []).filter((row: AnyRow) => !row.serah_terima_lab_id);
@@ -1387,89 +1417,149 @@ function PercontoStatusDetails({ sample }: { sample: AnyRow }) {
   const distributedQuantity = distributedRows.reduce((sum, row) => sum + Number(row.jumlah ?? 0), 0);
   const legacyQuantity = legacyDistributions.reduce((sum, row) => sum + Number(row.jumlah ?? 0), 0);
   const availableQuantity = Math.max(0, total - waitingQuantity - acceptedQuantity - legacyQuantity);
-  const currentStatus = distributedQuantity > 0
-    ? "Sudah dibagikan ke Analis"
-    : acceptedQuantity > 0
-      ? "Diterima Laboratorium"
-      : waitingQuantity > 0
-        ? "Menunggu konfirmasi Laboratorium"
-        : "Diterima PILT - belum diserahkan";
-  const statusStyle = distributedQuantity > 0
-    ? "bg-violet-50 text-violet-800"
-    : acceptedQuantity > 0
-      ? "bg-emerald-50 text-emerald-800"
-      : waitingQuantity > 0
-        ? "bg-amber-50 text-amber-900"
-        : "bg-sky-50 text-sky-800";
+  const acceptedByAnalyst = distributedRows
+    .filter((row) => row.status === "DITERIMA")
+    .reduce((sum, row) => sum + Number(row.jumlah ?? 0), 0);
+  const waitingForAnalyst = Math.max(0, distributedQuantity - acceptedByAnalyst);
+  const steps: { title: string; detail: string; state: "done" | "partial" | "current" | "waiting" }[] = [
+    {
+      title: "PILT menerima",
+      detail: `${total} ${sample.satuan} - ${dateLabel(sample.tanggal_diterima)}`,
+      state: "done",
+    },
+    {
+      title: "Diserahkan ke Lab",
+      detail: activeHandoffs.length
+        ? `${activeHandoffs.length} serah-terima - ${waitingQuantity + acceptedQuantity} ${sample.satuan}`
+        : legacyDistributions.length
+          ? `${legacyDistributions.length} distribusi lama tercatat`
+          : handoffs.some((row) => row.status === "DITOLAK")
+            ? "Serah-terima ditolak - perlu diserahkan ulang"
+            : `${availableQuantity} ${sample.satuan} masih di PILT`,
+      state: activeHandoffs.length || legacyDistributions.length
+        ? availableQuantity > 0 ? "partial" : "done"
+        : handoffs.some((row) => row.status === "DITOLAK") ? "current" : "waiting",
+    },
+    {
+      title: "Lab menerima",
+      detail: acceptedQuantity > 0
+        ? `${acceptedQuantity} ${sample.satuan} diterima${waitingQuantity > 0 ? ` - ${waitingQuantity} menunggu` : ""}`
+        : waitingQuantity > 0
+          ? `${waitingQuantity} ${sample.satuan} menunggu konfirmasi`
+          : "Menunggu serah-terima",
+      state: acceptedQuantity > 0
+        ? waitingQuantity > 0 || availableQuantity > 0 ? "partial" : "done"
+        : waitingQuantity > 0 ? "current" : "waiting",
+    },
+    {
+      title: "Dibagikan ke Analis",
+      detail: distributedQuantity > 0
+        ? `${distributedQuantity} ${sample.satuan} - ${distributedRows.length} distribusi${waitingForAnalyst > 0 ? ` - ${waitingForAnalyst} menunggu Analis` : ""}`
+        : acceptedQuantity > 0
+          ? `${acceptedQuantity} ${sample.satuan} menunggu dibagikan`
+          : "Menunggu Lab menerima perconto",
+      state: distributedQuantity > 0
+        ? acceptedQuantity > distributedQuantity || waitingForAnalyst > 0 ? "partial" : "done"
+        : acceptedQuantity > 0 ? "current" : "waiting",
+    },
+  ];
+  const stateLabel = {
+    done: "Selesai",
+    partial: "Sebagian",
+    current: "Menunggu proses",
+    waiting: "Belum dimulai",
+  };
+  const stateStyle = {
+    done: "border-emerald-200 bg-emerald-50 text-emerald-800",
+    partial: "border-amber-200 bg-amber-50 text-amber-900",
+    current: "border-sky-200 bg-sky-50 text-sky-900",
+    waiting: "border-muted bg-muted/30 text-muted-foreground",
+  };
+  const stateTextStyle = {
+    done: "text-emerald-800",
+    partial: "text-amber-900",
+    current: "text-sky-900",
+    waiting: "text-muted-foreground",
+  };
 
   return (
-    <section className="space-y-3 rounded-lg bg-muted/20 p-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h4 className="text-sm font-semibold">Status dan riwayat perconto</h4>
-        <span className={`rounded-full px-3 py-1 text-xs font-medium ${statusStyle}`}>{currentStatus}</span>
-      </div>
-      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-        <Info label="Jumlah diterima PILT" value={`${total} ${sample.satuan}`} />
-        <Info label="Tersedia di PILT" value={`${availableQuantity} ${sample.satuan}`} />
-        <Info label="Menunggu konfirmasi Lab" value={`${waitingQuantity} ${sample.satuan}`} />
-        <Info label="Diterima Lab" value={`${acceptedQuantity} ${sample.satuan}`} />
-        <Info label="Dibagikan ke Analis" value={`${distributedQuantity} ${sample.satuan}`} />
+    <div className="space-y-2">
+      <div className="overflow-x-auto pb-1">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-1">
+          {steps.map((step, index) => (
+            <div key={step.title} className="relative min-w-0 pr-2">
+              {index < steps.length - 1 && <div className={`absolute left-5 right-0 top-2.5 hidden h-0.5 sm:block ${step.state === "done" ? "bg-emerald-300" : "bg-border"}`} />}
+              <div className="relative flex items-center gap-1.5">
+                <span className={`z-10 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[10px] font-semibold ${stateStyle[step.state]}`}>
+                  {step.state === "done" ? "✓" : index + 1}
+                </span>
+                <p className="truncate text-[11px] font-semibold">{step.title}</p>
+              </div>
+              <p className="mt-1 break-words pl-6 text-[10px] leading-4 text-muted-foreground">{step.detail}</p>
+              <p className={`mt-0.5 pl-6 text-[10px] font-medium ${stateTextStyle[step.state]}`}>
+                {stateLabel[step.state]}
+              </p>
+            </div>
+          ))}
+        </div>
       </div>
 
-      {handoffs.length > 0 ? (
-        <div className="space-y-2">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Serah-terima per Job</p>
-          {handoffs.map((handoff) => {
+      <details className="rounded-md border bg-background">
+        <summary className="cursor-pointer px-3 py-2 text-xs font-medium text-primary">
+          Buka rincian per Job dan Analis ({handoffs.length} serah-terima, {distributedRows.length} distribusi)
+        </summary>
+        <div className="space-y-2 border-t p-3">
+          {handoffs.length ? handoffs.map((handoff) => {
             const job = handoff.proses?.job_proyek ?? handoff.proses?.retail_job;
             const jobName = job?.nama_job ?? job?.nama_pelanggan;
             const distributions: AnyRow[] = handoff.distribusi_perconto_list ?? [];
             return (
-              <div key={handoff.id} className="rounded-lg border bg-background p-3">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <p className="text-sm font-medium">
-                      {job?.nomor_job ? `Job ${job.nomor_job}` : "Job belum tercatat"}
-                      {jobName ? ` - ${jobName}` : ""}
-                    </p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Dikirim {handoff.jumlah_dikirim} {handoff.satuan}
-                      {handoff.jumlah_diterima != null
-                        ? ` - diterima Lab ${handoff.jumlah_diterima} ${handoff.satuan}`
-                        : " - jumlah penerimaan Lab belum dicatat"}
-                    </p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {dateLabel(handoff.diserahkan_pada)} - diserahkan {handoff.pengirim?.nama ?? "PJU/Kelompok"}
-                      {handoff.penerima?.nama ? ` - diterima ${handoff.penerima.nama}` : ""}
-                      {handoff.diterima_pada ? ` (${dateLabel(handoff.diterima_pada)})` : ""}
-                    </p>
-                  </div>
-                  <span className="rounded-full bg-muted px-3 py-1 text-xs">{statusLabel(handoff.status)}</span>
+              <div key={handoff.id} className="rounded-md bg-muted/20 p-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-semibold">
+                    {job?.nomor_job ? `Job ${job.nomor_job}` : "Job belum tercatat"}{jobName ? ` - ${jobName}` : ""}
+                  </p>
+                  <span className={`rounded-full border px-2 py-0.5 text-[10px] ${handoff.status === "DITERIMA" ? "border-emerald-200 bg-emerald-50 text-emerald-800" : handoff.status === "DITOLAK" ? "border-rose-200 bg-rose-50 text-rose-800" : "border-amber-200 bg-amber-50 text-amber-900"}`}>
+                    {statusLabel(handoff.status)}
+                  </span>
                 </div>
-                {handoff.catatan_pengirim && <p className="mt-2 text-xs text-muted-foreground">Catatan penyerahan: {handoff.catatan_pengirim}</p>}
-                {handoff.catatan_penerima && <p className="mt-1 text-xs text-muted-foreground">Catatan Laboratorium: {handoff.catatan_penerima}</p>}
-                {distributions.length > 0 ? (
-                  <div className="mt-3 space-y-1 border-t pt-2">
-                    <p className="text-xs font-medium">Distribusi ke Analis</p>
+                <p className="mt-1 text-[11px] text-muted-foreground">
+                  Dikirim {handoff.jumlah_dikirim} {handoff.satuan}
+                  {handoff.jumlah_diterima != null ? ` - diterima Lab ${handoff.jumlah_diterima} ${handoff.satuan}` : " - menunggu jumlah penerimaan Lab"}
+                  {` - ${dateLabel(handoff.diserahkan_pada)}`}
+                </p>
+                {handoff.catatan_pengirim && <p className="mt-1 text-[11px] text-muted-foreground">Catatan: {handoff.catatan_pengirim}</p>}
+                {handoff.catatan_penerima && <p className="mt-1 text-[11px] text-muted-foreground">Catatan Lab: {handoff.catatan_penerima}</p>}
+                {distributions.length > 0 && (
+                  <div className="mt-2 space-y-1 border-t pt-2">
                     {distributions.map((distribution) => (
-                      <p key={distribution.id} className="text-xs text-muted-foreground">
+                      <p key={distribution.id} className="text-[11px] text-muted-foreground">
                         {distribution.tugas?.nama_tugas ?? "Tugas Analis"} - {distribution.tugas?.analis?.nama ?? "Analis belum diketahui"} - {distribution.jumlah} {distribution.satuan} - {statusLabel(distribution.status)}
                         {distribution.penerima?.nama ? ` - diterima ${distribution.penerima.nama}` : ""}
                       </p>
                     ))}
                   </div>
-                ) : (
-                  <p className="mt-2 text-xs text-muted-foreground">Belum dibagikan ke tugas Analis.</p>
                 )}
               </div>
             );
-          })}
+          }) : <p className="text-xs text-muted-foreground">Belum ada perconto yang diserahkan ke Job.</p>}
+          {legacyDistributions.length > 0 && (
+            <div className="rounded-md bg-muted/20 p-2.5">
+              <p className="text-xs font-semibold">Distribusi tercatat</p>
+              {legacyDistributions.map((distribution) => (
+                <p key={distribution.id} className="mt-1 text-[11px] text-muted-foreground">
+                  {distribution.tugas?.nama_tugas ?? "Tugas Analis"} - {distribution.tugas?.analis?.nama ?? "Analis"} - {distribution.jumlah} {distribution.satuan} - {statusLabel(distribution.status)}
+                </p>
+              ))}
+            </div>
+          )}
+          <div className="grid gap-2 sm:grid-cols-2">
+            <Info label="Tersedia di PILT" value={`${availableQuantity} ${sample.satuan}`} />
+            <Info label="Dibagikan ke Analis" value={`${distributedQuantity} ${sample.satuan}`} />
+          </div>
         </div>
-      ) : (
-        <p className="rounded-md border border-sky-200 bg-sky-50 p-3 text-xs text-sky-900">
-          Belum ada serah-terima perconto ke Laboratorium. Perconto masih tercatat diterima oleh PILT.
-        </p>
-      )}
-    </section>
+      </details>
+    </div>
   );
 }
 
