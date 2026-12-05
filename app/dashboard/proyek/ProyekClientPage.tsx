@@ -125,6 +125,7 @@ export default function ProyekClientPage() {
   const [mounted, setMounted] = useState(false);
   const [identity, setIdentity] = useState<ReturnType<typeof browserIdentity>>({ role: null, userId: "", unitKerjaId: "", token: "" });
   const currentUser = useCurrentUser({}, Boolean(identity.token));
+  const activeRole = String(currentUser.data?.role ?? identity.role ?? "").toLocaleLowerCase("id-ID");
   const [search, setSearch] = useState("");
   const [tahun, setTahun] = useState("__all");
   const [koordinator, setKoordinator] = useState("__all");
@@ -231,6 +232,7 @@ export default function ProyekClientPage() {
     tag: "masterMak",
     method: "list",
     params: undefined,
+    enabled: activeRole !== "pilt",
     queryFn: async () => {
       setBrowserToken();
       return apiData(browserApi.masterMak.masterMakFindAllControllerFindAll({ format: "json" }));
@@ -240,6 +242,7 @@ export default function ProyekClientPage() {
     tag: "masterRekeningBank",
     method: "list",
     params: undefined,
+    enabled: activeRole !== "pilt",
     queryFn: async () => {
       setBrowserToken();
       return apiData(browserApi.masterRekeningBank.masterRekeningFindAllControllerFindAll({ format: "json" }));
@@ -252,9 +255,8 @@ export default function ProyekClientPage() {
   const rekeningOptions = responseRows<AccountOption>(rekeningLookup.data).filter((row) => !row.status_aktif || row.status_aktif === "AKTIF");
   const currentUnit = unitOptions.find((unit) => unit.id === identity.unitKerjaId);
   const piltUnitCode = (process.env.NEXT_PUBLIC_PILT_UNIT_CODE ?? process.env.NEXT_PUBLIC_RETAIL_PILT_UNIT_CODE ?? "ORG-UMUM-HUKUM").trim().toLocaleUpperCase("id-ID");
-  const activeRole = String(currentUser.data?.role ?? identity.role ?? "").toLocaleLowerCase("id-ID");
   const activeUnitCode = String(currentUser.data?.unitKerjaKode ?? currentUnit?.kode_unit ?? "").trim().toLocaleUpperCase("id-ID");
-  const canCreate = mounted && (activeRole === "superadmin" || (["koordinator", "subkoor"].includes(activeRole) && activeUnitCode === piltUnitCode));
+  const canCreate = mounted && (activeRole === "superadmin" || activeRole === "pilt" || (["koordinator", "subkoor"].includes(activeRole) && activeUnitCode === piltUnitCode));
   const serviceUnitCode = (process.env.NEXT_PUBLIC_UNIT_KODE_LAYANAN ?? "").trim().toLocaleUpperCase("id-ID");
   const umumUnitCode = (process.env.NEXT_PUBLIC_UNIT_KODE_KABAG ?? "").trim().toLocaleUpperCase("id-ID");
   const isServiceValidator =
@@ -307,7 +309,7 @@ export default function ProyekClientPage() {
     window.requestAnimationFrame(() => document.getElementById("project-list")?.scrollIntoView({ behavior: "smooth", block: "start" }));
   }
 
-  const workflowActions: ProjectWorkflowAction[] = [
+  const allWorkflowActions: ProjectWorkflowAction[] = [
     {
       label: canCreate ? "Inisiasi proyek PILT" : "Lihat daftar proyek",
       onClick: () => {
@@ -350,6 +352,7 @@ export default function ProyekClientPage() {
       onClick: () => showProjectQueue("DISETUJUI_PIMPINAN"),
     },
   ];
+  const workflowActions = activeRole === "pilt" ? allWorkflowActions.slice(0, 1) : allWorkflowActions;
 
   const create = use_mutation({
     tag: "masterProyek",
@@ -625,8 +628,12 @@ export default function ProyekClientPage() {
       }
       setOpen(false);
       resetForm();
-      if (project?.id) router.push(`/dashboard/proyek/${project.id}`);
-      else await list.refetch();
+      if (project?.id && activeRole !== "pilt") router.push(`/dashboard/proyek/${project.id}`);
+      else {
+        setStatusProyek("__all");
+        setPage(1);
+        await list.refetch();
+      }
     } catch (error) {
       setFormError(apiErrorMessage(error, "Gagal mengajukan proyek."));
     }
@@ -638,7 +645,7 @@ export default function ProyekClientPage() {
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">Proyek</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Pengajuan proyek, RO awal, dan rencana termin.</p>
+          <p className="mt-1 text-sm text-muted-foreground">{activeRole === "pilt" ? "Catat order proyek dan serahkan kelengkapan proyek kepada DPM utama." : "Pengajuan proyek, RO awal, dan rencana termin."}</p>
         </div>
         {canCreate && (
           <Button onClick={openNewApplication}>
@@ -810,10 +817,14 @@ export default function ProyekClientPage() {
                             <Check size={15} /> Validasi
                           </Button>
                         )}
-                        <ProjectFinalReportButton compact project={row} />
-                        <Button variant="ghost" size="sm" render={<Link href={`/dashboard/proyek/${row.id}`} />}>
-                          <Eye size={15} /> Detail
-                        </Button>
+                        {activeRole !== "pilt" && (
+                          <>
+                            <ProjectFinalReportButton compact project={row} />
+                            <Button variant="ghost" size="sm" render={<Link href={`/dashboard/proyek/${row.id}`} />}>
+                              <Eye size={15} /> Detail
+                            </Button>
+                          </>
+                        )}
                       </div>
                     );
                   },

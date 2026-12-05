@@ -68,7 +68,7 @@ const sections = [
   {
     title: "Management Proyek",
     items: [
-      { href: "/dashboard/proyek", label: "Proyek", icon: BriefcaseBusiness, roles: ["superadmin", "koordinator", "subkoor", "keuangan", "keu_billing", "keu_karwas", "pimpinan", "laboratorium", "ketua_kelompok"] },
+      { href: "/dashboard/proyek", label: "Proyek", icon: BriefcaseBusiness, roles: ["superadmin", "pilt", "koordinator", "subkoor", "keuangan", "keu_billing", "keu_karwas", "pimpinan", "laboratorium", "ketua_kelompok"] },
       { href: "/dashboard/client", label: "Client", icon: UsersRound, roles: clientReaders },
       { href: "/dashboard/retail", label: "Proyek Retail", icon: ClipboardCheck, roles: ["superadmin", "koordinator", "subkoor", "keuangan", "keu_billing", "keu_bendahara", "keu_karwas"] },
       { href: "/dashboard/karwas/perpanjangan-proyek", label: "Perpanjangan SK Proyek", icon: FileClock, roles: ["superadmin", "keu_karwas"] },
@@ -134,7 +134,7 @@ const roleLabels: Record<string, string> = {
 const allowedPath: Record<string, string[]> = {
   "/dashboard/pegawai": ["superadmin", "koordinator"],
   "/dashboard/unit-kerja": ["superadmin", "koordinator"],
-  "/dashboard/proyek": ["superadmin", "koordinator", "subkoor", "keuangan", "keu_billing", "keu_karwas", "pimpinan", "laboratorium", "ketua_kelompok"],
+  "/dashboard/proyek": ["superadmin", "pilt", "koordinator", "subkoor", "keuangan", "keu_billing", "keu_karwas", "pimpinan", "laboratorium", "ketua_kelompok"],
   "/dashboard/pengujian": ["superadmin", "pilt", "pilt_penerimaan_sampel", "pju_admin", "laboratorium", "analis", "ketua_kelompok", "koordinator", "pimpinan"],
   "/dashboard/pengujian/sampel": ["superadmin", "pilt", "pilt_penerimaan_sampel"],
   "/dashboard/pengujian/pembagian": ["superadmin", "pju_admin", "laboratorium"],
@@ -310,7 +310,11 @@ export default function Sidebar({ collapsed, open, onToggle, role = "", accesses
                 <p className="sidebar-title">{section.title}</p>
                 <ul className="nav">
                   {visibleItems.map(({ href, label, icon: Icon }) => {
-                    const visibleLabel = role === "keu_bendahara_pendapatan" && href === "/dashboard/invoice" ? "Penerimaan Invoice" : label;
+                    const visibleLabel = role === "pilt" && href === "/dashboard/proyek"
+                      ? "Inisiasi Proyek"
+                      : role === "keu_bendahara_pendapatan" && href === "/dashboard/invoice"
+                        ? "Penerimaan Invoice"
+                        : label;
                     const hasMoreSpecificActiveRoute = visibleItems.some((item) => item.href !== href && item.href.startsWith(`${href}/`) && (pathname === item.href || pathname.startsWith(`${item.href}/`)));
                     const active = (activePengujianDetailHref === href || (href === "/dashboard" || href === "/dashboard/karwas" || href === "/dashboard/alokasi-gaji" || href === "/dashboard/pengujian" ? pathname === href : pathname === href || pathname.startsWith(`${href}/`))) && !hasMoreSpecificActiveRoute;
                     return (
