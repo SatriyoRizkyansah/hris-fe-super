@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { type FormEvent, useEffect, useMemo, useState } from "react";
+import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
@@ -58,10 +58,13 @@ type Job = {
   parent_id?: string | null;
   parent_label?: string | null;
   perconto_list?: AnyRow[];
+  related_jobs?: Job[];
   unit?: { nama_unit?: string; kode_unit?: string } | null;
   ada_sampel: boolean | null;
   jenis_bukti_hasil: "LHU" | "LHS" | null;
   status_pelaksanaan: string;
+  updated_at?: string;
+  queue_task?: AnyRow;
   proses?: AnyRow | null;
   laporan_terakhir?: AnyRow | null;
 };
@@ -73,6 +76,7 @@ type QueueTableRow = {
   jenis_laporan: string;
   status: string;
   updated_at: string;
+  task?: AnyRow;
 };
 
 function rowsOf(value: unknown): AnyRow[] {
@@ -175,10 +179,11 @@ function isInTechnicalStage(job: Job) {
       );
 }
 
-function jobDetailHref(job: Job, stage?: View, returnTo?: string) {
+function jobDetailHref(job: Job, stage?: View, returnTo?: string, taskId?: string) {
   const params = new URLSearchParams();
   if (stage) params.set("stage", stage);
   if (returnTo) params.set("kembali", returnTo);
+  if (taskId) params.set("tugas", taskId);
   const query = params.toString();
   return `/dashboard/pengujian/job/${job.sumber.toLocaleLowerCase("id-ID")}/${job.id}${query ? `?${query}` : ""}`;
 }
@@ -250,12 +255,14 @@ export default function PengujianWorkPage({
   jobId,
   detailStage,
   returnTo,
+  taskId,
 }: {
   view: View;
   source?: string;
   jobId?: string;
   detailStage?: View;
   returnTo?: string;
+  taskId?: string;
 }) {
   const queryClient = useQueryClient();
   const user = useCurrentUser();
@@ -272,36 +279,53 @@ export default function PengujianWorkPage({
     limit: 25,
     query: "",
     sumber: "__all",
+    unit_id: "__all",
     status: "__all",
     jenis_laporan: "__all",
+    tanggal_dari: "",
+    tanggal_sampai: "",
   });
+  const queueUrlReady = useRef(false);
+  const skipQueueUrlSync = useRef(false);
   useEffect(() => {
     if (!hasHydrated || view === "detail") return;
     const params = new URLSearchParams(window.location.search);
+    queueUrlReady.current = true;
+    skipQueueUrlSync.current = true;
     setQueueState({
       page: Math.max(1, Number(params.get("page") || 1)),
       limit: Math.min(100, Math.max(25, Number(params.get("limit") || 25))),
       query: params.get("query") || "",
       sumber: params.get("sumber") || "__all",
+      unit_id: params.get("unit_id") || "__all",
       status: params.get("status") || "__all",
       jenis_laporan: params.get("jenis_laporan") || "__all",
+      tanggal_dari: params.get("tanggal_dari") || "",
+      tanggal_sampai: params.get("tanggal_sampai") || "",
     });
   }, [hasHydrated, view]);
+  useEffect(() => {
+    if (!hasHydrated || view === "detail" || !queueUrlReady.current) return;
+    if (skipQueueUrlSync.current) {
+      skipQueueUrlSync.current = false;
+      return;
+    }
+    const params = new URLSearchParams();
+    if (queueState.page > 1) params.set("page", String(queueState.page));
+    if (queueState.limit !== 25) params.set("limit", String(queueState.limit));
+    if (queueState.query) params.set("query", queueState.query);
+    if (queueState.sumber !== "__all") params.set("sumber", queueState.sumber);
+    if (queueState.unit_id !== "__all") params.set("unit_id", queueState.unit_id);
+    if (queueState.status !== "__all") params.set("status", queueState.status);
+    if (queueState.jenis_laporan !== "__all") params.set("jenis_laporan", queueState.jenis_laporan);
+    if (queueState.tanggal_dari) params.set("tanggal_dari", queueState.tanggal_dari);
+    if (queueState.tanggal_sampai) params.set("tanggal_sampai", queueState.tanggal_sampai);
+    const query = params.toString();
+    window.history.replaceState({}, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
+  }, [hasHydrated, queueState, view]);
   function updateQueueState(next: Partial<typeof queueState>) {
     setQueueState((current) => {
-      const updated = { ...current, ...next };
-      const params = new URLSearchParams();
-      if (updated.page > 1) params.set("page", String(updated.page));
-      if (updated.limit !== 25) params.set("limit", String(updated.limit));
-      if (updated.query) params.set("query", updated.query);
-      if (updated.sumber !== "__all") params.set("sumber", updated.sumber);
-      if (updated.status !== "__all") params.set("status", updated.status);
-      if (updated.jenis_laporan !== "__all") params.set("jenis_laporan", updated.jenis_laporan);
-      const query = params.toString();
-      if (typeof window !== "undefined") {
-        window.history.replaceState({}, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
-      }
-      return updated;
+      return { ...current, ...next };
     });
   }
   const jobsQuery = useQuery({
@@ -318,8 +342,11 @@ export default function PengujianWorkPage({
               tahap: queueStage(view),
               ...(queueState.query ? { query: queueState.query } : {}),
               ...(queueState.sumber !== "__all" ? { sumber: queueState.sumber } : {}),
+              ...(queueState.unit_id !== "__all" ? { unit_id: queueState.unit_id } : {}),
               ...(queueState.status !== "__all" ? { status: queueState.status } : {}),
               ...(queueState.jenis_laporan !== "__all" ? { jenis_laporan: queueState.jenis_laporan } : {}),
+              ...(queueState.tanggal_dari ? { tanggal_dari: queueState.tanggal_dari } : {}),
+              ...(queueState.tanggal_sampai ? { tanggal_sampai: queueState.tanggal_sampai } : {}),
             }).toString()}`,
       )) as Job[],
     enabled: view !== "detail" && hasHydrated,
@@ -334,7 +361,13 @@ export default function PengujianWorkPage({
   const analystsQuery = useQuery({
     queryKey: ["pengujian", "analis"],
     queryFn: async () => rowsOf(await requestHrisApi("/api/pengujian/analis")),
-    enabled: view === "pembagian" || view === "lab-perconto" || view === "laboratorium" || view === "laporan",
+    enabled: view === "pembagian" || (view === "detail" && detailStage === "pembagian"),
+  });
+  const queueUnitsQuery = useQuery({
+    queryKey: ["pengujian", "queue-units"],
+    queryFn: async () => rowsOf(await requestHrisApi("/api/pengujian/unit-filter")),
+    enabled: view !== "dashboard" && view !== "detail" && hasHydrated,
+    staleTime: 60_000,
   });
   const jobs = hasHydrated ? jobsQuery.data ?? [] : [];
   const jobsLoading = !hasHydrated || (view === "detail" ? jobDetailQuery.isLoading : jobsQuery.isLoading);
@@ -563,6 +596,51 @@ export default function PengujianWorkPage({
   ]);
 
   const queuePageMeta = paginationOf(jobsQuery.data);
+  useEffect(() => {
+    if (view === "dashboard" || view === "detail" || jobsQuery.isLoading) return;
+    if (queuePageMeta.page && queuePageMeta.page !== queueState.page) {
+      setQueueState((current) => ({ ...current, page: queuePageMeta.page }));
+    }
+  }, [jobsQuery.isLoading, queuePageMeta.page, queueState.page, view]);
+  const queueRows = useMemo<QueueTableRow[]>(() => {
+    const mapped = new Map<string, Job[]>();
+    for (const job of filteredJobs) {
+      const isTaskQueue = view === "analis" || view === "laboratorium";
+      const key = view === "sampel"
+        ? `${job.sumber}:${job.parent_id ?? job.id}`
+        : isTaskQueue && job.queue_task
+          ? `${job.sumber}:${job.id}:${job.queue_task.id}`
+          : `${job.sumber}:${job.id}`;
+      mapped.set(key, [...(mapped.get(key) ?? []), job]);
+    }
+    return Array.from(mapped, ([id, relatedJobs]) => {
+      const job = relatedJobs[0];
+      return {
+        id,
+        job,
+        relatedJobs: view === "sampel" && job.related_jobs?.length ? job.related_jobs : relatedJobs,
+        sumber: job.sumber,
+        jenis_laporan: job.jenis_bukti_hasil ?? "",
+        status: job.laporan_terakhir?.status ?? job.proses?.status ?? job.status_pelaksanaan,
+        updated_at: job.updated_at ?? "",
+        task: job.queue_task,
+      };
+    });
+  }, [filteredJobs, view]);
+  const queueReturnHref = useMemo(() => {
+    const params = new URLSearchParams();
+    if (queueState.page > 1) params.set("page", String(queueState.page));
+    if (queueState.limit !== 25) params.set("limit", String(queueState.limit));
+    if (queueState.query) params.set("query", queueState.query);
+    if (queueState.sumber !== "__all") params.set("sumber", queueState.sumber);
+    if (queueState.unit_id !== "__all") params.set("unit_id", queueState.unit_id);
+    if (queueState.status !== "__all") params.set("status", queueState.status);
+    if (queueState.jenis_laporan !== "__all") params.set("jenis_laporan", queueState.jenis_laporan);
+    if (queueState.tanggal_dari) params.set("tanggal_dari", queueState.tanggal_dari);
+    if (queueState.tanggal_sampai) params.set("tanggal_sampai", queueState.tanggal_sampai);
+    const search = params.toString();
+    return `${viewPaths[view] ?? "/dashboard/pengujian"}${search ? `?${search}` : ""}`;
+  }, [queueState, view]);
 
   async function execute(
     key: string,
@@ -650,6 +728,141 @@ export default function PengujianWorkPage({
     },
   };
   const HeaderIcon = heading[view].icon;
+  const queueFilters = [
+    {
+      field: "sumber",
+      label: "Sumber",
+      options: [
+        { label: "Semua sumber", value: "__all" },
+        { label: "RO biasa", value: "PROYEK" },
+        { label: "RO retail", value: "RETAIL" },
+      ],
+    },
+    {
+      field: "unit_id",
+      label: "Unit / DPM",
+      options: [
+        { label: "Semua unit", value: "__all" },
+        ...(queueUnitsQuery.data ?? []).map((unit: AnyRow) => ({
+          label: `${unit.kode_unit} · ${unit.nama_unit}`,
+          value: unit.id,
+        })),
+      ],
+    },
+    {
+      field: "jenis_laporan",
+      label: "Jalur laporan",
+      options: [
+        { label: "Semua jalur", value: "__all" },
+        { label: "LHU · dengan sampel", value: "LHU" },
+        { label: "LHS · tanpa sampel", value: "LHS" },
+      ],
+    },
+    {
+      field: "status",
+      label: "Status",
+      options: [
+        { label: "Semua status", value: "__all" },
+        ...[
+          "DITUGASKAN",
+          "DALAM_ANALISIS",
+          "MENUNGGU_PEMERIKSAAN_LAB",
+          "DISETUJUI_LAB",
+          "MENUNGGU_PENERIMAAN",
+          "PERLU_PERBAIKAN",
+          "BELUM_DIAJUKAN",
+          "MENUNGGU_KETUA_KELOMPOK",
+          "MENUNGGU_L1",
+          "FINAL_VERIFIED",
+        ].map((value) => ({ label: statusLabel(value), value })),
+      ],
+    },
+  ];
+  const tableColumns = [
+    {
+      key: "pekerjaan",
+      header: view === "sampel" ? "Proyek / order" : view === "analis" || view === "laboratorium" ? "Tugas Analis" : "Job",
+      render: (row: QueueTableRow) => (
+        <div className="min-w-52">
+          <p className="font-medium">
+            {view === "sampel"
+              ? row.job.parent_label || row.job.nama_proyek || row.job.nomor_job
+              : row.task
+                ? row.task.nama_tugas
+              : `${row.job.nomor_job} · ${jobTitle(row.job)}`}
+          </p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {view === "sampel"
+              ? `${row.relatedJobs.length} Job terkait`
+              : row.task
+                ? `${row.job.nomor_job} · ${jobTitle(row.job)} · ${row.task.analis?.nama ?? "Analis"}`
+              : `${sourceLabel(row.job)}${row.job.no_kontrak ? ` · Kontrak ${row.job.no_kontrak}` : ""}`}
+          </p>
+        </div>
+      ),
+    },
+    {
+      key: "unit",
+      header: "Unit / DPM",
+      render: (row: QueueTableRow) => {
+        if (view !== "sampel") return row.job.unit?.nama_unit ?? "Belum tercatat";
+        const units = Array.from(new Set(row.relatedJobs.map((related) => related.unit?.nama_unit).filter(Boolean)));
+        return units.length ? units.join(", ") : "Belum tercatat";
+      },
+    },
+    {
+      key: "jalur",
+      header: "Jalur",
+      render: (row: QueueTableRow) => (
+        <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-medium">
+          {row.jenis_laporan || "Belum ditentukan"}
+        </span>
+      ),
+    },
+    {
+      key: "status_ringkas",
+      header: view === "sampel" ? "Perconto" : "Status pekerjaan",
+      render: (row: QueueTableRow) => {
+        const tasks: AnyRow[] = row.job.proses?.tugas ?? [];
+        const pendingTasks = tasks.filter((task) => task.status !== "DISETUJUI_LAB");
+        const pendingHandoffs = (row.job.proses?.serah_terima_lab_list ?? []).filter((handoff: AnyRow) => handoff.status === "MENUNGGU_PENERIMAAN");
+        const summary = view === "sampel"
+          ? `${row.job.perconto_list?.length ?? 0} perconto tercatat`
+          : view === "analis"
+            ? statusLabel(row.task?.status ?? "DITUGASKAN")
+            : view === "lab-perconto"
+              ? `${pendingHandoffs.length} serah-terima menunggu · ${tasks.filter((task) => task.status === "DITUGASKAN" && row.job.ada_sampel && !(task.distribusi_perconto_list ?? []).length).length} tugas perlu distribusi`
+              : view === "laboratorium"
+                ? statusLabel(row.task?.status ?? "MENUNGGU_PEMERIKSAAN_LAB")
+                : view === "laporan"
+                  ? `Siap menyusun ${row.job.jenis_bukti_hasil ?? "laporan"}`
+                  : view === "verifikasi"
+                    ? `${row.job.laporan_terakhir?.nomor_laporan ?? row.job.laporan_terakhir?.jenis_laporan ?? "Laporan"} · ${statusLabel(row.job.laporan_terakhir?.status)}`
+                    : view === "pembagian"
+                      ? `${tasks.length} tugas · ${pendingTasks.length} belum disetujui`
+                      : statusLabel(row.status);
+        return <span className="text-sm">{summary}</span>;
+      },
+    },
+    {
+      key: "diperbarui",
+      header: "Diperbarui",
+      render: (row: QueueTableRow) => dateLabel(row.updated_at),
+    },
+    {
+      key: "aksi",
+      header: "",
+      className: "text-right",
+      render: (row: QueueTableRow) => (
+        <Link
+          href={jobDetailHref(row.job, view, queueReturnHref, row.task?.id)}
+          className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg border px-3 py-2 text-sm font-medium hover:bg-muted"
+        >
+          Buka detail <ArrowRight className="h-4 w-4" />
+        </Link>
+      ),
+    },
+  ];
 
   return (
     <main className="mx-auto w-full max-w-7xl space-y-6 px-4 py-6 md:px-8">
@@ -707,73 +920,119 @@ export default function PengujianWorkPage({
         </Card>
       )}
 
-      <WorkflowDiagram
-        key={view}
-        title="Alur pengujian Job"
-        description="Ikuti urutan kerja, lihat antrean pada tiap tahap, dan buka halaman yang sesuai dengan role Anda. Setiap Job dapat berjalan pada tahap yang berbeda."
-        stages={flowStages}
-        actions={flowActions}
-        initialActiveStage={initialFlowStage[view]}
-        compact
-        compactGridClassName="grid-cols-1 sm:grid-cols-2 xl:grid-cols-4"
-        footerNote="Dengan sampel: PILT mencatat perconto → PJU/Ketua menyerahkan ke Laboratorium → Laboratorium menerima dan membagikan ke Analis → hasil menjadi LHU. Tanpa sampel: tahap perconto dilewati dan hasil menjadi LHS. Antrean menyesuaikan lingkup akses role aktif."
-      />
+      {view === "dashboard" && (
+        <WorkflowDiagram
+          key={view}
+          title="Alur pengujian Job"
+          description="Ikuti urutan kerja, lihat antrean pada tiap tahap, dan buka halaman sesuai role Anda. Setiap Job dapat berada di tahap yang berbeda."
+          stages={flowStages}
+          actions={flowActions}
+          initialActiveStage={initialFlowStage[view]}
+          compact
+          compactGridClassName="grid-cols-1 sm:grid-cols-2 xl:grid-cols-4"
+          footerNote="Dengan sampel: PILT mencatat perconto → PJU/Ketua menyerahkan ke Laboratorium → Laboratorium menerima dan membagikan ke Analis → hasil menjadi LHU. Tanpa sampel: tahap perconto dilewati dan hasil menjadi LHS."
+        />
+      )}
 
       {view === "dashboard" && (
         <DashboardSummary jobs={jobs} loading={jobsLoading} role={role} />
       )}
 
       {view !== "dashboard" && view !== "detail" && (
-        <section className="space-y-3">
-          {view === "laboratorium" && (
-            <p className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-950">
-              Pemeriksaan tugas Analis berbeda dari verifikasi laporan:
-              Laboratorium memeriksa hasil teknis terlebih dahulu. LHU/LHS yang
-              disusun sesudahnya baru masuk checkpoint dan approval.
-            </p>
-          )}
-          {view !== "sampel" && filteredJobs.length === 0 && !jobsLoading && (
-            <Card>
-              <CardContent className="p-8 text-center">
-                <p className="font-medium">Tidak ada Job dalam antrean ini</p>
-                <p className="mt-2 text-sm text-muted-foreground">
-                  Job akan muncul saat persyaratan tahap ini terpenuhi.
-                </p>
-              </CardContent>
-            </Card>
-          )}
-          {view === "sampel" ? (
-            <SampleIntakeQueue jobs={filteredJobs} busy={busy} execute={execute} />
-          ) : filteredJobs.map((job) => (
-            <JobCard
-              key={`${job.sumber}-${job.id}`}
-              job={job}
-              view={view}
-              currentUserId={user.data?.id ?? ""}
-              currentUserRole={role}
-              analysts={hasHydrated ? analystsQuery.data ?? [] : []}
-              analystsLoading={!hasHydrated || analystsQuery.isLoading}
-              busy={busy}
-              execute={execute}
-            />
-          ))}
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-muted/20 px-4 py-3 text-sm">
+            <span className="font-medium text-primary">Tahap kerja</span>
+            <span>{heading[view].title}</span>
+            <span className="ml-auto text-muted-foreground">{queuePageMeta.total_datas ?? queueRows.length} data sesuai akses role Anda</span>
+          </div>
+          <div className="flex flex-wrap items-end gap-3 rounded-xl border bg-card p-4">
+            <label className="grid gap-1 text-sm">
+              Diperbarui dari
+              <input type="date" value={queueState.tanggal_dari} onChange={(event) => updateQueueState({ tanggal_dari: event.target.value, page: 1 })} className="h-10 rounded-md border bg-background px-3" />
+            </label>
+            <label className="grid gap-1 text-sm">
+              Sampai
+              <input type="date" value={queueState.tanggal_sampai} onChange={(event) => updateQueueState({ tanggal_sampai: event.target.value, page: 1 })} className="h-10 rounded-md border bg-background px-3" />
+            </label>
+            {(queueState.tanggal_dari || queueState.tanggal_sampai) && (
+              <Button type="button" variant="outline" onClick={() => updateQueueState({ tanggal_dari: "", tanggal_sampai: "", page: 1 })}>Hapus rentang tanggal</Button>
+            )}
+          </div>
+          <DataTable<QueueTableRow>
+            title="Daftar pekerjaan"
+            rows={queueRows}
+            rowKey={(row) => row.id}
+            columns={tableColumns}
+            searchValue={queueState.query}
+            searchPlaceholder="Cari nomor Job, kontrak/order, atau nama pelanggan"
+            onSearchChange={(query) => updateQueueState({ query, page: 1 })}
+            remoteSearch
+            filters={queueFilters}
+            filterValues={{
+              sumber: queueState.sumber,
+              unit_id: queueState.unit_id,
+              status: queueState.status,
+              jenis_laporan: queueState.jenis_laporan,
+            }}
+            onFilterChange={(field, value) => {
+              if (field === "sumber") updateQueueState({ sumber: value, page: 1 });
+              if (field === "unit_id") updateQueueState({ unit_id: value, page: 1 });
+              if (field === "status") updateQueueState({ status: value, page: 1 });
+              if (field === "jenis_laporan") updateQueueState({ jenis_laporan: value, page: 1 });
+            }}
+            pagination={{
+              page: queuePageMeta.page ?? queueState.page,
+              pageSize: queuePageMeta.limit ?? queueState.limit,
+              total: queuePageMeta.total_datas ?? queueRows.length,
+              totalPages: queuePageMeta.total_pages ?? 1,
+              onPageChange: (page) => updateQueueState({ page }),
+              onPageSizeChange: (limit) => updateQueueState({ page: 1, limit }),
+            }}
+            rowsPerPageOptions={[25, 50, 100]}
+            emptyMessage="Belum ada pekerjaan pada tahap ini."
+          />
         </section>
       )}
 
       {view === "detail" &&
         (selectedJob ? (
-          <JobDetail job={selectedJob} />
+          <section className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-muted/20 p-4">
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Detail tahap</p>
+                <p className="mt-1 font-semibold">{heading[detailStage ?? "detail"].title}</p>
+              </div>
+              <Link href={returnTo || "/dashboard/pengujian"} className="inline-flex items-center gap-2 rounded-lg border bg-background px-3 py-2 text-sm font-medium hover:bg-muted">
+                Kembali ke antrean <ArrowRight className="h-4 w-4 rotate-180" />
+              </Link>
+            </div>
+            {detailStage === "sampel" ? (
+              <SampleIntakeCard group={selectedJob.related_jobs?.length ? selectedJob.related_jobs : [selectedJob]} busy={busy} execute={execute} />
+            ) : (
+              <JobCard
+                job={selectedJob}
+                view={detailStage ?? "detail"}
+                currentUserId={user.data?.id ?? ""}
+                currentUserRole={role}
+                analysts={hasHydrated ? analystsQuery.data ?? [] : []}
+                analystsLoading={!hasHydrated || analystsQuery.isLoading}
+                busy={busy}
+                execute={execute}
+                hideDetailLink
+                focusTaskId={taskId}
+              />
+            )}
+            <JobDetail job={selectedJob} returnTo={returnTo} />
+          </section>
         ) : !jobsLoading ? (
           <Card>
             <CardContent className="p-8 text-center">
-              <p className="font-medium">
-                Job tidak ditemukan pada antrean Anda
-              </p>
+              <p className="font-medium">Job tidak ditemukan atau sudah keluar dari antrean ini.</p>
               <Link
                 className="mt-3 inline-flex items-center text-sm text-primary"
-                href="/dashboard/pengujian"
+                href={returnTo || "/dashboard/pengujian"}
               >
-                Kembali ke ringkasan <ArrowRight className="ml-2 h-4 w-4" />
+                Kembali ke antrean <ArrowRight className="ml-2 h-4 w-4" />
               </Link>
             </CardContent>
           </Card>
@@ -827,6 +1086,20 @@ function DashboardSummary({
       icon: FlaskConical,
     },
     {
+      title: "Penerimaan / distribusi perconto",
+      value: active.reduce((n, job) => n + (job.proses?.serah_terima_lab_list ?? []).filter((handoff: AnyRow) => handoff.status === "MENUNGGU_PENERIMAAN").length + (job.proses?.tugas ?? []).filter((task: AnyRow) => job.ada_sampel && task.status === "DITUGASKAN" && !(task.distribusi_perconto_list ?? []).length).length, 0),
+      href: "/dashboard/pengujian/laboratorium/perconto",
+      roles: ["superadmin", "laboratorium"],
+      icon: PackageCheck,
+    },
+    {
+      title: "Siap disusun LHU / LHS",
+      value: active.filter((job) => job.proses?.status === "SIAP_PENERBITAN_LAPORAN" && ["BELUM_DIAJUKAN", "PERLU_REVISI"].includes(reportStatus(job))).length,
+      href: "/dashboard/pengujian/laboratorium/laporan",
+      roles: ["superadmin", "laboratorium"],
+      icon: FileText,
+    },
+    {
       title: "Menunggu verifikasi laporan",
       value: jobs.filter((job) =>
         ["MENUNGGU_KETUA_KELOMPOK", "MENUNGGU_L1", "MENUNGGU_L2"].includes(
@@ -873,6 +1146,8 @@ function JobCard({
   analystsLoading,
   busy,
   execute,
+  hideDetailLink = false,
+  focusTaskId,
 }: {
   job: Job;
   view: View;
@@ -881,6 +1156,8 @@ function JobCard({
   analysts: AnyRow[];
   analystsLoading: boolean;
   busy: string;
+  hideDetailLink?: boolean;
+  focusTaskId?: string;
   execute: (
     key: string,
     action: () => Promise<unknown>,
@@ -898,7 +1175,8 @@ function JobCard({
   const [reportNumber, setReportNumber] = useState("");
   const [reportDate, setReportDate] = useState(dateToday());
   const [reportFile, setReportFile] = useState<File | null>(null);
-  const tasks: AnyRow[] = job.proses?.tugas ?? [];
+  const allTasks: AnyRow[] = job.proses?.tugas ?? [];
+  const tasks = focusTaskId ? allTasks.filter((task) => task.id === focusTaskId) : allTasks;
   const latest = job.laporan_terakhir;
 
   async function assignTask(event: FormEvent) {
@@ -945,9 +1223,9 @@ function JobCard({
   const showAssignmentForm = view === "pembagian";
   const showLabHandoff = view === "serah-lab";
   const showAnalystTasks = view === "analis";
-  const showLabTasks = view === "laboratorium";
+  const showLabTasks = ["lab-perconto", "laboratorium", "laporan"].includes(view);
   const showReportForm =
-    view === "laboratorium" &&
+    view === "laporan" &&
     job.proses?.status === "SIAP_PENERBITAN_LAPORAN" &&
     ["BELUM_DIAJUKAN", "PERLU_REVISI"].includes(reportStatus(job));
   const showVerification = view === "verifikasi";
@@ -973,12 +1251,14 @@ function JobCard({
             {job.no_kontrak ? ` · Kontrak ${job.no_kontrak}` : ""}
           </p>
         </div>
-        <Link
-          href={jobDetailHref(job)}
-          className="inline-flex shrink-0 items-center gap-2 text-sm font-medium text-primary hover:underline"
-        >
-          Detail Job <ArrowRight className="h-4 w-4" />
-        </Link>
+        {!hideDetailLink && (
+          <Link
+            href={jobDetailHref(job)}
+            className="inline-flex shrink-0 items-center gap-2 text-sm font-medium text-primary hover:underline"
+          >
+            Detail Job <ArrowRight className="h-4 w-4" />
+          </Link>
+        )}
       </div>
       <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
         <Info label="Tahap Job" value={statusLabel(job.status_pelaksanaan)} />
@@ -1135,38 +1415,31 @@ function JobCard({
 
       {showLabTasks && (
         <div className="mt-5 space-y-4">
-          {(job.proses?.serah_terima_lab_list ?? []).map((handoff: AnyRow) => (
-            <LabHandoffCard
-              key={handoff.id}
-              handoff={handoff}
-              busy={busy}
-              execute={execute}
-            />
-          ))}
-          {tasks
+          {view === "lab-perconto" && (job.proses?.serah_terima_lab_list ?? []).map((handoff: AnyRow) => (
+              <LabHandoffCard
+                key={handoff.id}
+                handoff={handoff}
+                busy={busy}
+                execute={execute}
+              />
+            ))}
+          {view === "lab-perconto" && tasks
             .filter(
               (task) =>
-                task.status === "MENUNGGU_PEMERIKSAAN_LAB" ||
-                (task.status === "DITUGASKAN" && Boolean(job.ada_sampel)),
+                task.status === "DITUGASKAN" && Boolean(job.ada_sampel),
             )
             .map((task) => (
-              task.status === "DITUGASKAN" ? (
-                <PercontoDispatch
-                  key={task.id}
-                  task={task}
-                  handoffs={job.proses?.serah_terima_lab_list ?? []}
-                  busy={busy}
-                  execute={execute}
-                />
-              ) : (
-                <LabTaskReview
-                  key={task.id}
-                  task={task}
-                  busy={busy}
-                  execute={execute}
-                />
-              )
+              <PercontoDispatch
+                key={task.id}
+                task={task}
+                handoffs={job.proses?.serah_terima_lab_list ?? []}
+                busy={busy}
+                execute={execute}
+              />
             ))}
+          {view === "laboratorium" && tasks
+            .filter((task) => task.status === "MENUNGGU_PEMERIKSAAN_LAB")
+            .map((task) => <LabTaskReview key={task.id} task={task} busy={busy} execute={execute} />)}
           {showReportForm && (
             <form
               onSubmit={submitReport}
@@ -1223,7 +1496,7 @@ function JobCard({
               </div>
             </form>
           )}
-          {tasks.length > 0 && <TaskList tasks={tasks} />}
+          {view !== "lab-perconto" && tasks.length > 0 && <TaskList tasks={tasks} />}
         </div>
       )}
 
@@ -1237,49 +1510,8 @@ function JobCard({
           execute={execute}
         />
       )}
-      {view === "detail" && <JobDetail job={job} />}
     </article>
   );
-}
-
-function SampleIntakeQueue({
-  jobs,
-  busy,
-  execute,
-}: {
-  jobs: Job[];
-  busy: string;
-  execute: (
-    key: string,
-    action: () => Promise<unknown>,
-    message: string,
-  ) => Promise<void>;
-}) {
-  const groups = Array.from(
-    jobs.reduce((map, job) => {
-      const key = `${job.sumber}:${job.parent_id ?? job.id}`;
-      const group = map.get(key) ?? [];
-      group.push(job);
-      map.set(key, group);
-      return map;
-    }, new Map<string, Job[]>()),
-  );
-  if (!groups.length)
-    return (
-      <Card>
-        <CardContent className="p-8 text-center text-sm text-muted-foreground">
-          Tidak ada proyek atau order yang memerlukan sampel pada tahap ini.
-        </CardContent>
-      </Card>
-    );
-  return groups.map(([key, group]) => (
-    <SampleIntakeCard
-      key={key}
-      group={group}
-      busy={busy}
-      execute={execute}
-    />
-  ));
 }
 
 function SampleIntakeCard({
@@ -2248,7 +2480,7 @@ function ReportReview({
   );
 }
 
-function JobDetail({ job }: { job: Job }) {
+function JobDetail({ job, returnTo }: { job: Job; returnTo?: string }) {
   const tasks: AnyRow[] = job.proses?.tugas ?? [];
   return (
     <section className="mt-5 space-y-4">
@@ -2352,9 +2584,9 @@ function JobDetail({ job }: { job: Job }) {
       <div className="flex flex-wrap gap-2">
         <Link
           className="rounded-lg border px-4 py-2 text-sm hover:bg-muted"
-          href="/dashboard/pengujian"
+          href={returnTo || "/dashboard/pengujian"}
         >
-          Kembali ke Pengujian
+          Kembali ke antrean
         </Link>
       </div>
     </section>

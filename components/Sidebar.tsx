@@ -86,7 +86,9 @@ const sections = [
       { href: "/dashboard/pengujian/pembagian", label: "Pembagian Job", icon: ClipboardCheck, roles: ["superadmin", "pju_admin", "laboratorium"] },
       { href: "/dashboard/pengujian/serah-lab", label: "Serah Perconto ke Lab", icon: PackageCheck, roles: ["superadmin", "pju_admin", "ketua_kelompok"] },
       { href: "/dashboard/pengujian/tugas-analis", label: "Tugas Analis", icon: FileClock, roles: ["superadmin", "analis"] },
-      { href: "/dashboard/pengujian/laboratorium", label: "Pemeriksaan Laboratorium", icon: FileText, roles: ["superadmin", "laboratorium"] },
+      { href: "/dashboard/pengujian/laboratorium/perconto", label: "Penerimaan & Distribusi Perconto", icon: PackageCheck, roles: ["superadmin", "laboratorium"] },
+      { href: "/dashboard/pengujian/laboratorium", label: "Pemeriksaan Hasil Analis", icon: FileText, roles: ["superadmin", "laboratorium"] },
+      { href: "/dashboard/pengujian/laboratorium/laporan", label: "Penyusunan LHU / LHS", icon: ClipboardCheck, roles: ["superadmin", "laboratorium"] },
       { href: "/dashboard/pengujian/verifikasi", label: "Verifikasi LHU / LHS", icon: ClipboardCheck, roles: ["superadmin", "ketua_kelompok", "koordinator", "pimpinan"] },
     ],
   },
@@ -138,7 +140,9 @@ const allowedPath: Record<string, string[]> = {
   "/dashboard/pengujian/pembagian": ["superadmin", "pju_admin", "laboratorium"],
   "/dashboard/pengujian/serah-lab": ["superadmin", "pju_admin", "ketua_kelompok"],
   "/dashboard/pengujian/tugas-analis": ["superadmin", "analis"],
+  "/dashboard/pengujian/laboratorium/perconto": ["superadmin", "laboratorium"],
   "/dashboard/pengujian/laboratorium": ["superadmin", "laboratorium"],
+  "/dashboard/pengujian/laboratorium/laporan": ["superadmin", "laboratorium"],
   "/dashboard/pengujian/verifikasi": ["superadmin", "ketua_kelompok", "koordinator", "pimpinan"],
   "/dashboard/client": clientReaders,
   "/dashboard/termin": ["superadmin", "keuangan", "keu_billing"],
@@ -281,7 +285,8 @@ export default function Sidebar({ collapsed, open, onToggle, role = "", accesses
                 <ul className="nav">
                   {visibleItems.map(({ href, label, icon: Icon }) => {
                     const visibleLabel = role === "keu_bendahara_pendapatan" && href === "/dashboard/invoice" ? "Penerimaan Invoice" : label;
-                    const active = href === "/dashboard" || href === "/dashboard/karwas" || href === "/dashboard/alokasi-gaji" || href === "/dashboard/pengujian" ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
+                    const hasMoreSpecificActiveRoute = visibleItems.some((item) => item.href !== href && item.href.startsWith(`${href}/`) && (pathname === item.href || pathname.startsWith(`${item.href}/`)));
+                    const active = (href === "/dashboard" || href === "/dashboard/karwas" || href === "/dashboard/alokasi-gaji" || href === "/dashboard/pengujian" ? pathname === href : pathname === href || pathname.startsWith(`${href}/`)) && !hasMoreSpecificActiveRoute;
                     return (
                       <li key={href}>
                         <Link
