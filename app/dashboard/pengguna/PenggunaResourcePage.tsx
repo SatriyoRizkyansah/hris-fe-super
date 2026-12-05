@@ -47,6 +47,7 @@ export function PenggunaResourcePage() {
               { label: "Koordinator", value: "KOORDINATOR" },
               { label: "Subkoordinator", value: "SUBKOOR" },
               { label: "PILT / Front Office", value: "PILT" },
+              { label: "Petugas Penerimaan Sampel (PILT)", value: "PILT_PENERIMAAN_SAMPEL" },
               { label: "Admin Pembagian Job (PJU)", value: "PJU_ADMIN" },
               { label: "Laboratorium", value: "LABORATORIUM" },
               { label: "Analis", value: "ANALIS" },

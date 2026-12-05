@@ -468,7 +468,7 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
             ["Nama klien", job.nama_pelanggan],
             ["Unit pelaksana", job.unit_pelaksana?.nama_unit ?? "—"],
             ["Jalur hasil", job.ada_sampel === false ? "Tanpa sampel · LHS" : "Dengan sampel · LHU"],
-            ...(job.ada_sampel === false ? [] : [["Nomor tanda terima perconto", job.nomor_tanda_terima_perconto ?? "—"], ["Tanggal sampel diterima", dateLabel(job.tanggal_perconto_diterima)]]),
+            ...(job.ada_sampel === false ? [] : [["Status perconto", job.perconto_list?.length ? `${job.perconto_list.length} perconto diterima` : job.nomor_tanda_terima_perconto ? "Tanda terima lama tercatat" : "Menunggu penerimaan PILT"]]),
             [`Nomor ${expectedReport}`, latestReport?.nomor_laporan ?? job.nomor_lhu ?? "Belum diajukan"],
             ["Tanggal laporan", dateLabel(latestReport?.tanggal_laporan ?? job.tanggal_lhu)],
             ["Catatan umum order", job.detail_perconto ?? "—"],
@@ -533,9 +533,26 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
 
       <section className="overflow-hidden rounded-2xl border bg-background shadow-sm">
         <div className="border-b bg-muted/30 px-5 py-4 sm:px-6">
-          <h2 className="font-semibold">Daftar sampel dan rincian pengujian</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Rincian perconto yang dicatat dari tanda terima sampel.</p>
+          <h2 className="font-semibold">Perconto diterima dan rincian pengujian</h2>
+          <p className="mt-1 text-sm text-muted-foreground">Order dapat dibuat sebelum sampel tiba; PILT mencatat setiap perconto saat diterima.</p>
         </div>
+        {job.ada_sampel !== false && (
+          <div className="space-y-2 p-4 sm:p-5">
+            {(job.perconto_list ?? []).length ? (job.perconto_list as Row[]).map((sample) => (
+              <div key={String(sample.id)} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3">
+                <div>
+                  <p className="font-medium">{sample.nomor_perconto} · {sample.sifat_perconto}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">{sample.jumlah} {sample.satuan} · diterima {dateLabel(sample.tanggal_diterima)} oleh {sample.penerima?.nama ?? "PILT"}</p>
+                  {sample.keterangan && <p className="mt-1 text-sm text-muted-foreground">{sample.keterangan}</p>}
+                </div>
+              </div>
+            )) : job.nomor_tanda_terima_perconto ? (
+              <p className="rounded-lg bg-muted/30 p-3 text-sm text-muted-foreground">Tanda terima lama {job.nomor_tanda_terima_perconto} tercatat pada {dateLabel(job.tanggal_perconto_diterima)}. Data ini belum memiliki rincian perconto terstruktur.</p>
+            ) : (
+              <p className="rounded-lg bg-muted/30 p-3 text-sm text-muted-foreground">Belum ada perconto diterima. PILT dapat mencatatnya di halaman Penerimaan Sampel setelah order aktif.</p>
+            )}
+          </div>
+        )}
         {serviceItems.length ? (
           <div className="overflow-x-auto p-4 sm:p-5">
             <table className="w-full min-w-[52rem] text-left text-sm">

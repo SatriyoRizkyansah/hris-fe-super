@@ -17,6 +17,7 @@ import {
   ShieldCheck,
   UsersRound,
 } from "lucide-react";
+import { QRCodeSVG } from "qrcode.react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -44,6 +45,9 @@ type Job = {
   nama_proyek?: string | null;
   nama_pelanggan?: string | null;
   no_kontrak?: string | null;
+  parent_id?: string | null;
+  parent_label?: string | null;
+  perconto_list?: AnyRow[];
   unit?: { nama_unit?: string; kode_unit?: string } | null;
   ada_sampel: boolean | null;
   jenis_bukti_hasil: "LHU" | "LHS" | null;
@@ -61,6 +65,7 @@ const navItems: { view: View; label: string; href: string; roles: string[] }[] =
       roles: [
         "superadmin",
         "pilt",
+        "pilt_penerimaan_sampel",
         "pju_admin",
         "laboratorium",
         "analis",
@@ -73,7 +78,7 @@ const navItems: { view: View; label: string; href: string; roles: string[] }[] =
       view: "sampel",
       label: "Penerimaan Sampel",
       href: "/dashboard/pengujian/sampel",
-      roles: ["superadmin", "pilt"],
+      roles: ["superadmin", "pilt", "pilt_penerimaan_sampel"],
     },
     {
       view: "pembagian",
@@ -139,6 +144,7 @@ function statusLabel(value: unknown) {
 
 function sampleReceived(job: Job) {
   return Boolean(
+    job.perconto_list?.length ||
     job.proses?.tanggal_sampel_diterima ||
     job.proses?.status === "MENUNGGU_PEMBAGIAN" ||
     job.proses?.tugas?.length,
@@ -184,6 +190,37 @@ function uploadedFileUrl(path: unknown) {
   return `${base}/api/${normalized.startsWith("uploaded/") ? normalized : `uploaded/${normalized}`}`;
 }
 
+function escapeHtml(value: unknown) {
+  return String(value ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+function printPercontoLabel(sample: AnyRow) {
+  const printWindow = window.open("", "_blank", "width=420,height=520");
+  const qr = document.getElementById(`qr-${sample.id}`)?.outerHTML;
+  if (!printWindow || !qr) return;
+  printWindow.document.open();
+  printWindow.document.write(`<!doctype html><html><head><title>Label ${escapeHtml(sample.nomor_perconto)}</title><style>
+    @page { size: 70mm 90mm; margin: 5mm; }
+    body { font: 12px Arial, sans-serif; color: #111; text-align: center; }
+    .label { border: 1px solid #bbb; border-radius: 8px; padding: 12px; }
+    .code { font-size: 18px; font-weight: 700; margin: 0 0 8px; }
+    .qr { margin: 8px auto; width: 45mm; height: 45mm; }
+    .meta { margin: 5px 0; }
+  </style></head><body><section class="label">
+    <p class="code">${escapeHtml(sample.nomor_perconto)}</p>
+    <div class="qr">${qr}</div>
+    <p class="meta">${escapeHtml(sample.sifat_perconto)}</p>
+    <p class="meta">${escapeHtml(sample.jumlah)} ${escapeHtml(sample.satuan)}</p>
+    <p class="meta">Diterima ${escapeHtml(dateLabel(sample.tanggal_diterima))}</p>
+  </section><script>window.onload=()=>{window.print();window.onafterprint=()=>window.close()}</script></body></html>`);
+  printWindow.document.close();
+}
+
 export default function PengujianWorkPage({
   view,
   source,
@@ -222,7 +259,6 @@ export default function PengujianWorkPage({
   const waitingSample = activeJobs.filter(
     (job) =>
       job.ada_sampel &&
-      !sampleReceived(job) &&
       isInTechnicalStage(job) &&
       (!job.laporan_terakhir || job.laporan_terakhir.status === "PERLU_REVISI"),
   );
@@ -266,7 +302,11 @@ export default function PengujianWorkPage({
       return jobs.filter(
         (job) =>
           (job.proses?.tugas ?? []).some(
-            (task: AnyRow) => task.status === "MENUNGGU_PEMERIKSAAN_LAB",
+            (task: AnyRow) =>
+              task.status === "MENUNGGU_PEMERIKSAAN_LAB" ||
+              (task.status === "DITUGASKAN" &&
+                job.ada_sampel &&
+                (job.perconto_list?.length ?? 0) > 0),
           ) || readyReport.includes(job),
       );
     if (view === "verifikasi") return waitingVerification;
@@ -313,7 +353,7 @@ export default function PengujianWorkPage({
     sampel: {
       title: "Penerimaan Sampel",
       description:
-        "PILT mencatat tanda terima dan detail sampel sebelum pekerjaan dibagikan kepada Laboratorium.",
+        "PILT mencatat satu atau beberapa perconto pada proyek/order saat sampel fisik tiba. Setiap perconto mendapat ID dan QR.",
       icon: PackageCheck,
     },
     pembagian: {
@@ -435,7 +475,7 @@ export default function PengujianWorkPage({
               disusun sesudahnya baru masuk checkpoint dan approval.
             </p>
           )}
-          {filteredJobs.length === 0 && !jobsQuery.isLoading && (
+          {view !== "sampel" && filteredJobs.length === 0 && !jobsQuery.isLoading && (
             <Card>
               <CardContent className="p-8 text-center">
                 <p className="font-medium">Tidak ada Job dalam antrean ini</p>
@@ -445,7 +485,9 @@ export default function PengujianWorkPage({
               </CardContent>
             </Card>
           )}
-          {filteredJobs.map((job) => (
+          {view === "sampel" ? (
+            <SampleIntakeQueue jobs={filteredJobs} busy={busy} execute={execute} />
+          ) : filteredJobs.map((job) => (
             <JobCard
               key={`${job.sumber}-${job.id}`}
               job={job}
@@ -499,7 +541,7 @@ function DashboardSummary({
       value: active.filter((job) => job.ada_sampel && !sampleReceived(job))
         .length,
       href: "/dashboard/pengujian/sampel",
-      roles: ["superadmin", "pilt"],
+      roles: ["superadmin", "pilt", "pilt_penerimaan_sampel"],
       icon: PackageCheck,
     },
     {
@@ -617,17 +659,6 @@ function JobCard({
     message: string,
   ) => Promise<void>;
 }) {
-  const [receiptNo, setReceiptNo] = useState(
-    job.proses?.nomor_tanda_terima ?? "",
-  );
-  const [receiptDate, setReceiptDate] = useState(
-    job.proses?.tanggal_sampel_diterima
-      ? String(job.proses.tanggal_sampel_diterima).slice(0, 10)
-      : dateToday(),
-  );
-  const [sampleDetail, setSampleDetail] = useState(
-    job.proses?.detail_sampel ?? "",
-  );
   const [taskName, setTaskName] = useState(
     job.nama_job || job.nama_pelanggan || "",
   );
@@ -641,26 +672,6 @@ function JobCard({
   const [reportFile, setReportFile] = useState<File | null>(null);
   const tasks: AnyRow[] = job.proses?.tugas ?? [];
   const latest = job.laporan_terakhir;
-
-  async function acceptSample(event: FormEvent) {
-    event.preventDefault();
-    await execute(
-      `sampel:${job.id}`,
-      () =>
-        requestHrisApi(
-          `/api/pengujian/jobs/${job.sumber}/${job.id}/terima-sampel`,
-          {
-            method: "POST",
-            body: JSON.stringify({
-              nomor_tanda_terima: receiptNo,
-              tanggal_sampel_diterima: receiptDate,
-              detail_sampel: sampleDetail,
-            }),
-          },
-        ),
-      "Penerimaan sampel tercatat.",
-    );
-  }
 
   async function assignTask(event: FormEvent) {
     event.preventDefault();
@@ -703,7 +714,6 @@ function JobCard({
     );
   }
 
-  const showReceiptForm = view === "sampel";
   const showAssignmentForm = view === "pembagian";
   const showAnalystTasks = view === "analis";
   const showLabTasks = view === "laboratorium";
@@ -750,7 +760,7 @@ function JobCard({
               ? "Jalur sampel belum ditentukan"
               : job.ada_sampel
                 ? sampleReceived(job)
-                  ? `Diterima · ${dateLabel(job.proses?.tanggal_sampel_diterima)}`
+                  ? `Diterima · ${job.perconto_list?.length ?? 1} perconto`
                   : "Belum diterima"
                 : "Tidak memakai sampel"
           }
@@ -768,49 +778,6 @@ function JobCard({
           }
         />
       </div>
-
-      {showReceiptForm && (
-        <form
-          onSubmit={acceptSample}
-          className="mt-5 grid gap-3 rounded-xl border bg-muted/20 p-4 md:grid-cols-3"
-        >
-          <label className="grid gap-1 text-sm">
-            Nomor tanda terima *
-            <input
-              required
-              maxLength={100}
-              value={receiptNo}
-              onChange={(event) => setReceiptNo(event.target.value)}
-              className="h-10 rounded-md border bg-background px-3"
-            />
-          </label>
-          <label className="grid gap-1 text-sm">
-            Tanggal diterima *
-            <input
-              required
-              type="date"
-              value={receiptDate}
-              onChange={(event) => setReceiptDate(event.target.value)}
-              className="h-10 rounded-md border bg-background px-3"
-            />
-          </label>
-          <label className="grid gap-1 text-sm md:col-span-3">
-            Detail/kondisi sampel
-            <textarea
-              value={sampleDetail}
-              onChange={(event) => setSampleDetail(event.target.value)}
-              rows={2}
-              className="rounded-md border bg-background px-3 py-2"
-            />
-          </label>
-          <div className="md:col-span-3">
-            <Button type="submit" disabled={busy === `sampel:${job.id}`}>
-              <PackageCheck className="mr-2 h-4 w-4" />
-              Catat sampel diterima
-            </Button>
-          </div>
-        </form>
-      )}
 
       {showAssignmentForm && (
         <div className="mt-5 space-y-4">
@@ -922,6 +889,8 @@ function JobCard({
               <AnalystTask
                 key={task.id}
                 task={task}
+                requiresSample={Boolean(job.ada_sampel)}
+                legacyReceiptRecorded={Boolean(job.proses?.tanggal_sampel_diterima)}
                 busy={busy}
                 execute={execute}
               />
@@ -937,14 +906,28 @@ function JobCard({
       {showLabTasks && (
         <div className="mt-5 space-y-4">
           {tasks
-            .filter((task) => task.status === "MENUNGGU_PEMERIKSAAN_LAB")
+            .filter(
+              (task) =>
+                task.status === "MENUNGGU_PEMERIKSAAN_LAB" ||
+                (task.status === "DITUGASKAN" && Boolean(job.ada_sampel)),
+            )
             .map((task) => (
-              <LabTaskReview
-                key={task.id}
-                task={task}
-                busy={busy}
-                execute={execute}
-              />
+              task.status === "DITUGASKAN" ? (
+                <PercontoDispatch
+                  key={task.id}
+                  task={task}
+                  samples={job.perconto_list ?? []}
+                  busy={busy}
+                  execute={execute}
+                />
+              ) : (
+                <LabTaskReview
+                  key={task.id}
+                  task={task}
+                  busy={busy}
+                  execute={execute}
+                />
+              )
             ))}
           {showReportForm && (
             <form
@@ -1021,6 +1004,183 @@ function JobCard({
   );
 }
 
+function SampleIntakeQueue({
+  jobs,
+  busy,
+  execute,
+}: {
+  jobs: Job[];
+  busy: string;
+  execute: (
+    key: string,
+    action: () => Promise<unknown>,
+    message: string,
+  ) => Promise<void>;
+}) {
+  const groups = Array.from(
+    jobs.reduce((map, job) => {
+      const key = `${job.sumber}:${job.parent_id ?? job.id}`;
+      const group = map.get(key) ?? [];
+      group.push(job);
+      map.set(key, group);
+      return map;
+    }, new Map<string, Job[]>()),
+  );
+  if (!groups.length)
+    return (
+      <Card>
+        <CardContent className="p-8 text-center text-sm text-muted-foreground">
+          Tidak ada proyek atau order yang memerlukan sampel pada tahap ini.
+        </CardContent>
+      </Card>
+    );
+  return groups.map(([key, group]) => (
+    <SampleIntakeCard
+      key={key}
+      group={group}
+      busy={busy}
+      execute={execute}
+    />
+  ));
+}
+
+function SampleIntakeCard({
+  group,
+  busy,
+  execute,
+}: {
+  group: Job[];
+  busy: string;
+  execute: (
+    key: string,
+    action: () => Promise<unknown>,
+    message: string,
+  ) => Promise<void>;
+}) {
+  const parent = group[0];
+  const [sifat, setSifat] = useState("");
+  const [jumlah, setJumlah] = useState("1");
+  const [satuan, setSatuan] = useState("");
+  const [tanggal, setTanggal] = useState(dateToday());
+  const [keterangan, setKeterangan] = useState("");
+  const samples = parent.perconto_list ?? [];
+  async function receive(event: FormEvent) {
+    event.preventDefault();
+    await execute(
+      `perconto:${parent.parent_id ?? parent.id}`,
+      () =>
+        requestHrisApi(
+          `/api/pengujian/jobs/${parent.sumber}/${parent.id}/perconto`,
+          {
+            method: "POST",
+            body: JSON.stringify({
+              sifat_perconto: sifat,
+              jumlah: Number(jumlah),
+              satuan,
+              tanggal_diterima: tanggal,
+              keterangan,
+            }),
+          },
+        ),
+      "Perconto diterima dan ID/QR dibuat.",
+    );
+    setSifat("");
+    setJumlah("1");
+    setSatuan("");
+    setTanggal(dateToday());
+    setKeterangan("");
+  }
+  return (
+    <article className="rounded-2xl border bg-card p-5 shadow-sm">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            {parent.sumber === "PROYEK" ? "Proyek / kontrak" : "Order Retail"}
+          </p>
+          <h2 className="mt-1 text-lg font-semibold">
+            {parent.parent_label || parent.nama_proyek || parent.nomor_job}
+          </h2>
+          {parent.nama_proyek && parent.sumber === "PROYEK" && (
+            <p className="text-sm text-muted-foreground">{parent.nama_proyek}</p>
+          )}
+        </div>
+        <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">
+          {samples.length} perconto tercatat · {group.length} Job terkait
+        </span>
+      </div>
+      <div className="mt-4 rounded-xl border bg-muted/20 p-4">
+        <h3 className="font-medium">Job yang memerlukan sampel</h3>
+        <div className="mt-2 flex flex-wrap gap-2">
+          {group.map((job) => (
+            <span key={job.id} className="rounded-full border bg-background px-3 py-1 text-xs">
+              {job.nomor_job} · {jobTitle(job)}
+            </span>
+          ))}
+        </div>
+      </div>
+      <form onSubmit={receive} className="mt-4 grid gap-3 rounded-xl border p-4 md:grid-cols-2 xl:grid-cols-4">
+        <div className="md:col-span-2 xl:col-span-4">
+          <h3 className="font-semibold">Catat perconto diterima</h3>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Satu proyek/order dapat memiliki beberapa perconto. Setiap catatan memperoleh ID dan QR sendiri.
+          </p>
+        </div>
+        <label className="grid gap-1 text-sm">
+          Jenis / sifat perconto *
+          <input required maxLength={200} value={sifat} onChange={(event) => setSifat(event.target.value)} className="h-10 rounded-md border bg-background px-3" placeholder="Contoh: minyak mentah" />
+        </label>
+        <label className="grid gap-1 text-sm">
+          Jumlah diterima *
+          <input required type="number" min="0.001" step="0.001" value={jumlah} onChange={(event) => setJumlah(event.target.value)} className="h-10 rounded-md border bg-background px-3" />
+        </label>
+        <label className="grid gap-1 text-sm">
+          Satuan *
+          <input required maxLength={40} value={satuan} onChange={(event) => setSatuan(event.target.value)} className="h-10 rounded-md border bg-background px-3" placeholder="mL, liter, botol" />
+        </label>
+        <label className="grid gap-1 text-sm">
+          Tanggal diterima *
+          <input required type="date" value={tanggal} onChange={(event) => setTanggal(event.target.value)} className="h-10 rounded-md border bg-background px-3" />
+        </label>
+        <label className="grid gap-1 text-sm md:col-span-2 xl:col-span-3">
+          Keterangan / kondisi
+          <textarea maxLength={5000} rows={2} value={keterangan} onChange={(event) => setKeterangan(event.target.value)} className="rounded-md border bg-background px-3 py-2" />
+        </label>
+        <div className="flex items-end">
+          <Button type="submit" disabled={busy === `perconto:${parent.parent_id ?? parent.id}`}>
+            <PackageCheck className="mr-2 h-4 w-4" /> Catat perconto
+          </Button>
+        </div>
+      </form>
+      {samples.length > 0 && (
+        <div className="mt-4 space-y-3">
+          <h3 className="font-semibold">Riwayat penerimaan</h3>
+          {samples.map((sample: AnyRow) => (
+            <div key={sample.id} className="flex flex-col gap-4 rounded-xl border p-4 sm:flex-row sm:items-center">
+              <div className="flex h-28 w-28 shrink-0 items-center justify-center rounded-lg border bg-white p-2">
+                <QRCodeSVG id={`qr-${sample.id}`} value={sample.nomor_perconto} size={96} level="M" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="font-semibold">{sample.nomor_perconto}</p>
+                  <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs text-emerald-800">Diterima</span>
+                </div>
+                <p className="mt-1 text-sm">{sample.sifat_perconto} · {sample.jumlah} {sample.satuan}</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {dateLabel(sample.tanggal_diterima)} · diterima {sample.penerima?.nama ?? "PILT"}
+                </p>
+                {sample.keterangan && <p className="mt-2 text-sm text-muted-foreground">{sample.keterangan}</p>}
+              </div>
+              <Button type="button" variant="outline" onClick={() => printPercontoLabel(sample)}>
+                Cetak label
+              </Button>
+            </div>
+          ))}
+        </div>
+      )}
+    </article>
+  );
+}
+
 function Info({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-lg bg-muted/30 px-3 py-2">
@@ -1029,6 +1189,112 @@ function Info({ label, value }: { label: string; value: string }) {
       </p>
       <p className="mt-1 text-sm font-medium">{value}</p>
     </div>
+  );
+}
+
+function PercontoDispatch({
+  task,
+  samples,
+  busy,
+  execute,
+}: {
+  task: AnyRow;
+  samples: AnyRow[];
+  busy: string;
+  execute: (
+    key: string,
+    action: () => Promise<unknown>,
+    message: string,
+  ) => Promise<void>;
+}) {
+  const [sampleId, setSampleId] = useState("");
+  const [quantity, setQuantity] = useState("1");
+  const [note, setNote] = useState("");
+  const selected = samples.find((sample) => sample.id === sampleId);
+  const selectedAllocated = (selected?.distribusi_list ?? []).reduce(
+    (total: number, row: AnyRow) => total + Number(row.jumlah),
+    0,
+  );
+  const selectedAvailable = selected
+    ? Math.max(0, Number(selected.jumlah) - selectedAllocated)
+    : undefined;
+  async function dispatch(event: FormEvent) {
+    event.preventDefault();
+    if (!selected) return;
+    await execute(
+      `distribusi:${task.id}`,
+      () =>
+        requestHrisApi(`/api/pengujian/tugas/${task.id}/distribusi-perconto`, {
+          method: "POST",
+          body: JSON.stringify({
+            perconto_id: sampleId,
+            jumlah: Number(quantity),
+            catatan: note,
+          }),
+        }),
+      "Distribusi perconto dikirim untuk diterima Analis.",
+    );
+    setNote("");
+  }
+  const distributions: AnyRow[] = task.distribusi_perconto_list ?? [];
+  return (
+    <section className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-4">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h3 className="font-medium">Distribusi perconto · {task.nama_tugas}</h3>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Tujuan: {task.analis?.nama ?? "Analis"}. Analis harus mengonfirmasi penerimaan sebelum tugas dimulai.
+          </p>
+        </div>
+        <span className="rounded-full bg-white px-3 py-1 text-xs">{statusLabel(task.status)}</span>
+      </div>
+      {distributions.length > 0 && (
+        <div className="mt-3 space-y-2">
+          {distributions.map((distribution: AnyRow) => (
+            <div key={distribution.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-white p-3 text-sm">
+              <span>
+                <strong>{distribution.perconto?.nomor_perconto}</strong> · {distribution.perconto?.sifat_perconto} · {distribution.jumlah} {distribution.satuan}
+              </span>
+              <span className="text-muted-foreground">{statusLabel(distribution.status)}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      <form onSubmit={dispatch} className="mt-3 grid gap-3 rounded-lg border bg-white p-3 md:grid-cols-[1.5fr_1fr_1fr_auto] md:items-end">
+        <label className="grid gap-1 text-sm">
+          Perconto *
+          <select required value={sampleId} onChange={(event) => setSampleId(event.target.value)} className="h-10 rounded-md border bg-background px-3">
+            <option value="">Pilih perconto</option>
+            {samples.map((sample) => {
+              const allocated = (sample.distribusi_list ?? []).reduce(
+                (total: number, row: AnyRow) => total + Number(row.jumlah),
+                0,
+              );
+              const available = Math.max(0, Number(sample.jumlah) - allocated);
+              return (
+                <option key={sample.id} value={sample.id} disabled={available <= 0}>
+                  {sample.nomor_perconto} · {sample.sifat_perconto} · sisa {available} {sample.satuan}
+                </option>
+              );
+            })}
+          </select>
+        </label>
+        <label className="grid gap-1 text-sm">
+          Jumlah diserahkan *
+          <input required type="number" min="0.001" step="0.001" max={selectedAvailable} value={quantity} onChange={(event) => setQuantity(event.target.value)} className="h-10 rounded-md border bg-background px-3" />
+        </label>
+        <label className="grid gap-1 text-sm">
+          Catatan
+          <input maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} className="h-10 rounded-md border bg-background px-3" />
+        </label>
+        <Button type="submit" disabled={!sampleId || busy === `distribusi:${task.id}`}>
+          <PackageCheck className="mr-2 h-4 w-4" /> Serahkan
+        </Button>
+      </form>
+      {samples.length === 0 && (
+        <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Belum ada perconto diterima untuk proyek/order induk ini.</p>
+      )}
+    </section>
   );
 }
 
@@ -1052,6 +1318,15 @@ function TaskList({ tasks }: { tasks: AnyRow[] }) {
               {task.parameter_uji || "Parameter belum diisi"}
               {task.metode_uji ? ` · ${task.metode_uji}` : ""}
             </p>
+          {(task.distribusi_perconto_list ?? []).length > 0 && (
+            <div className="mt-2 space-y-1">
+              {(task.distribusi_perconto_list as AnyRow[]).map((distribution) => (
+                <p key={distribution.id} className="text-xs text-muted-foreground">
+                  {distribution.perconto?.nomor_perconto} · {distribution.jumlah} {distribution.satuan} · diserahkan {dateLabel(distribution.dikirim_pada)} oleh {distribution.pengirim?.nama ?? "Laboratorium"} · {statusLabel(distribution.status)}{distribution.penerima?.nama ? ` oleh ${distribution.penerima.nama}` : ""}
+                </p>
+              ))}
+            </div>
+          )}
           </div>
           <p className="text-sm">
             {task.analis?.nama ?? "Analis tidak diketahui"}
@@ -1077,10 +1352,14 @@ function TaskList({ tasks }: { tasks: AnyRow[] }) {
 
 function AnalystTask({
   task,
+  requiresSample,
+  legacyReceiptRecorded,
   busy,
   execute,
 }: {
   task: AnyRow;
+  requiresSample: boolean;
+  legacyReceiptRecorded: boolean;
   busy: string;
   execute: (
     key: string,
@@ -1090,6 +1369,23 @@ function AnalystTask({
 }) {
   const [result, setResult] = useState(task.hasil ?? "");
   const [file, setFile] = useState<File | null>(null);
+  const distributions: AnyRow[] = task.distribusi_perconto_list ?? [];
+  const sampleReceiptReady =
+    !requiresSample ||
+    (distributions.length > 0 &&
+      distributions.every((row) => row.status === "DITERIMA")) ||
+    (distributions.length === 0 && legacyReceiptRecorded);
+  async function acknowledge(distributionId: string) {
+    await execute(
+      `terima-perconto:${distributionId}`,
+      () =>
+        requestHrisApi(
+          `/api/pengujian/distribusi-perconto/${distributionId}/terima`,
+          { method: "POST" },
+        ),
+      "Penerimaan perconto dikonfirmasi.",
+    );
+  }
   async function start() {
     await execute(
       `mulai:${task.id}`,
@@ -1151,6 +1447,45 @@ function AnalystTask({
           {statusLabel(task.status)}
         </span>
       </div>
+      {requiresSample && (
+        <div className="mt-3 rounded-lg bg-muted/30 p-3">
+          <p className="text-sm font-medium">Perconto untuk tugas ini</p>
+          {distributions.length ? (
+            <div className="mt-2 space-y-2">
+              {distributions.map((distribution: AnyRow) => (
+                <div key={distribution.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-background p-2 text-sm">
+                  <span>
+                    <strong>{distribution.perconto?.nomor_perconto}</strong> · {distribution.perconto?.sifat_perconto} · {distribution.jumlah} {distribution.satuan}
+                  </span>
+                  {distribution.status === "MENUNGGU_PENERIMAAN" ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={busy === `terima-perconto:${distribution.id}`}
+                      onClick={() => void acknowledge(distribution.id)}
+                    >
+                      Konfirmasi terima
+                    </Button>
+                  ) : (
+                    <span className="text-xs text-emerald-700">Diterima {distribution.penerima?.nama ? `oleh ${distribution.penerima.nama}` : ""}</span>
+                  )}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="mt-1 text-sm text-amber-800">
+              {legacyReceiptRecorded
+                ? "Tanda terima lama tercatat. Riwayat distribusi fisik belum tersedia untuk data ini."
+                : "Laboratorium belum menyerahkan perconto ke tugas ini."}
+            </p>
+          )}
+        </div>
+      )}
+      {!sampleReceiptReady && task.status === "DITUGASKAN" && (
+        <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+          Konfirmasi semua perconto yang diserahkan sebelum memulai analisis.
+        </p>
+      )}
       {task.catatan_pemeriksa && (
         <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
           Catatan Laboratorium: {task.catatan_pemeriksa}
@@ -1166,7 +1501,7 @@ function AnalystTask({
           type="button"
           className="mt-3"
           variant="outline"
-          disabled={busy === `mulai:${task.id}`}
+          disabled={busy === `mulai:${task.id}` || !sampleReceiptReady}
           onClick={() => void start()}
         >
           <Beaker className="mr-2 h-4 w-4" />
@@ -1425,16 +1760,28 @@ function JobDetail({ job }: { job: Job }) {
           value={statusLabel(job.proses?.status ?? job.status_pelaksanaan)}
         />
       </div>
-      {job.proses && (
+      {job.ada_sampel && (
         <div className="rounded-xl border p-4">
-          <h3 className="font-semibold">Penerimaan sampel</h3>
-          <p className="mt-2 text-sm text-muted-foreground">
-            {job.ada_sampel
-              ? `${job.proses.nomor_tanda_terima ?? "Nomor belum tersedia"} · ${dateLabel(job.proses.tanggal_sampel_diterima)}`
-              : "Job tidak menggunakan sampel; tidak melewati antrean PILT."}
-          </p>
-          {job.proses.detail_sampel && (
-            <p className="mt-2 text-sm">{job.proses.detail_sampel}</p>
+          <h3 className="font-semibold">Perconto yang diterima di parent</h3>
+          {(job.perconto_list ?? []).length ? (
+            <div className="mt-3 divide-y rounded-lg border">
+              {(job.perconto_list ?? []).map((sample: AnyRow) => (
+                <div key={sample.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
+                  <span>
+                    <strong>{sample.nomor_perconto}</strong> · {sample.sifat_perconto} · {sample.jumlah} {sample.satuan}
+                  </span>
+                  <span className="text-muted-foreground">
+                    {dateLabel(sample.tanggal_diterima)} · {sample.penerima?.nama ?? "PILT"}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : job.proses?.nomor_tanda_terima ? (
+            <p className="mt-2 rounded-lg bg-muted/30 p-3 text-sm text-muted-foreground">
+              Tanda terima lama {job.proses.nomor_tanda_terima} tercatat pada {dateLabel(job.proses.tanggal_sampel_diterima)}. Rincian perconto terstruktur belum tersedia.
+            </p>
+          ) : (
+            <p className="mt-2 text-sm text-muted-foreground">Belum ada perconto diterima.</p>
           )}
         </div>
       )}

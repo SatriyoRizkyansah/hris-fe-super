@@ -44,9 +44,7 @@ type OrderForm = {
   unit_pelaksana_id: string;
   nama_pelanggan: string;
   ada_sampel: boolean;
-  nomor_tanda_terima_perconto: string;
   tanggal_permohonan: string;
-  tanggal_perconto_diterima: string;
   nilai_layanan: string;
   detail_perconto: string;
   rincian_layanan: SampleItemForm[];
@@ -76,9 +74,7 @@ const blankOrder = (): OrderForm => ({
   unit_pelaksana_id: "",
   nama_pelanggan: "",
   ada_sampel: true,
-  nomor_tanda_terima_perconto: "",
   tanggal_permohonan: today(),
-  tanggal_perconto_diterima: today(),
   nilai_layanan: "",
   detail_perconto: "",
   rincian_layanan: [blankSampleItem()],
@@ -279,8 +275,8 @@ export default function RetailClientPage() {
       setError(`Unit pelaksana ${PILT_UNIT_CODE} belum tersedia. Coba muat ulang daftar unit.`);
       return;
     }
-    if (!orderForm.nama_pelanggan.trim() || !orderForm.nilai_layanan.trim() || (orderForm.ada_sampel && (!orderForm.nomor_tanda_terima_perconto.trim() || !orderForm.tanggal_perconto_diterima))) {
-      setError(orderForm.ada_sampel ? "Unit, nama klien, tanda terima perconto, dan nominal layanan wajib diisi." : "Unit, nama klien, dan nominal layanan wajib diisi.");
+    if (!orderForm.nama_pelanggan.trim() || !orderForm.nilai_layanan.trim()) {
+      setError("Unit, nama klien, dan nominal layanan wajib diisi.");
       return;
     }
     const amount = Number(orderForm.nilai_layanan);
@@ -313,7 +309,7 @@ export default function RetailClientPage() {
         return <div><p className="font-semibold">{row.nomor_job}</p><p className="mt-1 text-sm">{row.nama_pelanggan}</p><p className="mt-0.5 text-xs text-muted-foreground">{reportType} · {latest?.nomor_laporan || "Belum diajukan"}{latest?.status ? ` · ${String(latest.status).replaceAll("_", " ").toLocaleLowerCase("id-ID")}` : ""}</p></div>;
       },
     },
-    { key: "date", header: "TANGGAL TERIMA", className: "min-w-[8rem] whitespace-nowrap", render: (row: Row) => displayDate(row.tanggal_perconto_diterima ?? row.tanggal_permohonan ?? row.created_at) },
+    { key: "date", header: "TANGGAL ORDER", className: "min-w-[8rem] whitespace-nowrap", render: (row: Row) => displayDate(row.tanggal_permohonan ?? row.created_at) },
     { key: "amount", header: "NILAI LAYANAN", className: "min-w-[10rem] whitespace-nowrap", render: (row: Row) => <div><p className="font-semibold tabular-nums">{formatRupiah(row.nilai_layanan)}</p><p className="mt-1 text-xs text-muted-foreground">{serviceStatus(row)}</p></div> },
     {
       key: "status",
@@ -341,7 +337,7 @@ export default function RetailClientPage() {
         <h1 className="text-2xl font-bold">Layanan Retail</h1>
         <p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted-foreground">Kelola order pengujian dengan sampel (LHU) maupun tanpa sampel (LHS) sampai invoice lunas.</p>
       </div>
-      {canCreateOrder && <Button onClick={openOrderForm}><Plus size={16} /> Input Sampel</Button>}
+      {canCreateOrder && <Button onClick={openOrderForm}><Plus size={16} /> Input Order</Button>}
     </header>
 
     <WorkflowDiagram
@@ -393,7 +389,7 @@ export default function RetailClientPage() {
       open={orderOpen}
       onClose={() => { setOrderOpen(false); setError(""); }}
       title="Input Order Layanan Pengujian"
-      description="Pilih jalur sampel. Job bersampel menghasilkan LHU; Job tanpa sampel menghasilkan LHS."
+      description="Pilih jalur hasil saat membuat order. Jika memakai sampel, PILT mencatat perconto ketika sampel fisik diterima."
       size="xl"
       bodyClassName="space-y-5"
       footer={<><Button variant="outline" onClick={() => setOrderOpen(false)}>Batal</Button><Button disabled={createOrderMutation.isPending} onClick={saveOrder}>{createOrderMutation.isPending ? <LoaderCircle className="animate-spin" size={16} /> : <Plus size={15} />} Simpan Order</Button></>}
@@ -408,10 +404,7 @@ export default function RetailClientPage() {
         </label>
         <label className="grid gap-1 text-sm">Nama klien *<Input maxLength={200} value={orderForm.nama_pelanggan} onChange={(event) => setOrderForm((current) => ({ ...current, nama_pelanggan: event.target.value }))} placeholder="Nama pelanggan atau instansi" /></label>
         <label className="grid gap-1 text-sm">Jalur hasil *<select className="h-10 rounded-md border border-input bg-background px-3" value={String(orderForm.ada_sampel)} onChange={(event) => setOrderForm((current) => ({ ...current, ada_sampel: event.target.value === "true" }))}><option value="true">Dengan sampel · LHU</option><option value="false">Tanpa sampel · LHS</option></select></label>
-        {orderForm.ada_sampel && <>
-          <label className="grid gap-1 text-sm">Nomor tanda terima perconto *<Input maxLength={100} value={orderForm.nomor_tanda_terima_perconto} onChange={(event) => setOrderForm((current) => ({ ...current, nomor_tanda_terima_perconto: event.target.value }))} placeholder="Nomor tanda terima sampel" /></label>
-          <label className="grid gap-1 text-sm">Tanggal perconto diterima *<Input type="date" value={orderForm.tanggal_perconto_diterima} onChange={(event) => setOrderForm((current) => ({ ...current, tanggal_perconto_diterima: event.target.value, tanggal_permohonan: event.target.value }))} /></label>
-        </>}
+        {orderForm.ada_sampel && <div className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-950 sm:col-span-2">Order dapat dicatat sebelum sampel fisik tiba. Setelah order aktif, PILT mencatat penerimaan dan membuat ID/QR perconto di halaman Penerimaan Sampel.</div>}
         <label className="grid gap-1 text-sm">Nominal layanan total *<MoneyInput value={orderForm.nilai_layanan} onValueChange={(value) => setOrderForm((current) => ({ ...current, nilai_layanan: value }))} placeholder="Nilai total tagihan layanan" /></label>
       </div>
       <section className="space-y-3 rounded-xl border p-4">

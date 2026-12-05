@@ -1,7 +1,7 @@
 export const SESSION_COOKIE = "lemigas_session";
 const ACCESS_STORAGE_KEY = "lemigas_accesses";
 
-export const HRIS_ROLES = ["superadmin", "koordinator", "subkoor", "pilt", "pju_admin", "laboratorium", "analis", "ketua_kelompok", "keuangan", "keu_billing", "keu_bendahara", "keu_bendahara_pengeluaran", "keu_bendahara_pendapatan", "keu_karwas", "pimpinan", "spi", "karyawan"] as const;
+export const HRIS_ROLES = ["superadmin", "koordinator", "subkoor", "pilt", "pilt_penerimaan_sampel", "pju_admin", "laboratorium", "analis", "ketua_kelompok", "keuangan", "keu_billing", "keu_bendahara", "keu_bendahara_pengeluaran", "keu_bendahara_pendapatan", "keu_karwas", "pimpinan", "spi", "karyawan"] as const;
 export type HrisRole = (typeof HRIS_ROLES)[number];
 export function normalizeRole(value: string): HrisRole | null {
   const role = value
@@ -14,6 +14,7 @@ export function normalizeRole(value: string): HrisRole | null {
     subkoor: "subkoor",
     subkoordinator: "subkoor",
     pilt: "pilt",
+    piltpenerimaansampel: "pilt_penerimaan_sampel",
     pjuadmin: "pju_admin",
     laboratorium: "laboratorium",
     analis: "analis",
@@ -31,6 +32,7 @@ export function normalizeRole(value: string): HrisRole | null {
   return aliases[role] ?? null;
 }
 export function roleHome(role: string): string {
+  if (role === "pilt" || role === "pilt_penerimaan_sampel") return "/dashboard/pengujian/sampel";
   if (role === "pimpinan" || role === "keu_billing" || role === "keu_karwas") return "/dashboard/proyek";
   if (role === "laboratorium" || role === "ketua_kelompok") return "/dashboard/proyek";
   if (role === "keu_bendahara_pengeluaran") return "/dashboard/buku-kas";

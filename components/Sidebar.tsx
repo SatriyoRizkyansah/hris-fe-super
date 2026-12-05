@@ -36,7 +36,7 @@ import { readStoredAccesses, selectSessionRole, type RoleAccess } from "@/lib/au
 import { browserApi } from "@/lib/api/browser-client";
 import { useCurrentUser } from "@/lib/api/hooks";
 
-const all = ["superadmin", "koordinator", "subkoor", "pilt", "pju_admin", "laboratorium", "analis", "ketua_kelompok", "keuangan", "keu_billing", "keu_bendahara", "keu_bendahara_pengeluaran", "keu_bendahara_pendapatan", "keu_karwas", "pimpinan", "spi", "karyawan"];
+const all = ["superadmin", "koordinator", "subkoor", "pilt", "pilt_penerimaan_sampel", "pju_admin", "laboratorium", "analis", "ketua_kelompok", "keuangan", "keu_billing", "keu_bendahara", "keu_bendahara_pengeluaran", "keu_bendahara_pendapatan", "keu_karwas", "pimpinan", "spi", "karyawan"];
 const finance = ["superadmin", "keuangan"];
 const billing = [...finance, "keu_billing"];
 const treasury = [...finance, "keu_bendahara", "keu_bendahara_pendapatan"];
@@ -81,8 +81,8 @@ const sections = [
   {
     title: "Pengujian",
     items: [
-      { href: "/dashboard/pengujian", label: "Ringkasan Pengujian", icon: Gauge, roles: ["superadmin", "pilt", "pju_admin", "laboratorium", "analis", "ketua_kelompok", "koordinator", "pimpinan"] },
-      { href: "/dashboard/pengujian/sampel", label: "Penerimaan Sampel", icon: PackageCheck, roles: ["superadmin", "pilt"] },
+      { href: "/dashboard/pengujian", label: "Ringkasan Pengujian", icon: Gauge, roles: ["superadmin", "pilt", "pilt_penerimaan_sampel", "pju_admin", "laboratorium", "analis", "ketua_kelompok", "koordinator", "pimpinan"] },
+      { href: "/dashboard/pengujian/sampel", label: "Penerimaan Sampel", icon: PackageCheck, roles: ["superadmin", "pilt", "pilt_penerimaan_sampel"] },
       { href: "/dashboard/pengujian/pembagian", label: "Pembagian Job", icon: ClipboardCheck, roles: ["superadmin", "pju_admin", "laboratorium"] },
       { href: "/dashboard/pengujian/tugas-analis", label: "Tugas Analis", icon: FileClock, roles: ["superadmin", "analis"] },
       { href: "/dashboard/pengujian/laboratorium", label: "Pemeriksaan Laboratorium", icon: FileText, roles: ["superadmin", "laboratorium"] },
@@ -113,6 +113,7 @@ const roleLabels: Record<string, string> = {
   koordinator: "Koordinator",
   subkoor: "Subkoordinator",
   pilt: "PILT / Front Office",
+  pilt_penerimaan_sampel: "Petugas Penerimaan Sampel (PILT)",
   pju_admin: "Admin Pembagian Job (PJU)",
   laboratorium: "Laboratorium",
   analis: "Analis",
@@ -131,8 +132,8 @@ const allowedPath: Record<string, string[]> = {
   "/dashboard/pegawai": ["superadmin", "koordinator"],
   "/dashboard/unit-kerja": ["superadmin", "koordinator"],
   "/dashboard/proyek": ["superadmin", "koordinator", "subkoor", "keuangan", "keu_billing", "keu_karwas", "pimpinan", "laboratorium", "ketua_kelompok"],
-  "/dashboard/pengujian": ["superadmin", "pilt", "pju_admin", "laboratorium", "analis", "ketua_kelompok", "koordinator", "pimpinan"],
-  "/dashboard/pengujian/sampel": ["superadmin", "pilt"],
+  "/dashboard/pengujian": ["superadmin", "pilt", "pilt_penerimaan_sampel", "pju_admin", "laboratorium", "analis", "ketua_kelompok", "koordinator", "pimpinan"],
+  "/dashboard/pengujian/sampel": ["superadmin", "pilt", "pilt_penerimaan_sampel"],
   "/dashboard/pengujian/pembagian": ["superadmin", "pju_admin", "laboratorium"],
   "/dashboard/pengujian/tugas-analis": ["superadmin", "analis"],
   "/dashboard/pengujian/laboratorium": ["superadmin", "laboratorium"],
@@ -173,7 +174,7 @@ const homeForRole = (value: string) =>
               ? "/dashboard/invoice"
               : value === "keu_bendahara"
                 ? "/dashboard/pengajuan-belanja"
-                : value === "pilt"
+                : ["pilt", "pilt_penerimaan_sampel"].includes(value)
                   ? "/dashboard/pengujian/sampel"
                   : value === "pju_admin"
                     ? "/dashboard/pengujian/pembagian"
