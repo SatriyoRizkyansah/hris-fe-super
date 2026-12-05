@@ -199,7 +199,33 @@ export default function Sidebar({ collapsed, open, onToggle, role = "", accesses
   const queryClient = useQueryClient();
   const currentUser = useCurrentUser();
   const [hasHydrated, setHasHydrated] = useState(false);
+  const [activePengujianDetailHref, setActivePengujianDetailHref] = useState<string | null>(null);
   useEffect(() => setHasHydrated(true), []);
+  useEffect(() => {
+    const resolveActivePengujianRoute = () => {
+      if (!pathname.startsWith("/dashboard/pengujian/job/")) {
+        setActivePengujianDetailHref(null);
+        return;
+      }
+      const params = new URLSearchParams(window.location.search);
+      const returnPath = params.get("kembali")?.split("?")[0];
+      const queuePathByStage: Record<string, string> = {
+        sampel: "/dashboard/pengujian/sampel",
+        pembagian: "/dashboard/pengujian/pembagian",
+        "serah-lab": "/dashboard/pengujian/serah-lab",
+        "lab-perconto": "/dashboard/pengujian/laboratorium/perconto",
+        analis: "/dashboard/pengujian/tugas-analis",
+        laboratorium: "/dashboard/pengujian/laboratorium",
+        laporan: "/dashboard/pengujian/laboratorium/laporan",
+        verifikasi: "/dashboard/pengujian/verifikasi",
+      };
+      const validReturnPath = Object.values(queuePathByStage).includes(returnPath ?? "") ? returnPath : null;
+      setActivePengujianDetailHref(validReturnPath ?? queuePathByStage[params.get("stage") ?? ""] ?? "/dashboard/pengujian");
+    };
+    resolveActivePengujianRoute();
+    window.addEventListener("popstate", resolveActivePengujianRoute);
+    return () => window.removeEventListener("popstate", resolveActivePengujianRoute);
+  }, [pathname]);
   const isGeneralCoordinator = hasHydrated && role === "koordinator" && currentUser.data?.unitKerjaKode === "ORG-UMUM";
   const canViewRetail = hasHydrated && currentUser.data?.canViewRetail === true;
   const canSeeOperationalFunds = isGeneralCoordinator || ["superadmin", "keuangan", "keu_bendahara", "keu_karwas"].includes(role);
@@ -286,7 +312,7 @@ export default function Sidebar({ collapsed, open, onToggle, role = "", accesses
                   {visibleItems.map(({ href, label, icon: Icon }) => {
                     const visibleLabel = role === "keu_bendahara_pendapatan" && href === "/dashboard/invoice" ? "Penerimaan Invoice" : label;
                     const hasMoreSpecificActiveRoute = visibleItems.some((item) => item.href !== href && item.href.startsWith(`${href}/`) && (pathname === item.href || pathname.startsWith(`${item.href}/`)));
-                    const active = (href === "/dashboard" || href === "/dashboard/karwas" || href === "/dashboard/alokasi-gaji" || href === "/dashboard/pengujian" ? pathname === href : pathname === href || pathname.startsWith(`${href}/`)) && !hasMoreSpecificActiveRoute;
+                    const active = (activePengujianDetailHref === href || (href === "/dashboard" || href === "/dashboard/karwas" || href === "/dashboard/alokasi-gaji" || href === "/dashboard/pengujian" ? pathname === href : pathname === href || pathname.startsWith(`${href}/`))) && !hasMoreSpecificActiveRoute;
                     return (
                       <li key={href}>
                         <Link
