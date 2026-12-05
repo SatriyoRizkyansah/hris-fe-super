@@ -8,6 +8,8 @@ import { QRCodeSVG } from "qrcode.react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent } from "@/components/ui/card";
+import { DocumentUploadField } from "@/components/common/DocumentUploadField";
+import { Input } from "@/components/ui/input";
 import { DataTable } from "@/components/table/DataTable";
 import { apiErrorMessage, requestHrisApi, uploadHrisFile } from "@/lib/hris/api";
 import { useCurrentUser } from "@/lib/api/hooks";
@@ -55,6 +57,9 @@ type QueueTableRow = {
   updated_at: string;
   task?: AnyRow;
 };
+
+const selectControlClass = "h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40";
+const textareaControlClass = "min-h-20 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm leading-5 outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40";
 
 function rowsOf(value: unknown): AnyRow[] {
   let current: any = value;
@@ -240,10 +245,6 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
   useEffect(() => setHasHydrated(true), []);
   const role = hasHydrated ? String(user.data?.role ?? "").toLowerCase() : "";
   const [busy, setBusy] = useState("");
-  const [feedback, setFeedback] = useState<{
-    type: "success" | "error";
-    text: string;
-  } | null>(null);
   const [queueState, setQueueState] = useState({
     page: 1,
     limit: 25,
@@ -543,13 +544,19 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
 
   async function execute(key: string, action: () => Promise<unknown>, message: string) {
     setBusy(key);
-    setFeedback(null);
     try {
-      await action();
-      setFeedback({ type: "success", text: message });
-      await queryClient.invalidateQueries({ queryKey: ["pengujian"] });
+      const response = await action();
+      const responseMessage = response && typeof response === "object" && "message" in response && typeof response.message === "string"
+        ? response.message.trim()
+        : "";
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("api:success", { detail: { message: responseMessage || message } }));
+      }
+      await queryClient.invalidateQueries({ queryKey: ["pengujian"] }).catch(() => undefined);
     } catch (error) {
-      setFeedback({ type: "error", text: apiErrorMessage(error) });
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("api:error", { detail: { error } }));
+      }
     } finally {
       setBusy("");
     }
@@ -804,11 +811,6 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
         </header>
       )}
 
-      {feedback && (
-        <Alert variant={feedback.type === "error" ? "destructive" : "default"}>
-          <AlertDescription>{feedback.text}</AlertDescription>
-        </Alert>
-      )}
       {jobsError && (
         <Alert variant="destructive">
           <AlertDescription>{apiErrorMessage(view === "detail" ? jobDetailQuery.error : jobsQuery.error, "Antrean pengujian gagal dimuat.")}</AlertDescription>
@@ -846,11 +848,11 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
           <div className="flex flex-wrap items-end gap-3 rounded-xl border bg-card p-4">
             <label className="grid gap-1 text-sm">
               Diperbarui dari
-              <input type="date" value={queueState.tanggal_dari} onChange={(event) => updateQueueState({ tanggal_dari: event.target.value, page: 1 })} className="h-10 rounded-md border bg-background px-3" />
+              <Input type="date" value={queueState.tanggal_dari} onChange={(event) => updateQueueState({ tanggal_dari: event.target.value, page: 1 })} className="h-10" />
             </label>
             <label className="grid gap-1 text-sm">
               Sampai
-              <input type="date" value={queueState.tanggal_sampai} onChange={(event) => updateQueueState({ tanggal_sampai: event.target.value, page: 1 })} className="h-10 rounded-md border bg-background px-3" />
+              <Input type="date" value={queueState.tanggal_sampai} onChange={(event) => updateQueueState({ tanggal_sampai: event.target.value, page: 1 })} className="h-10" />
             </label>
             {(queueState.tanggal_dari || queueState.tanggal_sampai) && (
               <Button type="button" variant="outline" onClick={() => updateQueueState({ tanggal_dari: "", tanggal_sampai: "", page: 1 })}>
@@ -1142,14 +1144,14 @@ function JobCard({
           ) : job.ada_sampel && !sampleReceived(job) ? (
             <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Pembagian belum dapat dilakukan. PILT perlu mencatat penerimaan sampel terlebih dahulu.</p>
           ) : (
-            <form onSubmit={assignTask} className="grid gap-3 rounded-xl border bg-muted/20 p-4 md:grid-cols-2 xl:grid-cols-3">
+            <form onSubmit={assignTask} className="grid gap-4 rounded-xl border bg-muted/20 p-4 md:grid-cols-2 xl:grid-cols-3">
               <label className="grid gap-1 text-sm">
                 Nama pekerjaan *
-                <input required maxLength={200} value={taskName} onChange={(event) => setTaskName(event.target.value)} className="h-10 rounded-md border bg-background px-3" />
+                <Input required maxLength={200} value={taskName} onChange={(event) => setTaskName(event.target.value)} className="h-10" />
               </label>
               <label className="grid gap-1 text-sm">
                 Analis *
-                <select required value={analisId} onChange={(event) => setAnalisId(event.target.value)} className="h-10 rounded-md border bg-background px-3">
+                <select required value={analisId} onChange={(event) => setAnalisId(event.target.value)} className={selectControlClass}>
                   <option value="">{analystsLoading ? "Memuat Analis…" : "Pilih Analis"}</option>
                   {analysts.map((analis) => (
                     <option key={analis.id} value={analis.id}>
@@ -1161,11 +1163,11 @@ function JobCard({
               </label>
               <label className="grid gap-1 text-sm">
                 Parameter uji
-                <input value={parameter} onChange={(event) => setParameter(event.target.value)} maxLength={300} className="h-10 rounded-md border bg-background px-3" />
+                <Input value={parameter} onChange={(event) => setParameter(event.target.value)} maxLength={300} className="h-10" />
               </label>
               <label className="grid gap-1 text-sm">
                 Metode uji
-                <input value={method} onChange={(event) => setMethod(event.target.value)} maxLength={200} className="h-10 rounded-md border bg-background px-3" />
+                <Input value={method} onChange={(event) => setMethod(event.target.value)} maxLength={200} className="h-10" />
               </label>
               {job.ada_sampel ? (
                 <p className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900 md:col-span-2 xl:col-span-3">
@@ -1175,15 +1177,15 @@ function JobCard({
                 <>
                   <label className="grid gap-1 text-sm">
                     Target jumlah pekerjaan *
-                    <input required type="number" min="1" step="1" value={quantity} onChange={(event) => setQuantity(event.target.value)} className="h-10 rounded-md border bg-background px-3" />
+                    <Input required type="number" min="1" step="1" value={quantity} onChange={(event) => setQuantity(event.target.value)} className="h-10" />
                   </label>
                   <label className="grid gap-1 text-sm">
                     Satuan target
-                    <SatuanSelect value={unit} onChange={setUnit} />
+                    <SatuanSelect value={unit} onChange={setUnit} className={selectControlClass} />
                   </label>
                 </>
               )}
-              <div className="md:col-span-2 xl:col-span-3">
+              <div className="flex justify-end md:col-span-2 xl:col-span-3">
                 <Button type="submit" disabled={!analisId || busy === `bagi:${job.id}`}>
                   <UsersRound className="mr-2 h-4 w-4" />
                   Bagikan tugas
@@ -1231,24 +1233,28 @@ function JobCard({
             tasks.filter((task) => task.status === "DITUGASKAN" && Boolean(job.ada_sampel)).map((task) => <PercontoDispatch key={task.id} task={task} handoffs={job.proses?.serah_terima_lab_list ?? []} busy={busy} execute={execute} />)}
           {view === "laboratorium" && tasks.filter((task) => task.status === "MENUNGGU_PEMERIKSAAN_LAB").map((task) => <LabTaskReview key={task.id} task={task} busy={busy} execute={execute} />)}
           {showReportForm && (
-            <form onSubmit={submitReport} className="grid gap-3 rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 md:grid-cols-3">
-              <div className="md:col-span-3">
+            <form onSubmit={submitReport} className="grid grid-cols-1 gap-4 rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 md:grid-cols-2 xl:grid-cols-3">
+              <div className="md:col-span-2 xl:col-span-3">
                 <h3 className="font-semibold">Semua tugas disetujui · Susun {job.jenis_bukti_hasil}</h3>
                 <p className="mt-1 text-sm text-muted-foreground">Laporan ini masuk checkpoint Ketua Kelompok, lalu Koordinator melakukan review final. L2 Pimpinan tidak diwajibkan saat ini.</p>
               </div>
               <label className="grid gap-1 text-sm">
                 Nomor {job.jenis_bukti_hasil} *
-                <input required value={reportNumber} onChange={(event) => setReportNumber(event.target.value)} className="h-10 rounded-md border bg-background px-3" />
+                <Input required value={reportNumber} onChange={(event) => setReportNumber(event.target.value)} className="h-10" />
               </label>
               <label className="grid gap-1 text-sm">
                 Tanggal laporan *
-                <input required type="date" value={reportDate} onChange={(event) => setReportDate(event.target.value)} className="h-10 rounded-md border bg-background px-3" />
+                <Input required type="date" value={reportDate} onChange={(event) => setReportDate(event.target.value)} className="h-10" />
               </label>
-              <label className="grid gap-1 text-sm">
-                File PDF *
-                <input required type="file" accept="application/pdf,.pdf" onChange={(event) => setReportFile(event.target.files?.[0] ?? null)} className="h-10 rounded-md border bg-background px-2 py-1.5" />
-              </label>
-              <div className="md:col-span-3">
+              <DocumentUploadField
+                label="File PDF *"
+                accept=".pdf"
+                value={reportFile}
+                onChange={setReportFile}
+                disabled={busy === `laporan:${job.id}`}
+                className="min-w-0 border-0 bg-transparent p-0 shadow-none md:col-span-2 xl:col-span-1"
+              />
+              <div className="flex items-end justify-end md:col-span-2 xl:col-span-3">
                 <Button type="submit" disabled={!reportFile || busy === `laporan:${job.id}`}>
                   <FileText className="mr-2 h-4 w-4" />
                   Ajukan {job.jenis_bukti_hasil}
@@ -1332,33 +1338,33 @@ function SampleIntakeCard({ group, busy, execute, compact = false }: { group: Jo
           Catat perconto baru
         </Button>
       )}
-      {(!compact || showReceiveForm) && <form onSubmit={receive} className={`${compact ? "" : "mt-4"} grid gap-3 rounded-xl border bg-card p-4 md:grid-cols-2 xl:grid-cols-4`}>
+      {(!compact || showReceiveForm) && <form onSubmit={receive} className={`${compact ? "" : "mt-4"} grid gap-4 rounded-xl border bg-card p-4 md:grid-cols-2 xl:grid-cols-4`}>
         <div className="md:col-span-2 xl:col-span-4">
           <h3 className="font-semibold">Catat perconto diterima</h3>
           <p className="mt-1 text-sm text-muted-foreground">Satu proyek/order dapat memiliki beberapa perconto. Setiap catatan memperoleh ID dan QR sendiri.</p>
         </div>
         <label className="grid gap-1 text-sm">
           Jenis / sifat perconto *
-          <input required maxLength={200} value={sifat} onChange={(event) => setSifat(event.target.value)} className="h-10 rounded-md border bg-background px-3" placeholder="Contoh: minyak mentah" />
+          <Input required maxLength={200} value={sifat} onChange={(event) => setSifat(event.target.value)} className="h-10" placeholder="Contoh: minyak mentah" />
           <span className="text-xs leading-5 text-muted-foreground">Tulis jenis sampel sesuai label atau permohonan, misalnya minyak mentah, air, atau gas.</span>
         </label>
         <label className="grid gap-1 text-sm">
           Jumlah diterima *
-          <input required type="number" min="0.001" step="0.001" value={jumlah} onChange={(event) => setJumlah(event.target.value)} className="h-10 rounded-md border bg-background px-3" />
+          <Input required type="number" min="0.001" step="0.001" value={jumlah} onChange={(event) => setJumlah(event.target.value)} className="h-10" />
         </label>
         <label className="grid gap-1 text-sm">
           Satuan *
-          <SatuanSelect required value={satuan} onChange={setSatuan} />
+          <SatuanSelect required value={satuan} onChange={setSatuan} className={selectControlClass} />
         </label>
         <label className="grid gap-1 text-sm">
           Tanggal diterima *
-          <input required type="date" value={tanggal} onChange={(event) => setTanggal(event.target.value)} className="h-10 rounded-md border bg-background px-3" />
+          <Input required type="date" value={tanggal} onChange={(event) => setTanggal(event.target.value)} className="h-10" />
         </label>
         <label className="grid gap-1 text-sm md:col-span-2 xl:col-span-3">
           Keterangan / kondisi
-          <textarea maxLength={5000} rows={2} value={keterangan} onChange={(event) => setKeterangan(event.target.value)} className="rounded-md border bg-background px-3 py-2" />
+          <textarea maxLength={5000} rows={2} value={keterangan} onChange={(event) => setKeterangan(event.target.value)} className={textareaControlClass} />
         </label>
-        <div className="flex items-end">
+        <div className="flex items-end justify-end md:col-span-2 xl:col-span-1">
           <Button type="submit" disabled={busy === `perconto:${parent.parent_id ?? parent.id}`}>
             <PackageCheck className="mr-2 h-4 w-4" /> Catat perconto
           </Button>
@@ -1372,13 +1378,13 @@ function SampleIntakeCard({ group, busy, execute, compact = false }: { group: Jo
               <p className="text-xs text-muted-foreground">{samples.length} perconto{compact ? ` - ${visibleSamples.length} ditampilkan` : ""}</p>
             </div>
             {compact && (
-              <input
+              <Input
                 type="search"
                 value={sampleSearch}
                 onChange={(event) => setSampleSearch(event.target.value)}
                 placeholder="Cari ID atau jenis perconto"
                 aria-label="Cari ID atau jenis perconto"
-                className="h-9 w-full rounded-md border bg-background px-3 text-sm sm:max-w-xs"
+                className="h-9 sm:max-w-xs"
               />
             )}
           </div>
@@ -1744,7 +1750,7 @@ function PercontoAllocationPlan({ job, busy, execute }: { job: Job; busy: string
                     </div>
                     <label className="grid gap-1 text-xs text-muted-foreground">
                       Jumlah rencana ({sample?.satuan ?? "satuan"})
-                      <input type="number" min="0.001" step="0.001" max={maxForJob} value={row.jumlah_rencana} onChange={(event) => setRows((current) => current.map((item) => item.perconto_id === row.perconto_id ? { ...item, jumlah_rencana: event.target.value } : item))} className="h-9 rounded-md border bg-background px-2 text-sm text-foreground" />
+                      <Input type="number" min="0.001" step="0.001" max={maxForJob} value={row.jumlah_rencana} onChange={(event) => setRows((current) => current.map((item) => item.perconto_id === row.perconto_id ? { ...item, jumlah_rencana: event.target.value } : item))} className="h-9 px-2 text-foreground" />
                     </label>
                     <Button type="button" variant="outline" onClick={() => setRows((current) => current.filter((item) => item.perconto_id !== row.perconto_id))}>Hapus</Button>
                   </div>
@@ -1752,10 +1758,10 @@ function PercontoAllocationPlan({ job, busy, execute }: { job: Job; busy: string
               })}
             </div>
           )}
-          <form onSubmit={addSample} className="mt-3 grid gap-3 rounded-lg border bg-background p-3 sm:grid-cols-[1fr_10rem_auto] sm:items-end">
+          <form onSubmit={addSample} className="mt-3 grid gap-3 rounded-lg border bg-background p-3 sm:grid-cols-[minmax(0,1fr)_10rem_auto] sm:items-end">
             <label className="grid gap-1 text-sm">
               Tambahkan perconto
-              <select value={sampleId} onChange={(event) => { setSampleId(event.target.value); const selected = samples.find((item) => item.id === event.target.value); if (selected) setQuantity(String(Math.min(1, availableForJob(selected, processId)))); }} className="h-10 rounded-md border bg-background px-3">
+              <select value={sampleId} onChange={(event) => { setSampleId(event.target.value); const selected = samples.find((item) => item.id === event.target.value); if (selected) setQuantity(String(Math.min(1, availableForJob(selected, processId)))); }} className={selectControlClass}>
                 <option value="">Pilih perconto</option>
                 {samples.map((sample) => {
                   const available = availableForJob(sample, processId);
@@ -1766,7 +1772,7 @@ function PercontoAllocationPlan({ job, busy, execute }: { job: Job; busy: string
             </label>
             <label className="grid gap-1 text-sm">
               Jumlah kebutuhan
-              <input type="number" min="0.001" step="0.001" max={selectedAvailable || undefined} value={quantity} onChange={(event) => setQuantity(event.target.value)} className="h-10 rounded-md border bg-background px-3" />
+              <Input type="number" min="0.001" step="0.001" max={selectedAvailable || undefined} value={quantity} onChange={(event) => setQuantity(event.target.value)} className="h-10" />
             </label>
             <Button type="submit" variant="outline" disabled={!canAdd}>Tambahkan</Button>
           </form>
@@ -1838,7 +1844,7 @@ function PjuLabHandoff({ job, busy, execute }: { job: Job; busy: string; execute
         <p className="mt-3 rounded-lg bg-white p-3 text-sm text-muted-foreground">
           Simpan rencana alokasi perconto terlebih dahulu. <Link className="font-medium text-primary underline" href={jobDetailHref(job, "pembagian")}>Buka tahap Pembagian Tugas</Link>. Rencana belum mencatat barang diserahkan.
         </p>
-      ) : <form onSubmit={handoff} className="mt-3 grid gap-3 rounded-lg border bg-white p-3 md:grid-cols-[1.5fr_1fr_1fr_auto] md:items-end">
+      ) : <form onSubmit={handoff} className="mt-3 grid gap-3 rounded-lg border bg-white p-3 md:grid-cols-2 xl:grid-cols-[minmax(0,1.5fr)_minmax(9rem,1fr)_minmax(10rem,1fr)_auto] xl:items-end">
         <label className="grid gap-1 text-sm">
           Perconto *
           <select required value={sampleId} onChange={(event) => {
@@ -1848,7 +1854,7 @@ function PjuLabHandoff({ job, busy, execute }: { job: Job; busy: string; execute
             const nextSample = samples.find((row) => row.id === nextId);
             const remaining = nextPlan && nextSample ? Math.max(0, Number(nextPlan.jumlah_rencana) - usedByJob(nextSample, processId)) : 0;
             setQuantity(String(Math.min(1, remaining)));
-          }} className="h-10 rounded-md border bg-background px-3">
+          }} className={selectControlClass}>
             <option value="">Pilih perconto</option>
             {plannedRows.map((plan: AnyRow) => {
               const sample = samples.find((item) => item.id === plan.perconto_id) ?? plan.perconto;
@@ -1859,13 +1865,13 @@ function PjuLabHandoff({ job, busy, execute }: { job: Job; busy: string; execute
         </label>
         <label className="grid gap-1 text-sm">
           Jumlah diserahkan *
-          <input required type="number" min="0.001" step="0.001" max={selectedAvailable} value={quantity} onChange={(event) => setQuantity(event.target.value)} className="h-10 rounded-md border bg-background px-3" />
+          <Input required type="number" min="0.001" step="0.001" max={selectedAvailable} value={quantity} onChange={(event) => setQuantity(event.target.value)} className="h-10" />
         </label>
         <label className="grid gap-1 text-sm">
           Catatan
-          <input maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} className="h-10 rounded-md border bg-background px-3" />
+          <Input maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} className="h-10" />
         </label>
-        <Button type="submit" disabled={!sampleId || !selectedAvailable || Number(quantity) > Number(selectedAvailable) || busy === `serah-lab:${job.id}`}>
+        <Button type="submit" className="w-full xl:w-auto" disabled={!sampleId || !selectedAvailable || Number(quantity) > Number(selectedAvailable) || busy === `serah-lab:${job.id}`}>
           <PackageCheck className="mr-2 h-4 w-4" /> Serahkan ke Lab
         </Button>
       </form>}
@@ -1907,10 +1913,10 @@ function LabHandoffCard({ handoff, busy, execute }: { handoff: AnyRow; busy: str
         <span className="rounded-full bg-white px-3 py-1 text-xs">{statusLabel(handoff.status)}</span>
       </div>
       {handoff.status === "MENUNGGU_PENERIMAAN" ? (
-        <div className="mt-3 grid gap-3 rounded-lg border bg-white p-3 md:grid-cols-[1fr_1.5fr_auto_auto] md:items-end">
+        <div className="mt-3 grid gap-3 rounded-lg border bg-white p-3 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_auto_auto] xl:items-end">
           <label className="grid gap-1 text-sm">
             Jumlah diterima ({handoff.satuan}) *
-            <input
+            <Input
               required
               type="number"
               min="0.001"
@@ -1918,17 +1924,17 @@ function LabHandoffCard({ handoff, busy, execute }: { handoff: AnyRow; busy: str
               max={Number(handoff.jumlah_dikirim)}
               value={receivedQuantity}
               onChange={(event) => setReceivedQuantity(event.target.value)}
-              className="h-10 rounded-md border bg-background px-3"
+              className="h-10"
             />
           </label>
           <label className="grid gap-1 text-sm">
             Catatan / selisih
-            <input maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} className="h-10 rounded-md border bg-background px-3" />
+            <Input maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} className="h-10" />
           </label>
-          <Button type="button" disabled={busy === `terima-lab:${handoff.id}`} onClick={() => void respond("TERIMA")}>
+          <Button type="button" className="w-full xl:w-auto" disabled={busy === `terima-lab:${handoff.id}`} onClick={() => void respond("TERIMA")}>
             <Check className="mr-2 h-4 w-4" /> Terima
           </Button>
-          <Button type="button" variant="outline" disabled={!note.trim() || busy === `terima-lab:${handoff.id}`} onClick={() => void respond("TOLAK")}>
+          <Button type="button" className="w-full xl:w-auto" variant="outline" disabled={!note.trim() || busy === `terima-lab:${handoff.id}`} onClick={() => void respond("TOLAK")}>
             Tolak
           </Button>
         </div>
@@ -1996,10 +2002,10 @@ function PercontoDispatch({ task, handoffs, busy, execute }: { task: AnyRow; han
           ))}
         </div>
       )}
-      <form onSubmit={dispatch} className="mt-3 grid gap-3 rounded-lg border bg-white p-3 md:grid-cols-[1.5fr_1fr_1fr_auto] md:items-end">
+      <form onSubmit={dispatch} className="mt-3 grid gap-3 rounded-lg border bg-white p-3 md:grid-cols-2 xl:grid-cols-[minmax(0,1.5fr)_minmax(9rem,1fr)_minmax(10rem,1fr)_auto] xl:items-end">
         <label className="grid gap-1 text-sm">
           Stok perconto diterima Laboratorium *
-          <select required value={handoffId} onChange={(event) => setHandoffId(event.target.value)} className="h-10 rounded-md border bg-background px-3">
+          <select required value={handoffId} onChange={(event) => setHandoffId(event.target.value)} className={selectControlClass}>
             <option value="">Pilih serah-terima</option>
             {acceptedHandoffs.map((handoff: AnyRow) => {
               const allocated = (handoff.distribusi_perconto_list ?? []).reduce((total: number, row: AnyRow) => total + Number(row.jumlah), 0);
@@ -2014,13 +2020,13 @@ function PercontoDispatch({ task, handoffs, busy, execute }: { task: AnyRow; han
         </label>
         <label className="grid gap-1 text-sm">
           Jumlah diserahkan *
-          <input required type="number" min="0.001" step="0.001" max={selectedAvailable} value={quantity} onChange={(event) => setQuantity(event.target.value)} className="h-10 rounded-md border bg-background px-3" />
+          <Input required type="number" min="0.001" step="0.001" max={selectedAvailable} value={quantity} onChange={(event) => setQuantity(event.target.value)} className="h-10" />
         </label>
         <label className="grid gap-1 text-sm">
           Catatan
-          <input maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} className="h-10 rounded-md border bg-background px-3" />
+          <Input maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} className="h-10" />
         </label>
-        <Button type="submit" disabled={!handoffId || busy === `distribusi:${task.id}`}>
+        <Button type="submit" className="w-full xl:w-auto" disabled={!handoffId || busy === `distribusi:${task.id}`}>
           <PackageCheck className="mr-2 h-4 w-4" /> Serahkan ke Analis
         </Button>
       </form>
@@ -2151,7 +2157,7 @@ function WithdrawTaskControl({
         <form onSubmit={submit} className="grid gap-2 rounded-lg border border-amber-200 bg-amber-50/60 p-3 md:col-span-4 md:grid-cols-[1fr_auto] md:items-end">
           <label className="grid gap-1 text-sm">
             Alasan penarikan wajib diisi
-            <textarea required maxLength={1000} value={reason} onChange={(event) => setReason(event.target.value)} rows={2} className="min-h-16 rounded-md border bg-background px-3 py-2" placeholder="Contoh: penugasan perlu dibagikan ulang karena perubahan parameter uji." />
+            <textarea required maxLength={1000} value={reason} onChange={(event) => setReason(event.target.value)} rows={2} className={textareaControlClass} placeholder="Contoh: penugasan perlu dibagikan ulang karena perubahan parameter uji." />
           </label>
           <div className="flex gap-2">
             <Button type="button" variant="outline" onClick={() => { setOpen(false); setReason(""); }}>Batal</Button>
@@ -2281,7 +2287,7 @@ function AnalystTask({
       {task.catatan_pemeriksa && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Catatan Laboratorium: {task.catatan_pemeriksa}</p>}
       <label className="mt-4 grid max-w-sm gap-1 text-sm">
         Jumlah yang benar-benar dikerjakan *
-        <input
+        <Input
           required
           type="number"
           min="0.001"
@@ -2289,7 +2295,7 @@ function AnalystTask({
           max={maxWorkedQuantity || undefined}
           value={workedQuantity}
           onChange={(event) => setWorkedQuantity(event.target.value)}
-          className="h-10 rounded-md border bg-background px-3"
+          className="h-10"
           aria-describedby={`worked-quantity-help-${task.id}`}
         />
         <span id={`worked-quantity-help-${task.id}`} className="text-xs text-muted-foreground">
@@ -2305,16 +2311,19 @@ function AnalystTask({
       )}
       <label className="mt-4 grid gap-1 text-sm">
         Catatan hasil / ringkasan analisis *
-        <textarea required minLength={2} maxLength={10000} value={result} onChange={(event) => setResult(event.target.value)} rows={3} className="rounded-md border bg-background px-3 py-2" />
+        <textarea required minLength={2} maxLength={10000} value={result} onChange={(event) => setResult(event.target.value)} rows={3} className={textareaControlClass} />
       </label>
-      <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end">
-        <label className="grid flex-1 gap-1 text-sm">
-          Lampiran hasil (PDF, Excel, Word, atau gambar)
-          <input type="file" accept=".pdf,.xlsx,.xls,.doc,.docx,.jpg,.jpeg,.png" onChange={(event) => setFile(event.target.files?.[0] ?? null)} className="h-10 rounded-md border bg-background px-2 py-1.5" />
-        </label>
-        <Button type="submit" disabled={busy === `hasil:${task.id}` || task.status === "DITUGASKAN"}>
-          <FileText className="mr-2 h-4 w-4" />
-          Kirim hasil
+      <div className="mt-4 grid gap-3 xl:grid-cols-[minmax(0,1fr)_auto] xl:items-end">
+        <DocumentUploadField
+          label="Lampiran hasil (PDF, Excel, Word, atau gambar)"
+          accept=".pdf,.xlsx,.xls,.doc,.docx,.jpg,.jpeg,.png"
+          value={file}
+          onChange={setFile}
+          disabled={busy === `hasil:${task.id}`}
+          className="min-w-0 border-0 bg-transparent p-0 shadow-none"
+        />
+        <Button type="submit" className="w-full xl:w-auto" disabled={busy === `hasil:${task.id}` || task.status === "DITUGASKAN"}>
+          <FileText className="mr-2 h-4 w-4" /> Kirim hasil
         </Button>
       </div>
     </form>
@@ -2363,7 +2372,7 @@ function LabTaskReview({ task, busy, execute }: { task: AnyRow; busy: string; ex
       )}
       <label className="mt-3 grid gap-1 text-sm">
         Catatan pemeriksaan
-        <textarea value={note} onChange={(event) => setNote(event.target.value)} rows={2} className="rounded-md border bg-background px-3 py-2" placeholder="Wajib diisi jika dikembalikan." />
+        <textarea value={note} onChange={(event) => setNote(event.target.value)} rows={2} className={textareaControlClass} placeholder="Wajib diisi jika dikembalikan." />
       </label>
       <div className="mt-3 flex flex-wrap gap-2">
         <Button type="button" disabled={busy === `review:${task.id}`} onClick={() => void review("SETUJU")}>
@@ -2425,7 +2434,7 @@ function ReportReview({
       </div>
       <label className="mt-4 grid gap-1 text-sm">
         Catatan reviewer
-        <textarea value={note} onChange={(event) => setNote(event.target.value)} rows={2} placeholder="Wajib diisi jika laporan perlu revisi." className="rounded-md border bg-background px-3 py-2" />
+        <textarea value={note} onChange={(event) => setNote(event.target.value)} rows={2} placeholder="Wajib diisi jika laporan perlu revisi." className={textareaControlClass} />
       </label>
       {isUploader ? (
         <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Anda mengunggah laporan ini. Gunakan akun reviewer lain untuk melanjutkan verifikasi.</p>
