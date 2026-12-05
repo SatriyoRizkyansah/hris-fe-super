@@ -194,8 +194,10 @@ export default function Sidebar({ collapsed, open, onToggle, role = "", accesses
   const pathname = usePathname() ?? "";
   const queryClient = useQueryClient();
   const currentUser = useCurrentUser();
-  const isGeneralCoordinator = role === "koordinator" && currentUser.data?.unitKerjaKode === "ORG-UMUM";
-  const canViewRetail = currentUser.data?.canViewRetail === true;
+  const [hasHydrated, setHasHydrated] = useState(false);
+  useEffect(() => setHasHydrated(true), []);
+  const isGeneralCoordinator = hasHydrated && role === "koordinator" && currentUser.data?.unitKerjaKode === "ORG-UMUM";
+  const canViewRetail = hasHydrated && currentUser.data?.canViewRetail === true;
   const canSeeOperationalFunds = isGeneralCoordinator || ["superadmin", "keuangan", "keu_bendahara", "keu_karwas"].includes(role);
   const [switching, setSwitching] = useState(false);
   const [accessPanelOpen, setAccessPanelOpen] = useState(false);

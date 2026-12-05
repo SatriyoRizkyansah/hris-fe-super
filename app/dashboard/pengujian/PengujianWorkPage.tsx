@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { type FormEvent, useMemo, useState } from "react";
+import { type FormEvent, useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
@@ -21,6 +21,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent } from "@/components/ui/card";
+import { DataTable } from "@/components/table/DataTable";
 import {
   apiErrorMessage,
   requestHrisApi,
@@ -39,8 +40,10 @@ type View =
   | "sampel"
   | "pembagian"
   | "serah-lab"
+  | "lab-perconto"
   | "analis"
   | "laboratorium"
+  | "laporan"
   | "verifikasi"
   | "detail";
 type AnyRow = Record<string, any>;
@@ -62,6 +65,15 @@ type Job = {
   proses?: AnyRow | null;
   laporan_terakhir?: AnyRow | null;
 };
+type QueueTableRow = {
+  id: string;
+  job: Job;
+  relatedJobs: Job[];
+  sumber: string;
+  jenis_laporan: string;
+  status: string;
+  updated_at: string;
+};
 
 function rowsOf(value: unknown): AnyRow[] {
   let current: any = value;
@@ -71,6 +83,45 @@ function rowsOf(value: unknown): AnyRow[] {
     current = current.data;
   }
   return [];
+}
+
+function dataOf<T>(value: unknown): T | null {
+  let current: any = value;
+  for (let i = 0; i < 5 && current && typeof current === "object"; i += 1) {
+    if (Object.prototype.hasOwnProperty.call(current, "data")) {
+      current = current.data;
+      continue;
+    }
+    return current as T;
+  }
+  return null;
+}
+
+function paginationOf(value: unknown) {
+  let current: any = value;
+  for (let i = 0; i < 5 && current && typeof current === "object"; i += 1) {
+    if (current.pagination) return current.pagination;
+    if (current.data && typeof current.data === "object" && !Array.isArray(current.data)) {
+      current = current.data;
+      continue;
+    }
+    break;
+  }
+  return { page: 1, limit: 25, total_datas: 0, total_pages: 1 };
+}
+
+function queueStage(view: View) {
+  const stages: Partial<Record<View, string>> = {
+    sampel: "SAMPEL",
+    pembagian: "PEMBAGIAN",
+    "serah-lab": "SERAH_LAB",
+    "lab-perconto": "LAB_PERCONTO",
+    analis: "ANALIS",
+    laboratorium: "LAB_PEMERIKSAAN",
+    laporan: "LAPORAN",
+    verifikasi: "VERIFIKASI",
+  };
+  return stages[view] ?? "SEMUA";
 }
 
 function dateToday() {
@@ -124,9 +175,24 @@ function isInTechnicalStage(job: Job) {
       );
 }
 
-function jobDetailHref(job: Job) {
-  return `/dashboard/pengujian/job/${job.sumber.toLocaleLowerCase("id-ID")}/${job.id}`;
+function jobDetailHref(job: Job, stage?: View, returnTo?: string) {
+  const params = new URLSearchParams();
+  if (stage) params.set("stage", stage);
+  if (returnTo) params.set("kembali", returnTo);
+  const query = params.toString();
+  return `/dashboard/pengujian/job/${job.sumber.toLocaleLowerCase("id-ID")}/${job.id}${query ? `?${query}` : ""}`;
 }
+
+const viewPaths: Partial<Record<View, string>> = {
+  sampel: "/dashboard/pengujian/sampel",
+  pembagian: "/dashboard/pengujian/pembagian",
+  "serah-lab": "/dashboard/pengujian/serah-lab",
+  "lab-perconto": "/dashboard/pengujian/laboratorium/perconto",
+  analis: "/dashboard/pengujian/tugas-analis",
+  laboratorium: "/dashboard/pengujian/laboratorium",
+  laporan: "/dashboard/pengujian/laboratorium/laporan",
+  verifikasi: "/dashboard/pengujian/verifikasi",
+};
 
 function sourceLabel(job: Job) {
   return job.sumber === "PROYEK" ? "RO biasa" : "RO retail";
@@ -182,35 +248,103 @@ export default function PengujianWorkPage({
   view,
   source,
   jobId,
+  detailStage,
+  returnTo,
 }: {
   view: View;
   source?: string;
   jobId?: string;
+  detailStage?: View;
+  returnTo?: string;
 }) {
   const queryClient = useQueryClient();
   const user = useCurrentUser();
-  const role = String(user.data?.role ?? "").toLowerCase();
+  const [hasHydrated, setHasHydrated] = useState(false);
+  useEffect(() => setHasHydrated(true), []);
+  const role = hasHydrated ? String(user.data?.role ?? "").toLowerCase() : "";
   const [busy, setBusy] = useState("");
   const [feedback, setFeedback] = useState<{
     type: "success" | "error";
     text: string;
   } | null>(null);
+  const [queueState, setQueueState] = useState({
+    page: 1,
+    limit: 25,
+    query: "",
+    sumber: "__all",
+    status: "__all",
+    jenis_laporan: "__all",
+  });
+  useEffect(() => {
+    if (!hasHydrated || view === "detail") return;
+    const params = new URLSearchParams(window.location.search);
+    setQueueState({
+      page: Math.max(1, Number(params.get("page") || 1)),
+      limit: Math.min(100, Math.max(25, Number(params.get("limit") || 25))),
+      query: params.get("query") || "",
+      sumber: params.get("sumber") || "__all",
+      status: params.get("status") || "__all",
+      jenis_laporan: params.get("jenis_laporan") || "__all",
+    });
+  }, [hasHydrated, view]);
+  function updateQueueState(next: Partial<typeof queueState>) {
+    setQueueState((current) => {
+      const updated = { ...current, ...next };
+      const params = new URLSearchParams();
+      if (updated.page > 1) params.set("page", String(updated.page));
+      if (updated.limit !== 25) params.set("limit", String(updated.limit));
+      if (updated.query) params.set("query", updated.query);
+      if (updated.sumber !== "__all") params.set("sumber", updated.sumber);
+      if (updated.status !== "__all") params.set("status", updated.status);
+      if (updated.jenis_laporan !== "__all") params.set("jenis_laporan", updated.jenis_laporan);
+      const query = params.toString();
+      if (typeof window !== "undefined") {
+        window.history.replaceState({}, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
+      }
+      return updated;
+    });
+  }
   const jobsQuery = useQuery({
-    queryKey: ["pengujian", "jobs"],
+    queryKey: view === "dashboard"
+      ? ["pengujian", "jobs"]
+      : ["pengujian", "antrean", view, queueState],
     queryFn: async () =>
-      rowsOf(await requestHrisApi("/api/pengujian/jobs")) as Job[],
+      rowsOf(await requestHrisApi(
+        view === "dashboard"
+          ? "/api/pengujian/jobs"
+          : `/api/pengujian/antrean?${new URLSearchParams({
+              page: String(queueState.page),
+              limit: String(queueState.limit),
+              tahap: queueStage(view),
+              ...(queueState.query ? { query: queueState.query } : {}),
+              ...(queueState.sumber !== "__all" ? { sumber: queueState.sumber } : {}),
+              ...(queueState.status !== "__all" ? { status: queueState.status } : {}),
+              ...(queueState.jenis_laporan !== "__all" ? { jenis_laporan: queueState.jenis_laporan } : {}),
+            }).toString()}`,
+      )) as Job[],
+    enabled: view !== "detail" && hasHydrated,
     staleTime: 20_000,
+  });
+  const jobDetailQuery = useQuery({
+    queryKey: ["pengujian", "job-detail", source, jobId],
+    queryFn: async () => dataOf<Job>(await requestHrisApi(`/api/pengujian/jobs/${source?.toUpperCase()}/${jobId}`)),
+    enabled: view === "detail" && hasHydrated && Boolean(source && jobId),
+    staleTime: 10_000,
   });
   const analystsQuery = useQuery({
     queryKey: ["pengujian", "analis"],
     queryFn: async () => rowsOf(await requestHrisApi("/api/pengujian/analis")),
-    enabled: view === "pembagian" || view === "laboratorium",
+    enabled: view === "pembagian" || view === "lab-perconto" || view === "laboratorium" || view === "laporan",
   });
-  const jobs = jobsQuery.data ?? [];
-  const selectedJob = jobs.find(
-    (job) =>
-      job.id === jobId && job.sumber.toLowerCase() === source?.toLowerCase(),
-  );
+  const jobs = hasHydrated ? jobsQuery.data ?? [] : [];
+  const jobsLoading = !hasHydrated || (view === "detail" ? jobDetailQuery.isLoading : jobsQuery.isLoading);
+  const jobsError = hasHydrated && (view === "detail" ? jobDetailQuery.isError : jobsQuery.isError);
+  const selectedJob = view === "detail"
+    ? jobDetailQuery.data ?? undefined
+    : jobs.find(
+        (job) =>
+          job.id === jobId && job.sumber.toLowerCase() === source?.toLowerCase(),
+      );
   const activeJobs = jobs.filter((job) => !reportFinal(job));
   const waitingSample = activeJobs.filter(
     (job) =>
@@ -291,7 +425,7 @@ export default function PengujianWorkPage({
       icon: Activity,
       color: "sky",
       summary: "Job proyek atau retail masuk proses teknis setelah diaktifkan.",
-      result: jobsQuery.isLoading ? "Memuat antrean…" : `${activeJobs.length} Job aktif · ${sampleJobCount} jalur LHU · ${noSampleJobCount} jalur LHS`,
+      result: jobsLoading ? "Memuat antrean…" : `${activeJobs.length} Job aktif · ${sampleJobCount} jalur LHU · ${noSampleJobCount} jalur LHS`,
       next: "Tentukan kebutuhan sampel pada Job. Dengan sampel, laporan akhirnya LHU; tanpa sampel, proses langsung menuju LHS.",
     },
     {
@@ -300,7 +434,7 @@ export default function PengujianWorkPage({
       icon: PackageCheck,
       color: "sky",
       summary: "PILT mencatat jenis, jumlah, satuan, kondisi, dan tanggal perconto diterima.",
-      result: jobsQuery.isLoading ? "Memuat antrean…" : `${waitingSample.length} Job pada antrean PILT`,
+      result: jobsLoading ? "Memuat antrean…" : `${waitingSample.length} Job pada antrean PILT`,
       next: "Tahap ini hanya berlaku untuk Job dengan sampel. Job tanpa sampel melewati penerimaan perconto dan tetap memakai alur LHS.",
     },
     {
@@ -309,7 +443,7 @@ export default function PengujianWorkPage({
       icon: UsersRound,
       color: "violet",
       summary: "Tugas, jumlah, metode, dan Analis ditetapkan untuk setiap Job.",
-      result: jobsQuery.isLoading ? "Memuat antrean…" : `${waitingDistribution.length} Job siap dibagikan`,
+      result: jobsLoading ? "Memuat antrean…" : `${waitingDistribution.length} Job siap dibagikan`,
       next: "Job bersampel bisa dibagikan setelah perconto dicatat PILT. Job tanpa sampel dapat langsung dibagikan.",
     },
     {
@@ -318,7 +452,7 @@ export default function PengujianWorkPage({
       icon: PackageCheck,
       color: "amber",
       summary: "Pilih perconto dan jumlah yang diserahkan untuk Job terkait.",
-      result: jobsQuery.isLoading ? "Memuat antrean…" : `${waitingLabHandoff.length} Job memiliki perconto tersisa untuk diserahkan`,
+      result: jobsLoading ? "Memuat antrean…" : `${waitingLabHandoff.length} Job memiliki perconto tersisa untuk diserahkan`,
       next: "Tahap khusus LHU. Jumlah yang diserahkan dicatat per perconto dan Job, lalu Laboratorium mengonfirmasi jumlah fisik yang diterima.",
     },
     {
@@ -327,7 +461,7 @@ export default function PengujianWorkPage({
       icon: FlaskConical,
       color: "indigo",
       summary: "Laboratorium mengonfirmasi penerimaan perconto dan membagikannya ke tugas Analis.",
-      result: jobsQuery.isLoading ? "Memuat antrean…" : `${waitingLabReceiptCount} serah-terima menunggu · ${waitingLabDistributionCount} tugas menunggu distribusi`,
+      result: jobsLoading ? "Memuat antrean…" : `${waitingLabReceiptCount} serah-terima menunggu · ${waitingLabDistributionCount} tugas menunggu distribusi`,
       next: "Analis belum dapat memulai tugas sampel sebelum distribusi diterima. Job tanpa sampel melewati tahap ini.",
     },
     {
@@ -336,17 +470,26 @@ export default function PengujianWorkPage({
       icon: Beaker,
       color: "violet",
       summary: "Analis mengerjakan tugas dan mencatat jumlah aktual sebelum mengirim hasil.",
-      result: jobsQuery.isLoading ? "Memuat antrean…" : `${analystActiveTaskCount} tugas aktif`,
+      result: jobsLoading ? "Memuat antrean…" : `${analystActiveTaskCount} tugas aktif`,
       next: "Jumlah aktual harus sesuai satuan dan tidak melebihi jumlah yang ditugaskan atau diterima. Hasil diteruskan ke Laboratorium.",
     },
     {
-      title: "Periksa dan susun laporan",
+      title: "Pemeriksaan hasil Analis",
       owner: "LABORATORIUM",
       icon: ClipboardCheck,
       color: "indigo",
-      summary: "Laboratorium memeriksa hasil tiap Analis, lalu menyusun draf laporan Job.",
-      result: jobsQuery.isLoading ? "Memuat antrean…" : `${labReviewTaskCount} hasil menunggu pemeriksaan · ${readyReport.length} Job siap dibuatkan laporan`,
-      next: "Hasil Analis yang belum disetujui perlu dikembalikan atau diperbaiki. Setelah semua hasil disetujui, Laboratorium mengajukan LHU/LHS.",
+      summary: "Laboratorium memeriksa hasil tiap tugas Analis.",
+      result: jobsLoading ? "Memuat antrean…" : `${labReviewTaskCount} hasil menunggu pemeriksaan`,
+      next: "Setelah semua tugas disetujui, Job masuk antrean penyusunan LHU/LHS.",
+    },
+    {
+      title: "Penyusunan LHU / LHS",
+      owner: "LABORATORIUM",
+      icon: FileText,
+      color: "indigo",
+      summary: "Laboratorium mengunggah laporan untuk Job yang seluruh tugasnya sudah disetujui.",
+      result: jobsLoading ? "Memuat antrean…" : `${readyReport.length} Job siap dibuatkan laporan`,
+      next: "Laporan yang diajukan diteruskan ke Ketua Kelompok dan Koordinator.",
     },
     {
       title: "Verifikasi laporan final",
@@ -354,7 +497,7 @@ export default function PengujianWorkPage({
       icon: ShieldCheck,
       color: "emerald",
       summary: "Ketua Kelompok memeriksa laporan, lalu Koordinator memberikan verifikasi final.",
-      result: jobsQuery.isLoading ? "Memuat antrean…" : `${waitingVerification.length} laporan menunggu role aktif`,
+      result: jobsLoading ? "Memuat antrean…" : `${waitingVerification.length} laporan menunggu role aktif`,
       next: "Setelah verifikasi Koordinator, laporan menjadi bukti hasil final. Persetujuan L2 Pimpinan tidak digunakan pada alur saat ini.",
     },
   ];
@@ -363,9 +506,10 @@ export default function PengujianWorkPage({
     flowAction(["pilt", "pilt_penerimaan_sampel"], "sampel", "Buka antrean PILT", "/dashboard/pengujian/sampel"),
     flowAction(["pju_admin", "laboratorium"], "pembagian", "Buka pembagian Job", "/dashboard/pengujian/pembagian"),
     flowAction(["pju_admin", "ketua_kelompok"], "serah-lab", "Buka serah perconto", "/dashboard/pengujian/serah-lab"),
-    flowAction(["laboratorium"], "laboratorium", "Buka antrean Lab", "/dashboard/pengujian/laboratorium"),
+    flowAction(["laboratorium"], "lab-perconto", "Terima / distribusi perconto", "/dashboard/pengujian/laboratorium/perconto"),
     flowAction(["analis"], "analis", "Buka tugas Analis", "/dashboard/pengujian/tugas-analis"),
-    flowAction(["laboratorium"], "laboratorium", "Buka pemeriksaan Lab", "/dashboard/pengujian/laboratorium"),
+    flowAction(["laboratorium"], "laboratorium", "Periksa hasil Analis", "/dashboard/pengujian/laboratorium"),
+    flowAction(["laboratorium"], "laporan", "Susun LHU / LHS", "/dashboard/pengujian/laboratorium/laporan"),
     flowAction(["ketua_kelompok", "koordinator"], "verifikasi", "Buka verifikasi", "/dashboard/pengujian/verifikasi"),
   ];
   const initialFlowStage: Record<View, number> = {
@@ -373,9 +517,11 @@ export default function PengujianWorkPage({
     sampel: 1,
     pembagian: 2,
     "serah-lab": 3,
+    "lab-perconto": 4,
     analis: 5,
-    laboratorium: labReviewTaskCount + readyReport.length > 0 ? 6 : 4,
-    verifikasi: 7,
+    laboratorium: 6,
+    laporan: 7,
+    verifikasi: 8,
     detail: 0,
   };
 
@@ -383,6 +529,11 @@ export default function PengujianWorkPage({
     if (view === "sampel") return waitingSample;
     if (view === "pembagian") return waitingDistribution;
     if (view === "serah-lab") return waitingLabHandoff;
+    if (view === "lab-perconto")
+      return jobs.filter((job) =>
+        (job.proses?.serah_terima_lab_list ?? []).some((handoff: AnyRow) => handoff.status === "MENUNGGU_PENERIMAAN") ||
+        (job.proses?.tugas ?? []).some((task: AnyRow) => job.ada_sampel && task.status === "DITUGASKAN" && !(task.distribusi_perconto_list ?? []).length),
+      );
     if (view === "analis")
       return jobs.filter((job) =>
         (job.proses?.tugas ?? []).some((task: AnyRow) =>
@@ -395,16 +546,8 @@ export default function PengujianWorkPage({
         ),
       );
     if (view === "laboratorium")
-      return jobs.filter(
-        (job) =>
-          (job.proses?.tugas ?? []).some(
-            (task: AnyRow) =>
-              task.status === "MENUNGGU_PEMERIKSAAN_LAB" ||
-              (task.status === "DITUGASKAN" &&
-                job.ada_sampel &&
-                (job.perconto_list?.length ?? 0) > 0),
-          ) || readyReport.includes(job),
-      );
+      return jobs.filter((job) => (job.proses?.tugas ?? []).some((task: AnyRow) => task.status === "MENUNGGU_PEMERIKSAAN_LAB"));
+    if (view === "laporan") return readyReport;
     if (view === "verifikasi") return waitingVerification;
     if (view === "detail") return selectedJob ? [selectedJob] : [];
     return jobs;
@@ -418,6 +561,8 @@ export default function PengujianWorkPage({
     readyReport,
     selectedJob,
   ]);
+
+  const queuePageMeta = paginationOf(jobsQuery.data);
 
   async function execute(
     key: string,
@@ -465,6 +610,12 @@ export default function PengujianWorkPage({
         "PJU Admin atau Ketua Kelompok memilih perconto untuk Job dan mencatat jumlah yang diserahkan. Laboratorium mengonfirmasi penerimaan sebelum membagikannya kepada Analis.",
       icon: PackageCheck,
     },
+    "lab-perconto": {
+      title: "Penerimaan & Distribusi Perconto",
+      description:
+        "Laboratorium mengonfirmasi perconto yang diserahkan dan membagikannya ke tugas Analis.",
+      icon: FlaskConical,
+    },
     analis: {
       title: "Tugas Saya sebagai Analis",
       description:
@@ -474,8 +625,14 @@ export default function PengujianWorkPage({
     laboratorium: {
       title: "Pemeriksaan Laboratorium",
       description:
-        "Periksa hasil Analis. Setelah semua tugas disetujui, Laboratorium menyusun LHU/LHS untuk alur verifikasi.",
+        "Periksa hasil setiap tugas Analis dan kembalikan jika perlu diperbaiki.",
       icon: FlaskConical,
+    },
+    laporan: {
+      title: "Penyusunan LHU / LHS",
+      description:
+        "Unggah laporan Job setelah seluruh hasil tugas Analis disetujui Laboratorium.",
+      icon: FileText,
     },
     verifikasi: {
       title: "Verifikasi LHU / LHS",
@@ -502,7 +659,7 @@ export default function PengujianWorkPage({
             <HeaderIcon className="h-6 w-6" />
           </div>
           <div>
-            <p className="text-sm font-medium text-primary">
+        <p className="text-sm font-medium text-primary">
               Pusat Operasional · RO biasa & RO retail
             </p>
             <h1 className="mt-1 text-2xl font-semibold tracking-tight">
@@ -518,10 +675,10 @@ export default function PengujianWorkPage({
           onClick={() =>
             void queryClient.invalidateQueries({ queryKey: ["pengujian"] })
           }
-          disabled={jobsQuery.isFetching}
+          disabled={view === "detail" ? jobDetailQuery.isFetching : jobsQuery.isFetching}
         >
           <RefreshCw
-            className={`mr-2 h-4 w-4 ${jobsQuery.isFetching ? "animate-spin" : ""}`}
+            className={`mr-2 h-4 w-4 ${(view === "detail" ? jobDetailQuery.isFetching : jobsQuery.isFetching) ? "animate-spin" : ""}`}
           />{" "}
           Muat ulang
         </Button>
@@ -532,17 +689,17 @@ export default function PengujianWorkPage({
           <AlertDescription>{feedback.text}</AlertDescription>
         </Alert>
       )}
-      {jobsQuery.isError && (
+      {jobsError && (
         <Alert variant="destructive">
           <AlertDescription>
             {apiErrorMessage(
-              jobsQuery.error,
+              view === "detail" ? jobDetailQuery.error : jobsQuery.error,
               "Antrean pengujian gagal dimuat.",
             )}
           </AlertDescription>
         </Alert>
       )}
-      {jobsQuery.isLoading && (
+      {jobsLoading && (
         <Card>
           <CardContent className="p-8 text-sm text-muted-foreground">
             Memuat antrean Job Proyek dan Retail…
@@ -563,7 +720,7 @@ export default function PengujianWorkPage({
       />
 
       {view === "dashboard" && (
-        <DashboardSummary jobs={jobs} loading={jobsQuery.isLoading} role={role} />
+        <DashboardSummary jobs={jobs} loading={jobsLoading} role={role} />
       )}
 
       {view !== "dashboard" && view !== "detail" && (
@@ -575,7 +732,7 @@ export default function PengujianWorkPage({
               disusun sesudahnya baru masuk checkpoint dan approval.
             </p>
           )}
-          {view !== "sampel" && filteredJobs.length === 0 && !jobsQuery.isLoading && (
+          {view !== "sampel" && filteredJobs.length === 0 && !jobsLoading && (
             <Card>
               <CardContent className="p-8 text-center">
                 <p className="font-medium">Tidak ada Job dalam antrean ini</p>
@@ -594,8 +751,8 @@ export default function PengujianWorkPage({
               view={view}
               currentUserId={user.data?.id ?? ""}
               currentUserRole={role}
-              analysts={analystsQuery.data ?? []}
-              analystsLoading={analystsQuery.isLoading}
+              analysts={hasHydrated ? analystsQuery.data ?? [] : []}
+              analystsLoading={!hasHydrated || analystsQuery.isLoading}
               busy={busy}
               execute={execute}
             />
@@ -606,7 +763,7 @@ export default function PengujianWorkPage({
       {view === "detail" &&
         (selectedJob ? (
           <JobDetail job={selectedJob} />
-        ) : !jobsQuery.isLoading ? (
+        ) : !jobsLoading ? (
           <Card>
             <CardContent className="p-8 text-center">
               <p className="font-medium">

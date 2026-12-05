@@ -110,11 +110,11 @@ export function WorkflowDiagram({ title, description, stages, actions, footerNot
 }
 
 function WorkflowActionButton({ action, compact = false }: { action: WorkflowAction; compact?: boolean }) {
-  const className = `mt-1.5 w-full min-w-0 justify-between border-t border-slate-200/70 px-1 pt-1.5 ${compact ? "h-7 text-[11px]" : "h-8 text-xs"}`;
+  const className = `mt-1.5 inline-flex w-full min-w-0 items-center justify-between rounded-md border-t border-slate-200/70 px-1 pt-1.5 text-left transition-colors hover:bg-black/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 ${compact ? "h-7 text-[11px]" : "h-8 text-xs"}`;
   if (action.href) {
-    return <Button size="sm" variant="ghost" className={className} render={<Link href={action.href} />}>
+    return <Link href={action.href} className={className}>
       <span className="truncate">{action.label}</span><ArrowRight size={14} className="shrink-0" />
-    </Button>;
+    </Link>;
   }
   return <Button size="sm" variant="ghost" className={className} onClick={action.onClick}>
     <span className="truncate">{action.label}</span><ArrowRight size={14} className="shrink-0" />
