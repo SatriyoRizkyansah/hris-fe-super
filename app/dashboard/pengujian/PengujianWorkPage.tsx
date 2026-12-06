@@ -136,6 +136,24 @@ function statusLabel(value: unknown) {
     .replace(/(^|\s)\S/g, (letter) => letter.toLocaleUpperCase("id-ID"));
 }
 
+function statusTone(value: unknown) {
+  const status = String(value ?? "").toLocaleUpperCase("id-ID").replaceAll(" ", "_");
+  if (/DITOLAK|DIBATALKAN|PERLU_REVISI|PERLU_PERBAIKAN|DITARIK|GAGAL/.test(status)) return "border-rose-200 bg-rose-50 text-rose-800";
+  if (status.includes("MENUNGGU") || status.startsWith("BELUM") || status.includes("SEBAGIAN") || status.includes("PERLU_")) return "border-amber-200 bg-amber-50 text-amber-900";
+  if (/FINAL_VERIFIED|DISETUJUI|SETUJU|DIVERIFIKASI|DITERBITKAN|TERBIT|DITERIMA|TERCATAT|TUGAS_SELESAI|SELESAI|LUNAS/.test(status)) return "border-emerald-200 bg-emerald-50 text-emerald-800";
+  if (/DALAM_|PENGUJIAN|PENERBITAN|DIBAGIKAN|DITUGASKAN|DIDISTRIBUSIKAN|DIKIRIM|DIPROSES|DIAJUKAN|SIAP_/.test(status)) return "border-sky-200 bg-sky-50 text-sky-800";
+  return "border-slate-200 bg-slate-100 text-slate-700";
+}
+
+function StatusBadge({ status, label, className = "" }: { status: unknown; label?: string; className?: string }) {
+  return (
+    <span className={`inline-flex max-w-full items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold leading-4 ${statusTone(status)} ${className}`}>
+      <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-current" />
+      <span>{label ?? statusLabel(status)}</span>
+    </span>
+  );
+}
+
 function categoryJobLabel(value: unknown) {
   const labels: Record<string, string> = {
     LABORATORIUM: "Laboratorium",
@@ -601,7 +619,7 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
     },
     "serah-lab": {
       title: "Serah Perconto ke Laboratorium",
-      description: "Buka detail Job untuk mengirim jumlah dari rencana alokasi. Laboratorium mengonfirmasi jumlah fisik yang diterima.",
+      description: "PJU atau Ketua Kelompok menyerahkan perconto sesuai rencana alokasi. Petugas Laboratorium mencatat jumlah fisik yang diterima.",
       icon: PackageCheck,
     },
     "lab-perconto": {
@@ -707,7 +725,7 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
     {
       key: "jalur",
       header: "Jalur",
-      render: (row: QueueTableRow) => <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-medium">{row.jenis_laporan || "Belum ditentukan"}</span>,
+      render: (row: QueueTableRow) => <span className="inline-flex items-center gap-1.5 rounded-full border border-violet-200 bg-violet-50 px-2.5 py-1 text-xs font-semibold text-violet-800"><span aria-hidden className="h-1.5 w-1.5 rounded-full bg-violet-500" />{row.jenis_laporan || "Belum ditentukan"}</span>,
     },
     {
       key: "status_ringkas",
@@ -734,7 +752,7 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
                         : statusLabel(row.status);
         return (
           <div className="space-y-1.5">
-            <span className="inline-flex rounded-full bg-muted px-2.5 py-1 text-xs font-medium">{statusLabel(row.status)}</span>
+            <StatusBadge status={row.status} />
             <p className="text-sm text-muted-foreground">{summary}</p>
           </div>
         );
@@ -743,7 +761,7 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
     {
       key: "status_job",
       header: "Status Job",
-      render: (row: QueueTableRow) => <span className="inline-flex rounded-full border px-2.5 py-1 text-xs font-medium">{statusLabel(row.status_job)}</span>,
+      render: (row: QueueTableRow) => <StatusBadge status={row.status_job} />,
     },
     {
       key: "diperbarui",
@@ -781,58 +799,69 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
           </Button>
         </header>
       ) : selectedJob ? (
-        <header className="space-y-4 rounded-2xl border bg-card p-5 shadow-sm md:p-6">
-          <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
-            <div className="min-w-0">
-              <p className="text-xs font-semibold uppercase tracking-wide text-primary">Identitas pekerjaan · {sourceLabel(selectedJob)}</p>
-              <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">{selectedJob.nomor_job}</h1>
-                <p className="max-w-4xl text-base font-medium text-slate-700">
-                  <span className="mr-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{selectedJob.sumber === "RETAIL" ? "Layanan" : "Nama Job"}</span>
-                  {jobTitle(selectedJob)}
-                </p>
+        <header className="overflow-hidden rounded-2xl border bg-card shadow-sm">
+          <div className="bg-gradient-to-r from-sky-50 via-white to-indigo-50/60 p-5 md:p-7">
+            <div className="flex flex-col gap-5 xl:flex-row xl:items-start xl:justify-between">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-full border border-slate-200 bg-white/80 px-3 py-1 text-xs font-semibold text-slate-700">{sourceLabel(selectedJob)}</span>
+                  <span className="text-xs font-medium uppercase tracking-wide text-slate-500">Detail pekerjaan</span>
+                </div>
+                <div className="mt-3">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Nomor Job</p>
+                  <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-950 md:text-3xl">{selectedJob.nomor_job}</h1>
+                  <p className="mt-1 text-lg font-medium text-slate-700">{jobTitle(selectedJob)}</p>
+                </div>
+                <div className="mt-4 flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center rounded-full border border-violet-200 bg-violet-50 px-3 py-1 text-xs font-semibold text-violet-800">
+                    Jalur hasil: {selectedJob.ada_sampel == null ? "Belum ditentukan" : selectedJob.ada_sampel ? "Dengan sampel · LHU" : "Tanpa sampel · LHS"}
+                  </span>
+                  {selectedJob.kategori_job && <span className="rounded-full border border-slate-200 bg-white/80 px-3 py-1 text-xs font-medium text-slate-700">{categoryJobLabel(selectedJob.kategori_job)}</span>}
+                  {selectedJob.status_proyek && <StatusBadge status={selectedJob.status_proyek} label={`Proyek · ${statusLabel(selectedJob.status_proyek)}`} />}
+                </div>
               </div>
-              <div className="mt-3 flex flex-wrap gap-2">
-                <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
-                  {selectedJob.ada_sampel == null ? "Jalur hasil belum ditentukan" : selectedJob.ada_sampel ? "Dengan sampel · LHU" : "Tanpa sampel · LHS"}
-                </span>
-                {selectedJob.kategori_job && <span className="rounded-full bg-muted px-3 py-1 text-xs">Kategori · {categoryJobLabel(selectedJob.kategori_job)}</span>}
-                {selectedJob.status_proyek && <span className="rounded-full border px-3 py-1 text-xs">Proyek · {statusLabel(selectedJob.status_proyek)}</span>}
+              <div className="flex shrink-0 flex-wrap gap-2">
+                <Button variant="outline" onClick={() => void queryClient.invalidateQueries({ queryKey: ["pengujian", "job-detail", source, jobId] })} disabled={jobDetailQuery.isFetching}>
+                  <RefreshCw className={`mr-2 h-4 w-4 ${jobDetailQuery.isFetching ? "animate-spin" : ""}`} /> Muat ulang
+                </Button>
+                <Link href={returnTo || "/dashboard/pengujian"} className="inline-flex h-10 items-center gap-2 rounded-lg border bg-white px-3 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50">
+                  <ArrowRight className="h-4 w-4 rotate-180" /> Kembali ke antrean
+                </Link>
               </div>
             </div>
-            <div className="flex shrink-0 flex-wrap gap-2">
-            <Button variant="outline" onClick={() => void queryClient.invalidateQueries({ queryKey: ["pengujian", "job-detail", source, jobId] })} disabled={jobDetailQuery.isFetching}>
-              <RefreshCw className={`mr-2 h-4 w-4 ${jobDetailQuery.isFetching ? "animate-spin" : ""}`} /> Muat ulang
-            </Button>
-            <Link href={returnTo || "/dashboard/pengujian"} className="inline-flex h-10 items-center gap-2 rounded-lg border bg-background px-3 text-sm font-medium hover:bg-muted">
-              <ArrowRight className="h-4 w-4 rotate-180" /> Kembali ke antrean
-            </Link>
+          </div>
+
+          <div className="border-t px-5 py-4 md:px-7">
+            <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500">{selectedJob.sumber === "PROYEK" ? "Identitas proyek dan pemilik pekerjaan" : "Identitas permohonan dan pemilik pekerjaan"}</p>
+            <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+              {selectedJob.sumber === "PROYEK" ? (
+                <>
+                  <Info label="Nama proyek" value={selectedJob.nama_proyek || "Belum tercatat"} />
+                  <Info label="Nomor order PILT" value={selectedJob.nomor_order_pilt || "Belum tercatat"} />
+                  <Info label="Nomor kontrak" value={selectedJob.no_kontrak || "Belum tercatat"} />
+                  <Info label="DPM pemilik Job" value={unitLabel(selectedJob.unit)} />
+                  <Info label="Klien" value={selectedJob.nama_client || "Belum tercatat"} />
+                  <Info label="Kategori Job" value={categoryJobLabel(selectedJob.kategori_job)} />
+                </>
+              ) : (
+                <>
+                  <Info label="Pelanggan" value={selectedJob.nama_pelanggan || jobTitle(selectedJob)} />
+                  <Info label="Nomor surat permohonan" value={selectedJob.nomor_surat_permohonan || "Belum tercatat"} />
+                  <Info label="Referensi kontrak" value={selectedJob.referensi_kontrak || "Belum tercatat"} />
+                  <Info label="Tanggal permohonan" value={dateLabel(selectedJob.tanggal_permohonan)} />
+                  <Info label="Unit pelaksana" value={unitLabel(selectedJob.unit)} />
+                </>
+              )}
             </div>
           </div>
-          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-            {selectedJob.sumber === "PROYEK" ? (
-              <>
-                <Info label="Nama proyek" value={selectedJob.nama_proyek || "Belum tercatat"} />
-                <Info label="Nomor order PILT" value={selectedJob.nomor_order_pilt || "Belum tercatat"} />
-                <Info label="Nomor kontrak" value={selectedJob.no_kontrak || "Belum tercatat"} />
-                <Info label="DPM pemilik Job" value={unitLabel(selectedJob.unit)} />
-                <Info label="Klien" value={selectedJob.nama_client || "Belum tercatat"} />
-                <Info label="Kategori Job" value={categoryJobLabel(selectedJob.kategori_job)} />
-              </>
-            ) : (
-              <>
-                <Info label="Pelanggan" value={selectedJob.nama_pelanggan || jobTitle(selectedJob)} />
-                <Info label="Nomor surat permohonan" value={selectedJob.nomor_surat_permohonan || "Belum tercatat"} />
-                <Info label="Referensi kontrak" value={selectedJob.referensi_kontrak || "Belum tercatat"} />
-                <Info label="Tanggal permohonan" value={dateLabel(selectedJob.tanggal_permohonan)} />
-                <Info label="Unit pelaksana" value={unitLabel(selectedJob.unit)} />
-              </>
-            )}
-          </div>
-          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-            <Info label="Status Job" value={statusLabel(selectedJob.status_pelaksanaan)} />
-            <Info label="Status proses teknis" value={statusLabel(selectedJob.proses?.status ?? "Belum dimulai")} />
-            <Info label="Status laporan" value={selectedJob.laporan_terakhir ? statusLabel(selectedJob.laporan_terakhir.status) : "Belum diajukan"} />
+
+          <div className="border-t bg-slate-50/70 px-5 py-4 md:px-7">
+            <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500">Status proses saat ini</p>
+            <div className="grid gap-2 sm:grid-cols-3">
+              <StatusInfo label="Status Job" status={selectedJob.status_pelaksanaan} />
+              <StatusInfo label="Proses teknis" status={selectedJob.proses?.status ?? "BELUM_DIMULAI"} />
+              <StatusInfo label="Laporan" status={selectedJob.laporan_terakhir?.status ?? "BELUM_DIAJUKAN"} />
+            </div>
           </div>
         </header>
       ) : (
@@ -930,40 +959,55 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
       {view === "detail" &&
         (selectedJob ? (
           <section className="space-y-4">
-            <div className="rounded-xl border border-sky-200 bg-sky-50/60 px-4 py-4 md:px-5">
-              <p className="text-xs font-semibold uppercase tracking-wide text-sky-800">
-                {detailStage ? `Tahap ${initialFlowStage[detailStage]} dari 8` : "Ringkasan pekerjaan"}
-              </p>
-              <h2 className="mt-1 text-lg font-semibold">{heading[detailStage ?? "detail"].title}</h2>
-              <p className="mt-1 max-w-4xl text-sm leading-6 text-muted-foreground">{heading[detailStage ?? "detail"].description}</p>
-            </div>
-            {detailStage === "sampel" ? (
-              <SampleIntakeCard group={selectedJob.related_jobs?.length ? selectedJob.related_jobs : [selectedJob]} busy={busy} execute={execute} compact />
-            ) : (
-              <JobCard
-                job={selectedJob}
-                view={detailStage ?? "detail"}
-                currentUserId={user.data?.id ?? ""}
-                currentUserRole={role}
-                analysts={hasHydrated ? (analystsQuery.data ?? []) : []}
-                analystsLoading={!hasHydrated || analystsQuery.isLoading}
-                busy={busy}
-                execute={execute}
-                hideDetailLink
-                detailMode
-                focusTaskId={taskId}
-              />
-            )}
-            <details className="group rounded-xl border bg-card">
-              <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 px-4 py-4 [&::-webkit-details-marker]:hidden">
-                <span className="font-medium">{selectedJob.sumber === "RETAIL" ? "Rincian layanan dan riwayat Job" : "Riwayat sampel, tugas, dan laporan"}</span>
-                <span className="text-sm text-muted-foreground group-open:hidden">Buka detail</span>
-                <span className="hidden text-sm text-muted-foreground group-open:inline">Tutup detail</span>
+            <section className="overflow-hidden rounded-2xl border bg-card shadow-sm">
+              <div className="border-b bg-sky-50/70 px-4 py-4 md:px-5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-sky-800">{detailStage ? "Posisi dalam alur pengujian" : "Ringkasan pekerjaan"}</p>
+                    <h2 className="mt-1 text-lg font-semibold text-slate-950">{heading[detailStage ?? "detail"].title}</h2>
+                    <p className="mt-1 max-w-4xl text-sm leading-6 text-slate-600">{heading[detailStage ?? "detail"].description}</p>
+                  </div>
+                  {detailStage && <StatusBadge status={queueStageStatus(detailStage, selectedJob)} className="shrink-0" />}
+                </div>
+              </div>
+              <div className="p-4 md:p-5">
+                {detailStage === "sampel" ? (
+                  <SampleIntakeCard group={selectedJob.related_jobs?.length ? selectedJob.related_jobs : [selectedJob]} busy={busy} execute={execute} compact />
+                ) : detailStage ? (
+                  <JobCard
+                    job={selectedJob}
+                    view={detailStage}
+                    currentUserId={user.data?.id ?? ""}
+                    currentUserRole={role}
+                    analysts={hasHydrated ? (analystsQuery.data ?? []) : []}
+                    analystsLoading={!hasHydrated || analystsQuery.isLoading}
+                    busy={busy}
+                    execute={execute}
+                    hideDetailLink
+                    detailMode
+                    focusTaskId={taskId}
+                  />
+                ) : (
+                  <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">Buka detail dari antrean tahap untuk melihat tindakan yang sesuai dengan prosesnya.</p>
+                )}
+              </div>
+            </section>
+            {detailStage === "sampel" && <details className="group overflow-hidden rounded-2xl border bg-card shadow-sm">
+              <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 px-4 py-4 [&::-webkit-details-marker]:hidden md:px-5">
+                <div>
+                  <p className="font-semibold text-slate-950">Detail perconto, tugas, dan laporan</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {selectedJob.ada_sampel == null ? "Jalur sampel belum ditentukan" : selectedJob.ada_sampel ? `${selectedJob.perconto_list?.length ?? 0} perconto di proyek/order` : "Job tanpa perconto"}
+                    {` · ${selectedJob.proses?.tugas?.length ?? 0} tugas di Job · ${selectedJob.riwayat_laporan?.length ?? (selectedJob.laporan_terakhir ? 1 : 0)} versi laporan Job`}
+                  </p>
+                </div>
+                <span className="rounded-full border bg-white px-3 py-1.5 text-xs font-medium text-slate-600 group-open:hidden">Buka rincian</span>
+                <span className="hidden rounded-full border bg-white px-3 py-1.5 text-xs font-medium text-slate-600 group-open:inline-flex">Tutup rincian</span>
               </summary>
               <div className="border-t px-4 py-4">
                 <JobDetail job={selectedJob} />
               </div>
-            </details>
+            </details>}
           </section>
         ) : !jobsLoading ? (
           <Card>
@@ -1160,13 +1204,13 @@ function JobCard({
         )}
       </div>}
       {!detailMode && <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-        <Info label="Tahap Job" value={statusLabel(job.status_pelaksanaan)} />
+        <StatusInfo label="Tahap Job" status={job.status_pelaksanaan} />
         <Info
           label="Penerimaan sampel"
           value={job.ada_sampel == null ? "Jalur sampel belum ditentukan" : job.ada_sampel ? (sampleReceived(job) ? `Diterima · ${job.perconto_list?.length ?? 1} perconto` : "Belum diterima") : "Tidak memakai sampel"}
         />
         <Info label="Penugasan Analis" value={`${tasks.filter((task) => task.status !== "DITARIK").length} aktif · ${tasks.filter((task) => task.status === "DISETUJUI_LAB").length} disetujui${tasks.some((task) => task.status === "DITARIK") ? ` · ${tasks.filter((task) => task.status === "DITARIK").length} ditarik` : ""}`} />
-        <Info label="Laporan terakhir" value={latest ? `${latest.jenis_laporan} v${latest.versi} · ${statusLabel(latest.status)}` : "Belum diajukan"} />
+        <StatusInfo label="Laporan terakhir" status={latest?.status ?? "BELUM_DIAJUKAN"} />
       </div>}
 
       {showAssignmentForm && (
@@ -1227,6 +1271,9 @@ function JobCard({
               </div>
             </form>
           )}
+          {job.ada_sampel && (
+            <PercontoAllocationPlan job={job} busy={busy} execute={execute} readOnly={!canMutateJob} />
+          )}
           <TaskList
             tasks={tasks}
             requiresSample={Boolean(job.ada_sampel)}
@@ -1234,9 +1281,6 @@ function JobCard({
             busy={busy}
             execute={execute}
           />
-          {job.ada_sampel && tasks.some((task) => task.status !== "DITARIK") && (
-            <PercontoAllocationPlan job={job} busy={busy} execute={execute} readOnly={!canMutateJob} />
-          )}
           {job.ada_sampel && tasks.some((task) => task.status !== "DITARIK") && (
             <PjuLabHandoff job={job} busy={busy} execute={execute} readOnly={!canMutateJob} />
           )}
@@ -1363,10 +1407,10 @@ function SampleIntakeCard({ group, busy, execute, compact = false }: { group: Jo
             <div key={job.id} className="rounded-lg border bg-background px-3 py-2 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="font-medium">{job.nomor_job} · {jobTitle(job)}</p>
-                <span className="rounded-full bg-muted px-2 py-1">{statusLabel(job.status_pelaksanaan)}</span>
+                <StatusBadge status={job.status_pelaksanaan} />
               </div>
               <p className="mt-1 text-muted-foreground">{unitLabel(job.unit)}{job.kategori_job ? ` · ${categoryJobLabel(job.kategori_job)}` : ""}</p>
-              {job.laporan_terakhir?.status && <p className="mt-1 text-muted-foreground">Laporan: {statusLabel(job.laporan_terakhir.status)}</p>}
+              {job.laporan_terakhir?.status && <div className="mt-2"><StatusBadge status={job.laporan_terakhir.status} label={`Laporan · ${statusLabel(job.laporan_terakhir.status)}`} /></div>}
             </div>
           ))}
         </div>
@@ -1436,7 +1480,7 @@ function SampleIntakeCard({ group, busy, execute, compact = false }: { group: Jo
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="font-semibold">{sample.nomor_perconto}</p>
-                  <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs text-emerald-800">Diterima PILT</span>
+                  <StatusBadge status="PERCONTO_TERCATAT" label="Diterima PILT" />
                 </div>
                 <p className="mt-1 text-sm">
                   {sample.sifat_perconto} · {sample.jumlah} {sample.satuan}
@@ -1460,7 +1504,7 @@ function SampleIntakeCard({ group, busy, execute, compact = false }: { group: Jo
   );
 }
 
-function PercontoStatusDetails({ sample }: { sample: AnyRow }) {
+function PercontoStatusDetails({ sample, expanded = false }: { sample: AnyRow; expanded?: boolean }) {
   const handoffs: AnyRow[] = sample.serah_terima_lab_list ?? [];
   const waitingHandoffs = handoffs.filter((row) => row.status === "MENUNGGU_PENERIMAAN");
   const acceptedHandoffs = handoffs.filter((row) => ["DITERIMA", "DITERIMA_SEBAGIAN"].includes(row.status));
@@ -1584,9 +1628,9 @@ function PercontoStatusDetails({ sample }: { sample: AnyRow }) {
         ))}
       </div>
 
-      <details className="rounded-md border bg-background">
+      <details open={expanded} className="rounded-md border bg-background">
         <summary className="cursor-pointer px-3 py-2 text-xs font-medium text-primary">
-          Rincian alokasi dan perpindahan ({plans.length} rencana Job, {handoffs.length} serah-terima, {distributedRows.length} distribusi)
+          {expanded ? "Pemakaian per Job, serah-terima, dan distribusi Analis" : `Rincian alokasi dan perpindahan (${plans.length} rencana Job, ${handoffs.length} serah-terima, ${distributedRows.length} distribusi)`}
         </summary>
         <div className="space-y-2 border-t p-3">
           {sample.keterangan && <p className="rounded-md bg-muted/20 p-2 text-xs text-muted-foreground">Catatan PILT: {sample.keterangan}</p>}
@@ -1619,9 +1663,7 @@ function PercontoStatusDetails({ sample }: { sample: AnyRow }) {
                   <p className="text-xs font-semibold">
                     {job?.nomor_job ? `Job ${job.nomor_job}` : "Job belum tercatat"}{jobName ? ` - ${jobName}` : ""}
                   </p>
-                  <span className={`rounded-full border px-2 py-0.5 text-[10px] ${handoff.status === "DITERIMA" ? "border-emerald-200 bg-emerald-50 text-emerald-800" : handoff.status === "DITOLAK" ? "border-rose-200 bg-rose-50 text-rose-800" : "border-amber-200 bg-amber-50 text-amber-900"}`}>
-                    {statusLabel(handoff.status)}
-                  </span>
+                <StatusBadge status={handoff.status} className="px-2 py-0.5 text-[10px]" />
                 </div>
                 <p className="mt-1 text-[11px] text-muted-foreground">
                   Dikirim {handoff.jumlah_dikirim} {handoff.satuan}
@@ -1633,10 +1675,13 @@ function PercontoStatusDetails({ sample }: { sample: AnyRow }) {
                 {distributions.length > 0 && (
                   <div className="mt-2 space-y-1 border-t pt-2">
                     {distributions.map((distribution) => (
-                      <p key={distribution.id} className="text-[11px] text-muted-foreground">
-                        {distribution.tugas?.nama_tugas ?? "Tugas Analis"} - {distribution.tugas?.analis?.nama ?? "Analis belum diketahui"} - {distribution.jumlah} {distribution.satuan} - {statusLabel(distribution.status)}
-                        {distribution.penerima?.nama ? ` - diterima ${distribution.penerima.nama}` : ""}
-                      </p>
+                      <div key={distribution.id} className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                        <span className="text-muted-foreground">
+                          {distribution.tugas?.nama_tugas ?? "Tugas Analis"} - {distribution.tugas?.analis?.nama ?? "Analis belum diketahui"} - {distribution.jumlah} {distribution.satuan}
+                          {distribution.penerima?.nama ? ` - diterima ${distribution.penerima.nama}` : ""}
+                        </span>
+                        <StatusBadge status={distribution.status} className="px-2 py-0.5 text-[10px]" />
+                      </div>
                     ))}
                   </div>
                 )}
@@ -1646,11 +1691,18 @@ function PercontoStatusDetails({ sample }: { sample: AnyRow }) {
           {legacyDistributions.length > 0 && (
             <div className="rounded-md bg-muted/20 p-2.5">
               <p className="text-xs font-semibold">Distribusi tercatat</p>
-              {legacyDistributions.map((distribution) => (
-                <p key={distribution.id} className="mt-1 text-[11px] text-muted-foreground">
-                  {distribution.tugas?.nama_tugas ?? "Tugas Analis"} - {distribution.tugas?.analis?.nama ?? "Analis"} - {distribution.jumlah} {distribution.satuan} - {statusLabel(distribution.status)}
-                </p>
-              ))}
+              {legacyDistributions.map((distribution) => {
+                const job = distribution.tugas?.proses?.job_proyek ?? distribution.tugas?.proses?.retail_job;
+                return (
+                  <div key={distribution.id} className="mt-1 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <span className="text-muted-foreground">
+                      {job?.nomor_job ? `Job ${job.nomor_job} · ` : "Job tidak tersedia di data lama · "}
+                      {distribution.tugas?.nama_tugas ?? "Tugas Analis"} - {distribution.tugas?.analis?.nama ?? "Analis"} - {distribution.jumlah} {distribution.satuan}
+                    </span>
+                    <StatusBadge status={distribution.status} className="px-2 py-0.5 text-[10px]" />
+                  </div>
+                );
+              })}
             </div>
           )}
           <div className="grid gap-2 sm:grid-cols-2">
@@ -1668,6 +1720,15 @@ function Info({ label, value }: { label: string; value: string }) {
     <div className="rounded-lg bg-muted/30 px-3 py-2">
       <p className="text-[11px] uppercase tracking-wide text-muted-foreground">{label}</p>
       <p className="mt-1 break-words text-sm font-medium">{value}</p>
+    </div>
+  );
+}
+
+function StatusInfo({ label, status }: { label: string; status: unknown }) {
+  return (
+    <div className="rounded-xl border bg-white p-3">
+      <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{label}</p>
+      <div className="mt-2"><StatusBadge status={status} /></div>
     </div>
   );
 }
@@ -1769,8 +1830,9 @@ function PercontoAllocationPlan({ job, busy, execute, readOnly = false }: { job:
   return (
     <section className="rounded-xl border border-sky-200 bg-sky-50/40 p-4">
       <div>
-        <h3 className="font-semibold">Rencanakan perconto untuk Job ini</h3>
-        <p className="mt-1 text-sm text-muted-foreground">Pilih jenis perconto dan jumlah kebutuhan. Ini mencadangkan stok untuk Job, belum berarti barang sudah dikirim ke Laboratorium.</p>
+        <h3 className="font-semibold">Rencana perconto untuk Job {job.nomor_job}</h3>
+        <p className="mt-1 text-sm font-medium text-slate-700">{jobTitle(job)}</p>
+        <p className="mt-1 text-sm text-muted-foreground">Pilih perconto dari stok proyek/order untuk dicadangkan ke Job ini. Rencana ini belum berarti perconto sudah diserahkan ke Laboratorium.</p>
       </div>
       {samples.length === 0 ? (
         <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">PILT belum mencatat perconto pada proyek/order ini.</p>
@@ -1801,6 +1863,9 @@ function PercontoAllocationPlan({ job, busy, execute, readOnly = false }: { job:
               })}
             </div>
           )}
+          {readOnly && rows.length === 0 && (
+            <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Belum ada rencana perconto untuk Job ini, dan tahap pembagian sudah terkunci sehingga alokasi baru tidak dapat dibuat.</p>
+          )}
           {!readOnly && <form onSubmit={addSample} className="mt-3 grid gap-3 rounded-lg border bg-background p-3 sm:grid-cols-[minmax(0,1fr)_10rem_auto] sm:items-end">
             <label className="grid gap-1 text-sm">
               Tambahkan perconto
@@ -1821,10 +1886,10 @@ function PercontoAllocationPlan({ job, busy, execute, readOnly = false }: { job:
           </form>}
           {!readOnly ? <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
             <p className="text-xs text-muted-foreground">Sisa stok yang dicadangkan tidak dapat direncanakan untuk Job lain.</p>
-            <Button type="button" onClick={() => void savePlan()} disabled={busy === savingKey || rows.some((row) => !Number(row.jumlah_rencana) || Number(row.jumlah_rencana) <= 0)}>
+            <Button type="button" onClick={() => void savePlan()} disabled={busy === savingKey || (rows.length === 0 && savedPlans.length === 0) || rows.some((row) => !Number(row.jumlah_rencana) || Number(row.jumlah_rencana) <= 0)}>
               Simpan rencana perconto
             </Button>
-          </div> : <p className="mt-3 text-xs text-muted-foreground">Alokasi ini ditampilkan sebagai riwayat; pengeditan dikunci setelah Job melewati tahap yang dapat diubah.</p>}
+          </div> : rows.length > 0 ? <p className="mt-3 text-xs text-muted-foreground">Alokasi ditampilkan sebagai riwayat; pengeditan dikunci setelah Job melewati tahap yang dapat diubah.</p> : null}
         </>
       )}
     </section>
@@ -1878,7 +1943,7 @@ function PjuLabHandoff({ job, busy, execute, readOnly = false }: { job: Job; bus
                 <strong>{row.perconto?.nomor_perconto}</strong> · {row.jumlah_dikirim} {row.satuan} diserahkan
                 {row.jumlah_diterima != null && ` · ${row.jumlah_diterima} ${row.satuan} diterima Lab`}
               </span>
-              <span className="text-muted-foreground">{statusLabel(row.status)}</span>
+              <StatusBadge status={row.status} />
             </div>
           ))}
         </div>
@@ -1953,7 +2018,7 @@ function LabHandoffCard({ handoff, busy, execute, readOnly = false }: { handoff:
             Diserahkan {handoff.jumlah_dikirim} {handoff.satuan} oleh {handoff.pengirim?.nama ?? "PJU/Kelompok"} pada {dateLabel(handoff.diserahkan_pada)}.
           </p>
         </div>
-        <span className="rounded-full bg-white px-3 py-1 text-xs">{statusLabel(handoff.status)}</span>
+        <StatusBadge status={handoff.status} />
       </div>
       {handoff.status === "MENUNGGU_PENERIMAAN" && !readOnly ? (
         <div className="mt-3 grid gap-3 rounded-lg border bg-white p-3 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_auto_auto] xl:items-end">
@@ -2033,7 +2098,7 @@ function PercontoDispatch({ task, handoffs, busy, execute, readOnly = false }: {
           <h3 className="font-medium">Distribusi perconto · {task.nama_tugas}</h3>
           <p className="mt-1 text-sm text-muted-foreground">Tujuan: {task.analis?.nama ?? "Analis"}. Analis harus mengonfirmasi penerimaan sebelum tugas dimulai.</p>
         </div>
-        <span className="rounded-full bg-white px-3 py-1 text-xs">{statusLabel(task.status)}</span>
+        <StatusBadge status={task.status} />
       </div>
       {distributions.length > 0 && (
         <div className="mt-3 space-y-2">
@@ -2042,7 +2107,7 @@ function PercontoDispatch({ task, handoffs, busy, execute, readOnly = false }: {
               <span>
                 <strong>{distribution.perconto?.nomor_perconto}</strong> · {distribution.perconto?.sifat_perconto} · {distribution.jumlah} {distribution.satuan}
               </span>
-              <span className="text-muted-foreground">{statusLabel(distribution.status)}</span>
+              <StatusBadge status={distribution.status} />
             </div>
           ))}
         </div>
@@ -2108,19 +2173,22 @@ function TaskList({
             {(task.distribusi_perconto_list ?? []).length > 0 && (
               <div className="mt-2 space-y-1">
                 {(task.distribusi_perconto_list as AnyRow[]).map((distribution) => (
-                  <p key={distribution.id} className="text-xs text-muted-foreground">
-                    {distribution.perconto?.nomor_perconto} · {distribution.jumlah} {distribution.satuan} · diserahkan {dateLabel(distribution.dikirim_pada)} oleh {distribution.pengirim?.nama ?? "Laboratorium"} ·{" "}
-                    {statusLabel(distribution.status)}
-                    {distribution.penerima?.nama ? ` oleh ${distribution.penerima.nama}` : ""}
-                  </p>
+                  <div key={distribution.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-slate-50 px-2 py-1.5">
+                    <span className="text-xs text-muted-foreground">
+                      {distribution.perconto?.nomor_perconto} · {distribution.jumlah} {distribution.satuan} · diserahkan {dateLabel(distribution.dikirim_pada)} oleh {distribution.pengirim?.nama ?? "Laboratorium"}
+                      {distribution.penerima?.nama ? ` · diterima ${distribution.penerima.nama}` : ""}
+                    </span>
+                    <StatusBadge status={distribution.status} className="px-2 py-0.5 text-[10px]" />
+                  </div>
                 ))}
               </div>
             )}
           </div>
           <p className="text-sm">{task.analis?.nama ?? "Analis tidak diketahui"}</p>
-          <p className="text-sm text-muted-foreground">
-            {requiresSample ? taskSampleQuantityLabel(task) : `${task.jumlah} ${task.satuan}`} · {statusLabel(task.status)}
-          </p>
+          <div>
+            <p className="text-sm text-muted-foreground">{requiresSample ? taskSampleQuantityLabel(task) : `${task.jumlah} ${task.satuan}`}</p>
+            <div className="mt-1"><StatusBadge status={task.status} /></div>
+          </div>
           {task.jumlah_dikerjakan != null && (
             <p className="text-xs text-emerald-700">
               Aktual: {task.jumlah_dikerjakan} {task.satuan_dikerjakan}
@@ -2282,7 +2350,7 @@ function AnalystTask({
       <div className="rounded-xl border bg-muted/20 p-4">
         <div className="flex flex-wrap justify-between gap-2">
           <h3 className="font-medium">{task.nama_tugas}</h3>
-          <span className="rounded-full bg-background px-3 py-1 text-xs">{statusLabel(task.status)}</span>
+          <StatusBadge status={task.status} />
         </div>
         <p className="mt-2 text-sm text-muted-foreground">
           {task.status === "DISETUJUI_LAB" ? "Hasil disetujui Laboratorium." : task.status === "DITARIK" ? "Penugasan ini ditarik; riwayat tetap tersimpan." : task.hasil ? "Hasil sudah dikirim. Menunggu pemeriksaan Laboratorium." : "Job telah melewati tahap analisis yang dapat diedit; tugas ditampilkan sebagai riwayat."}
@@ -2306,7 +2374,7 @@ function AnalystTask({
             {requiresSample ? " · Jumlah mengikuti perconto yang diterima" : ` · Target ${task.jumlah} ${task.satuan}`}
           </p>
         </div>
-        <span className="rounded-full bg-muted px-3 py-1 text-xs">{statusLabel(task.status)}</span>
+        <StatusBadge status={task.status} />
       </div>
       {requiresSample && (
         <div className="mt-3 rounded-lg bg-muted/30 p-3">
@@ -2406,7 +2474,7 @@ function LabTaskReview({ task, busy, execute, readOnly = false }: { task: AnyRow
             {task.parameter_uji || "Parameter uji"} · {task.metode_uji || "Metode belum dicantumkan"}
           </p>
         </div>
-        <span className="rounded-full bg-white px-3 py-1 text-xs">{statusLabel(task.status)}</span>
+        <StatusBadge status={task.status} />
       </div>
       <p className="mt-3 whitespace-pre-wrap rounded-lg bg-white p-3 text-sm">{task.hasil || "Analis belum menambahkan ringkasan hasil."}</p>
       {task.jumlah_dikerjakan != null && (
@@ -2490,9 +2558,12 @@ function ReportReview({
             Antrean: {stage} · diunggah {dateLabel(evidence.diunggah_pada)} oleh {evidence.pengunggah?.nama ?? "Laboratorium"}
           </p>
         </div>
-        <a className="rounded-lg border bg-white px-3 py-2 text-sm text-primary hover:underline" href={uploadedFileUrl(evidence.file_path)} target="_blank" rel="noreferrer">
-          Buka PDF
-        </a>
+        <div className="flex flex-wrap items-center gap-2">
+          <StatusBadge status={evidence.status} />
+          <a className="rounded-lg border bg-white px-3 py-2 text-sm text-primary hover:underline" href={uploadedFileUrl(evidence.file_path)} target="_blank" rel="noreferrer">
+            Buka PDF
+          </a>
+        </div>
       </div>
       {canReview && !isUploader ? <label className="mt-4 grid gap-1 text-sm">
         Catatan reviewer
@@ -2519,112 +2590,190 @@ function ReportReview({
 
 function JobDetail({ job }: { job: Job }) {
   const tasks: AnyRow[] = job.proses?.tugas ?? [];
+  const samples: AnyRow[] = job.perconto_list ?? [];
   const reportHistory: AnyRow[] = job.riwayat_laporan?.length ? job.riwayat_laporan : job.laporan_terakhir ? [job.laporan_terakhir] : [];
+  const latestReport = job.laporan_terakhir;
+
   return (
-    <section className="space-y-4">
-      <div className="grid gap-3 md:grid-cols-3">
-        <Info label="Sumber Job" value={sourceLabel(job)} />
-        <Info label="Jalur hasil" value={job.ada_sampel == null ? "Belum ditentukan" : job.ada_sampel ? "Dengan sampel · LHU" : "Tanpa sampel · LHS"} />
-        <Info label="Status Job" value={statusLabel(job.status_pelaksanaan)} />
-        <Info label="Status proses teknis" value={statusLabel(job.proses?.status ?? "Belum dimulai")} />
-        <Info label="Status laporan" value={job.laporan_terakhir ? statusLabel(job.laporan_terakhir.status) : "Belum diajukan"} />
-      </div>
+    <section className="space-y-5">
       {job.sumber === "RETAIL" && Boolean(job.nama_layanan_list?.length) && (
-        <div className="rounded-xl border p-4">
-          <h3 className="font-semibold">Rincian layanan dalam permohonan</h3>
-          <div className="mt-3 divide-y rounded-lg border">
+        <section className="rounded-xl border p-4">
+          <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <h3 className="font-semibold text-slate-950">Rincian layanan dalam permohonan</h3>
+              <p className="mt-1 text-xs text-muted-foreground">Jenis pekerjaan dan parameter yang diminta pelanggan.</p>
+            </div>
+            <span className="rounded-full border bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-600">{job.nama_layanan_list!.length} layanan</span>
+          </div>
+          <div className="divide-y rounded-lg border">
             {job.nama_layanan_list!.map((service: AnyRow) => (
-              <div key={service.id} className="flex flex-col gap-1 p-3 text-sm sm:flex-row sm:items-start sm:justify-between">
-                <div>
+              <div key={service.id} className="flex flex-col gap-2 p-3 text-sm sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
                   <p className="font-medium">{service.nama_layanan}</p>
-                  <p className="text-xs text-muted-foreground">
+                  <p className="mt-1 text-xs text-muted-foreground">
                     {service.parameter_uji || "Parameter belum dicatat"}
-                    {service.metode_uji ? ` · ${service.metode_uji}` : ""}
+                    {service.metode_uji ? " · " + service.metode_uji : ""}
                   </p>
                 </div>
-                <span className="shrink-0 text-xs text-muted-foreground">{service.jumlah} {service.satuan}</span>
+                <span className="shrink-0 rounded-md bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700">{service.jumlah} {service.satuan}</span>
               </div>
             ))}
           </div>
-        </div>
+        </section>
       )}
+
       {job.ada_sampel && (
-        <div className="rounded-xl border p-4">
-          <h3 className="font-semibold">Perconto yang diterima di parent</h3>
-          {(job.perconto_list ?? []).length ? (
-            <div className="mt-3 divide-y rounded-lg border">
-              {(job.perconto_list ?? []).map((sample: AnyRow) => (
-                <div key={sample.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
-                  <span>
-                    <strong>{sample.nomor_perconto}</strong> · {sample.sifat_perconto} · {sample.jumlah} {sample.satuan}
-                  </span>
-                  <span className="text-muted-foreground">
-                    {dateLabel(sample.tanggal_diterima)} · {sample.penerima?.nama ?? "PILT"}
-                  </span>
-                </div>
-              ))}
+        <section className="rounded-xl border p-4">
+          <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <h3 className="font-semibold text-slate-950">Perconto proyek/order (stok induk)</h3>
+              <p className="mt-1 text-xs text-muted-foreground">Satu perconto dapat dialokasikan ke beberapa Job. Buka kartu perconto untuk melihat Job, serah-terima, dan tugas Analis yang terkait.</p>
+            </div>
+            <span className="rounded-full border bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-600">{samples.length} perconto</span>
+          </div>
+          {samples.length ? (
+            <div className="space-y-2">
+              {samples.map((sample: AnyRow) => {
+                const allocations = job.proses?.id
+                  ? (sample.rencana_alokasi_list ?? []).filter((plan: AnyRow) => (plan.proses_id ?? plan.proses?.id) === job.proses?.id)
+                  : [];
+                const allocatedQuantity = allocations.reduce((sum: number, plan: AnyRow) => sum + Number(plan.jumlah_rencana ?? 0), 0);
+                const handoffs: AnyRow[] = sample.serah_terima_lab_list ?? [];
+                const distributions: AnyRow[] = [
+                  ...handoffs.flatMap((handoff) => handoff.distribusi_perconto_list ?? []),
+                  ...(sample.distribusi_list ?? []).filter((distribution: AnyRow) => !distribution.serah_terima_lab_id),
+                ];
+                const linkedJobRows = [
+                  ...(sample.rencana_alokasi_list ?? []).map((plan: AnyRow) => plan.proses?.job_proyek ?? plan.proses?.retail_job),
+                  ...handoffs.map((handoff) => handoff.proses?.job_proyek ?? handoff.proses?.retail_job),
+                  ...distributions.map((distribution) => distribution.tugas?.proses?.job_proyek ?? distribution.tugas?.proses?.retail_job),
+                ].filter(Boolean);
+                const linkedJobs = linkedJobRows.filter((linkedJob: AnyRow, index: number) =>
+                  linkedJobRows.findIndex((candidate: AnyRow) => (candidate.id ?? candidate.nomor_job) === (linkedJob.id ?? linkedJob.nomor_job)) === index,
+                );
+                const linkedJobLabels = linkedJobs.map((linkedJob: AnyRow) => `Job ${linkedJob.nomor_job ?? "-"}${linkedJob.nama_job || linkedJob.nama_pelanggan ? " · " + (linkedJob.nama_job ?? linkedJob.nama_pelanggan) : ""}`);
+                return (
+                  <details key={sample.id} className="group rounded-xl border bg-white shadow-sm">
+                    <summary className="cursor-pointer list-none p-4 [&::-webkit-details-marker]:hidden">
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="font-semibold text-slate-900">{sample.nomor_perconto}</p>
+                            <StatusBadge status="TERCATAT" label="Diterima PILT" />
+                          </div>
+                          <p className="mt-1 text-sm">{sample.sifat_perconto} · total diterima {sample.jumlah} {sample.satuan}</p>
+                          <p className="mt-2 text-xs text-muted-foreground">
+                            {linkedJobLabels.length ? `Alokasi atau serah-terima tercatat pada: ${linkedJobLabels.join(", ")}` : "Belum ada hubungan Job yang tercatat untuk perconto ini."}
+                          </p>
+                        </div>
+                        <div className="flex shrink-0 flex-wrap items-center gap-2">
+                          <span className="rounded-full border bg-slate-50 px-2.5 py-1 text-xs text-slate-600">{allocations.length ? `${allocatedQuantity} ${sample.satuan} direncanakan untuk Job ini` : "Tidak direncanakan untuk Job ini"}</span>
+                          <span className="rounded-full border bg-slate-50 px-2.5 py-1 text-xs text-slate-600">{handoffs.length} serah-terima · {distributions.length} distribusi ke Analis</span>
+                          <span className="rounded-full border px-2.5 py-1 text-xs font-medium text-primary group-open:bg-sky-50">
+                            <span className="group-open:hidden">Buka alur</span>
+                            <span className="hidden group-open:inline">Tutup alur</span>
+                          </span>
+                        </div>
+                      </div>
+                    </summary>
+                    <div className="space-y-3 border-t bg-slate-50/50 p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                        <span>Diterima {dateLabel(sample.tanggal_diterima)} oleh {sample.penerima?.nama ?? "PILT"}</span>
+                        {sample.keterangan && <span>Catatan: {sample.keterangan}</span>}
+                      </div>
+                      <p className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-xs leading-5 text-sky-900">Alur di bawah ini mengikuti perconto ini dari penerimaan PILT, alokasi ke Job, serah-terima ke Laboratorium, hingga distribusi kepada Analis.</p>
+                      <PercontoStatusDetails sample={sample} expanded />
+                    </div>
+                  </details>
+                );
+              })}
             </div>
           ) : job.proses?.nomor_tanda_terima ? (
-            <p className="mt-2 rounded-lg bg-muted/30 p-3 text-sm text-muted-foreground">
-              Tanda terima lama {job.proses.nomor_tanda_terima} tercatat pada {dateLabel(job.proses.tanggal_sampel_diterima)}. Rincian perconto terstruktur belum tersedia.
+            <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+              Data lama: tanda terima {job.proses.nomor_tanda_terima} tercatat pada {dateLabel(job.proses.tanggal_sampel_diterima)}. Rincian perconto terstruktur belum tersedia.
             </p>
           ) : (
-            <p className="mt-2 text-sm text-muted-foreground">Belum ada perconto diterima.</p>
+            <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">Belum ada perconto yang diterima.</p>
           )}
-        </div>
+        </section>
       )}
-      <div className="rounded-xl border p-4">
-        <h3 className="font-semibold">Tugas dan hasil Analis</h3>
-        {tasks.length ? <TaskList tasks={tasks} requiresSample={Boolean(job.ada_sampel)} /> : <p className="mt-2 text-sm text-muted-foreground">Belum ada tugas yang tercatat.</p>}
-      </div>
-      <div className="rounded-xl border p-4">
-        <h3 className="font-semibold">LHU / LHS dan verifikasi</h3>
-        {job.laporan_terakhir ? (
-          <>
-            <p className="mt-2 text-sm">
-              {job.laporan_terakhir.jenis_laporan} {job.laporan_terakhir.nomor_laporan} · versi {job.laporan_terakhir.versi} · {statusLabel(job.laporan_terakhir.status)}
-            </p>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Tanggal laporan {dateLabel(job.laporan_terakhir.tanggal_laporan)} · pengunggah {job.laporan_terakhir.pengunggah?.nama ?? "—"}
-            </p>
-            <div className="mt-3 space-y-2">
-              {(job.laporan_terakhir.review_list ?? []).map((review: AnyRow) => (
-                <div key={review.tahap} className="rounded-lg bg-muted/30 p-3 text-sm">
-                  <span className="font-medium">
-                    {statusLabel(review.tahap)} · {statusLabel(review.keputusan)}
-                  </span>
-                  <span className="ml-2 text-muted-foreground">
-                    {review.reviewer?.nama} · {dateLabel(review.direview_pada)}
-                  </span>
-                  {review.catatan && <p className="mt-1 text-muted-foreground">{review.catatan}</p>}
-                </div>
+
+      <section className="rounded-xl border p-4">
+        <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h3 className="font-semibold text-slate-950">Tugas Analis untuk Job ini</h3>
+            <p className="mt-1 text-xs text-muted-foreground">Setiap baris adalah pekerjaan yang ditugaskan ke Analis. Jika memakai sampel, perconto dan jumlah yang diserahkan ditampilkan pada tugasnya.</p>
+          </div>
+          <span className="rounded-full border bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-600">{tasks.length} tugas</span>
+        </div>
+        {tasks.length ? <TaskList tasks={tasks} requiresSample={Boolean(job.ada_sampel)} /> : <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">Belum ada tugas Analis yang tercatat.</p>}
+      </section>
+
+      <section className="rounded-xl border p-4">
+        <div className="mb-3">
+          <h3 className="font-semibold text-slate-950">{job.ada_sampel == null ? "LHU / LHS" : job.ada_sampel ? "LHU" : "LHS"} untuk Job ini</h3>
+          <p className="mt-1 text-xs text-muted-foreground">Laporan hasil menjadi bukti penyelesaian Job ini. LHU untuk Job dengan sampel; LHS untuk Job tanpa sampel.</p>
+        </div>
+        {latestReport ? (
+          <article className="rounded-xl border border-sky-200 bg-sky-50/40 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-sky-800">Laporan terbaru</p>
+                <p className="mt-1 font-semibold text-slate-950">{latestReport.jenis_laporan} {latestReport.nomor_laporan} · versi {latestReport.versi}</p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <StatusBadge status={latestReport.status} />
+                {latestReport.file_path && <a className="rounded-lg border bg-white px-3 py-2 text-sm font-medium text-primary hover:underline" href={uploadedFileUrl(latestReport.file_path)} target="_blank" rel="noreferrer">Buka dokumen</a>}
+              </div>
+            </div>
+            <p className="mt-2 text-xs text-muted-foreground">Tanggal laporan {dateLabel(latestReport.tanggal_laporan)} · diunggah {dateLabel(latestReport.diunggah_pada)} oleh {latestReport.pengunggah?.nama ?? "—"}</p>
+            {(latestReport.review_list ?? []).length ? (
+              <ol className="mt-4 space-y-2">
+                {(latestReport.review_list ?? []).map((review: AnyRow, index: number) => (
+                  <li key={review.id ?? review.tahap} className="flex gap-3 rounded-lg border bg-white p-3">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-sky-100 text-xs font-semibold text-sky-800">{index + 1}</span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-sm font-medium">{statusLabel(review.tahap)}</p>
+                        <StatusBadge status={review.keputusan} />
+                      </div>
+                      <p className="mt-1 text-xs text-muted-foreground">{review.reviewer?.nama ?? "Reviewer"} · {dateLabel(review.direview_pada)}</p>
+                      {review.catatan && <p className="mt-2 rounded-md bg-slate-50 p-2 text-xs text-slate-700">{review.catatan}</p>}
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            ) : <p className="mt-3 rounded-lg border border-dashed bg-white p-3 text-sm text-muted-foreground">Belum ada catatan verifikasi untuk versi ini.</p>}
+          </article>
+        ) : <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">Belum ada LHU/LHS yang diajukan.</p>}
+
+        {reportHistory.length > 1 && (
+          <div className="mt-4">
+            <h4 className="mb-2 text-sm font-semibold text-slate-800">Versi laporan sebelumnya</h4>
+            <div className="space-y-2">
+              {reportHistory.slice(1).map((evidence: AnyRow) => (
+                <article key={evidence.id} className="rounded-lg border bg-slate-50/70 p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-sm font-medium">{evidence.jenis_laporan} {evidence.nomor_laporan} · versi {evidence.versi}</p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <StatusBadge status={evidence.status} />
+                      {evidence.file_path && <a className="text-sm text-primary underline" href={uploadedFileUrl(evidence.file_path)} target="_blank" rel="noreferrer">Buka dokumen</a>}
+                    </div>
+                  </div>
+                  <p className="mt-1 text-xs text-muted-foreground">Tanggal {dateLabel(evidence.tanggal_laporan)} · diunggah {dateLabel(evidence.diunggah_pada)} oleh {evidence.pengunggah?.nama ?? "—"}</p>
+                  {(evidence.review_list ?? []).map((review: AnyRow) => (
+                    <div key={review.id ?? review.tahap} className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md border bg-white p-2 text-xs">
+                      <span className="font-medium">{statusLabel(review.tahap)} · {review.reviewer?.nama ?? "Reviewer"}</span>
+                      <StatusBadge status={review.keputusan} className="px-2 py-0.5 text-[10px]" />
+                      {review.catatan && <span className="basis-full text-muted-foreground">{review.catatan}</span>}
+                    </div>
+                  ))}
+                </article>
               ))}
             </div>
-          </>
-        ) : (
-          <p className="mt-2 text-sm text-muted-foreground">Belum ada LHU/LHS diajukan.</p>
-        )}
-        {reportHistory.length > 1 && (
-          <div className="mt-4 space-y-2">
-            <h4 className="text-sm font-medium">Versi laporan sebelumnya</h4>
-            {reportHistory.slice(1).map((evidence: AnyRow) => (
-              <article key={evidence.id} className="rounded-lg border bg-muted/10 p-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-sm font-medium">{evidence.jenis_laporan} {evidence.nomor_laporan} | v{evidence.versi} | {statusLabel(evidence.status)}</p>
-                  {evidence.file_path && <a className="text-sm text-primary underline" href={uploadedFileUrl(evidence.file_path)} target="_blank" rel="noreferrer">Buka dokumen</a>}
-                </div>
-                <p className="mt-1 text-xs text-muted-foreground">Tanggal {dateLabel(evidence.tanggal_laporan)} | diunggah {dateLabel(evidence.diunggah_pada)} oleh {evidence.pengunggah?.nama ?? "-"}</p>
-                {(evidence.review_list ?? []).map((review: AnyRow) => (
-                  <p key={review.id ?? `${review.tahap}-${review.direview_pada}`} className="mt-2 rounded-md bg-background p-2 text-xs">
-                    {statusLabel(review.tahap)}: {statusLabel(review.keputusan)} | {review.reviewer?.nama ?? "Reviewer"} | {dateLabel(review.direview_pada)}
-                    {review.catatan ? ` | ${review.catatan}` : ""}
-                  </p>
-                ))}
-              </article>
-            ))}
           </div>
         )}
-      </div>
+      </section>
     </section>
   );
 }
