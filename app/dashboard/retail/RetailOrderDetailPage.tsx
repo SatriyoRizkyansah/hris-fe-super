@@ -20,6 +20,7 @@ import { useCurrentUser } from "@/lib/api/hooks";
 import { apiErrorMessage, requestHrisApi, uploadHrisFile } from "@/lib/hris/api";
 import { formatRupiah } from "@/lib/hris/format";
 import { RetailJobEvidenceWorkflow } from "@/components/retail/RetailJobEvidenceWorkflow";
+import { RetailCommercialWorkflow } from "@/components/retail/RetailCommercialWorkflow";
 
 type Row = Record<string, any>;
 type ExpenseForm = { nama_kegiatan: string; tanggal: string; jumlah: string; keterangan: string };
@@ -155,6 +156,13 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
   const invoiceAmount = Number(invoice.nominal ?? 0);
   const receivable = Math.max(0, invoiceAmount - paid);
   const isInvoicePaid = invoice.status === "LUNAS";
+  const isJltFlow = job.mengikuti_flow_jlt === true;
+  const advanceRows: Row[] = Array.isArray(job.pembayaran_dimuka) ? job.pembayaran_dimuka : [];
+  const activeAdvances = advanceRows.filter((payment) => payment.status === "TERCATAT");
+  const advanceReceived = activeAdvances.reduce((sum, payment) => sum + Number(payment.nominal_bruto ?? 0), 0);
+  const advanceRequiredNet = Number(job.nilai_layanan ?? 0);
+  const advancePpn = advanceRequiredNet > 0 ? Math.round((Math.round((advanceRequiredNet * 11) / 12) * 12) / 100) : 0;
+  const advanceRequiredGross = advanceRequiredNet + advancePpn;
   const expectedReport = job.ada_sampel === false ? "LHS" : "LHU";
   const latestReport = Array.isArray(job.bukti_hasil_list) ? job.bukti_hasil_list[0] : null;
   const resultFile = latestReport?.file_path ?? job.file_lhu;
@@ -363,9 +371,23 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
         </div>
       </header>
 
+      {isJltFlow ? <RetailCommercialWorkflow job={job} role={role} onChanged={() => detail.refetch()} /> : null}
       <RetailJobEvidenceWorkflow job={job} onChanged={() => detail.refetch()} />
 
-      <section className="rounded-2xl border bg-background p-5 shadow-sm sm:p-6">
+      {isJltFlow && <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border bg-background p-5 shadow-sm sm:p-6">
+        <div className="min-w-0">
+          <h2 className="font-semibold">Serah terima hasil kepada klien</h2>
+          <p className="mt-1 text-sm text-muted-foreground">PILT mencatat penerima dan bukti penyerahan LHU/LHS setelah laporan final dan invoice lunas. Setelah dicatat, order otomatis selesai.</p>
+          {handoverDocument && <p className="mt-2 text-sm font-medium text-emerald-700">Hasil sudah diserahkan kepada {handoverDocument.nama_penerima || "klien"} pada {dateLabel(handoverDocument.tanggal_serah_terima)}.</p>}
+          {!handoverDocument && (!isInvoicePaid || !resultFile) && <p className="mt-2 text-xs text-amber-700">Tombol serah terima terbuka setelah {expectedReport} final tersedia dan invoice lunas.</p>}
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          {handoverDocument && <StatusBadge status="ok">Order selesai</StatusBadge>}
+          {canRecordHandover && isInvoicePaid && resultFile && !handoverDocument && <Button onClick={() => { setHandoverForm(blankHandover()); setHandoverFile(null); setHandoverError(""); setHandoverOpen(true); }}><FileCheck2 size={15} /> Catat serah terima {expectedReport}</Button>}
+        </div>
+      </section>}
+
+      {!isJltFlow && <section className="rounded-2xl border bg-background p-5 shadow-sm sm:p-6">
         <div className="mb-5">
           <h2 className="font-semibold">Alur order dan penagihan</h2>
           <p className="mt-1 text-sm text-muted-foreground">Setiap tahap menunjukkan siapa yang memproses dan kapan langkah berikutnya tersedia.</p>
@@ -435,13 +457,13 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
             <strong>Belanja bahan bila diperlukan:</strong> ajukan dari tahap pengujian, KARWAS meninjau dan mencadangkan OPS_KANTOR, lalu Bendahara mencatat pembayaran.
           </p>
         </div>
-      </section>
+      </section>}
 
       <div className="grid gap-3 sm:grid-cols-3">
         {[
           { label: "Nilai layanan", value: formatRupiah(job.nilai_layanan), icon: PackageCheck, accent: "bg-sky-50 text-sky-700" },
-          { label: "Penerimaan tercatat", value: formatRupiah(paid), icon: CircleDollarSign, accent: "bg-emerald-50 text-emerald-700" },
-          { label: "Sisa piutang", value: formatRupiah(receivable), icon: Wallet, accent: "bg-amber-50 text-amber-700" },
+          { label: isJltFlow ? "Uang muka diterima" : "Penerimaan tercatat", value: formatRupiah(isJltFlow ? advanceReceived : paid), icon: CircleDollarSign, accent: "bg-emerald-50 text-emerald-700" },
+          { label: isJltFlow ? "Sisa uang muka" : "Sisa piutang", value: formatRupiah(isJltFlow ? Math.max(0, advanceRequiredGross - advanceReceived) : receivable), icon: Wallet, accent: "bg-amber-50 text-amber-700" },
         ].map(({ label, value, icon: Icon, accent }) => (
           <Card key={label}>
             <CardContent className="flex min-h-[112px] items-center justify-between gap-4 !p-5 sm:!p-6">

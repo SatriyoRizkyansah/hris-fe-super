@@ -1735,7 +1735,7 @@ export default function InvoicePageClient() {
         title={invoiceSource === "retail" ? "Buat Invoice Layanan Retail" : "Buat Invoice Proyek"}
         description={
           invoiceSource === "retail"
-            ? "Tagihan retail diterbitkan setelah LHU/LHS final verified oleh Pimpinan. Porsi penerimaan untuk OPS_KANTOR mengikuti persentase yang dikonfigurasi."
+            ? "Invoice akhir retail dibuat setelah LHU/LHS final verified. Untuk order baru, uang muka sudah dicatat saat diterima dan akan direkonsiliasi ke invoice tanpa transaksi kas kedua."
             : "Invoice langsung diterbitkan sebagai piutang. Status lunas dicatat Bendahara setelah pembayaran terkonfirmasi di rekening."
         }
         size="md"
@@ -2036,6 +2036,7 @@ export default function InvoicePageClient() {
             const jobAllocations = Array.isArray(detailInvoice.alokasi_job_list) ? (detailInvoice.alokasi_job_list as Row[]) : [];
             const retailJob = nested(detailInvoice, "retail_job");
             const retailLines = Array.isArray(retailJob?.rincian_layanan) ? (retailJob.rincian_layanan as Row[]) : [];
+            const retailAdvances = Array.isArray(retailJob?.pembayaran_dimuka) ? (retailJob.pembayaran_dimuka as Row[]) : [];
             const payments = Array.isArray(detailInvoice.pembayaran) ? (detailInvoice.pembayaran as Row[]) : [];
             const mataUang = String(detailInvoice.mata_uang ?? "IDR");
             const isUsdInvoice = mataUang === "USD";
@@ -2048,7 +2049,7 @@ export default function InvoicePageClient() {
             const totalBankReceivedIdr = payments.reduce((sum, payment) => {
               const bankMutation = nested(payment, "mutasi_bank");
               return sum + Number(bankMutation?.nominal ?? 0);
-            }, 0);
+            }, 0) + retailAdvances.reduce((sum, advance) => sum + Number(advance.nominal_bruto ?? 0), 0);
             const invoiceStatus = String(detailInvoice.status ?? "");
             const invoiceTone = invoiceStatus === "LUNAS" ? "ok" : invoiceStatus === "DITOLAK_KEUANGAN" || invoiceStatus === "DIBATALKAN" ? "danger" : invoiceStatus === "SEBAGIAN_DIBAYAR" ? "warn" : "neutral";
             return (
@@ -2222,6 +2223,29 @@ export default function InvoicePageClient() {
                     )}
                   </ModalSection>
                 )}
+                {retailJob?.mengikuti_flow_jlt && (
+                  <ModalSection title="Uang muka yang direkonsiliasi" description="Penerimaan berikut sudah masuk kas saat diterima. Invoice ini menautkannya sebagai pelunasan tanpa membukukan uang yang sama dua kali.">
+                    {retailAdvances.length ? (
+                      <div className="divide-y rounded-md border">
+                        {retailAdvances.map((advance, index) => (
+                          <div key={String(advance.id ?? index)} className="flex flex-wrap items-start justify-between gap-3 p-3 text-sm">
+                            <div>
+                              <p className="font-medium">{String(advance.nomor_kwitansi ?? "Kwitansi")}
+                                <span className="ml-2 text-xs font-normal text-muted-foreground">{advance.metode === "EDC" ? "EDC" : "Transfer bank"}</span>
+                              </p>
+                              <p className="mt-1 text-xs text-muted-foreground">{date(advance.tanggal)} · dicatat {String(advance.pencatat?.nama ?? "Kasir PILT")}{advance.referensi ? ` · ${String(advance.referensi)}` : ""}</p>
+                              {advance.path_bukti && <a className="mt-1 inline-block text-xs font-medium text-primary underline" href={fileUrl(String(advance.path_bukti))} target="_blank" rel="noreferrer">Buka bukti penerimaan</a>}
+                            </div>
+                            <div className="text-right tabular-nums">
+                              <p className="font-semibold">Bruto {formatRupiah(advance.nominal_bruto)}</p>
+                              <p className="text-xs text-muted-foreground">Netto {formatRupiah(advance.nominal_netto)} · PPN {formatRupiah(advance.ppn)}</p>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : <p className="text-sm text-muted-foreground">Belum ada penerimaan dimuka yang tertaut ke invoice ini.</p>}
+                  </ModalSection>
+                )}
                 {pakaiPajak && (
                   <ModalSection title="Perhitungan pajak penerimaan" description="Nilai netto PNBP adalah dasar tagihan; PPN dipungut di atasnya dan dititipkan ke kas negara.">
                     <dl className="grid gap-x-8 sm:grid-cols-2">
@@ -2260,7 +2284,7 @@ export default function InvoicePageClient() {
                     )}
                   </ModalSection>
                 )}
-                <ModalSection title="Status pencairan" description={isUsdInvoice ? "Pelunasan dinilai dalam USD; setiap penerimaan juga dicatat dalam rupiah memakai kurs aktual bank." : "Pembayaran dapat masuk bertahap sampai jumlah netto diterima sama dengan nilai tagihan."}>
+                <ModalSection title="Status pencairan" description={retailJob?.mengikuti_flow_jlt ? "Invoice retail ini sudah lunas dari uang muka yang tercatat sebelumnya; tidak ada penerimaan kas tambahan saat invoice diterbitkan." : isUsdInvoice ? "Pelunasan dinilai dalam USD; setiap penerimaan juga dicatat dalam rupiah memakai kurs aktual bank." : "Pembayaran dapat masuk bertahap sampai jumlah netto diterima sama dengan nilai tagihan."}>
                   {isUsdInvoice ? (
                     <>
                       <div className="grid gap-3 sm:grid-cols-3">
@@ -2323,7 +2347,7 @@ export default function InvoicePageClient() {
                     </div>
                   )}
                 </ModalSection>
-                <ModalSection title="Riwayat penerimaan bank" description={`${payments.length} transaksi penerimaan tercatat`}>
+                <ModalSection title="Riwayat penerimaan bank" description={`${payments.length} transaksi pelunasan invoice tercatat${retailAdvances.length ? ` · uang muka direkonsiliasi: ${retailAdvances.length} penerimaan` : ""}`}>
                   {payments.length ? (
                     <div className="overflow-x-auto rounded-md border bg-white">
                       <table className="w-full min-w-[46rem] text-left text-xs">

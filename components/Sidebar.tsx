@@ -70,7 +70,7 @@ const sections = [
     items: [
       { href: "/dashboard/proyek", label: "Proyek", icon: BriefcaseBusiness, roles: ["superadmin", "pilt", "koordinator", "subkoor", "keuangan", "keu_billing", "keu_karwas", "pimpinan", "laboratorium", "ketua_kelompok"] },
       { href: "/dashboard/client", label: "Client", icon: UsersRound, roles: clientReaders },
-      { href: "/dashboard/retail", label: "Proyek Retail", icon: ClipboardCheck, roles: ["superadmin", "koordinator", "subkoor", "keuangan", "keu_billing", "keu_bendahara", "keu_karwas"] },
+      { href: "/dashboard/retail", label: "Proyek Retail", icon: ClipboardCheck, roles: ["superadmin", "pilt", "pilt_pemtek", "pilt_kasir", "ketua_kelompok", "laboratorium", "analis", "pju_admin", "koordinator", "subkoor", "keuangan", "keu_billing", "keu_bendahara", "keu_bendahara_pendapatan", "keu_karwas"] },
       { href: "/dashboard/karwas/perpanjangan-proyek", label: "Perpanjangan SK Proyek", icon: FileClock, roles: ["superadmin", "keu_karwas"] },
       { href: "/dashboard/ro", label: "RO", icon: ClipboardCheck, roles: ["superadmin", "koordinator", "subkoor", "keuangan", "keu_karwas"] },
       { href: "/dashboard/proyek/revisi-ro", label: "Revisi RO Berjalan", icon: FileClock, roles: ["superadmin", "koordinator", "subkoor", "pimpinan"] },
@@ -122,6 +122,8 @@ const roleLabels: Record<string, string> = {
   analis: "Analis",
   ketua_kelompok: "Ketua Kelompok Pengujian",
   keuangan: "Keuangan (Legacy)",
+  pilt_pemtek: "Pemtek (PILT)",
+  pilt_kasir: "Kasir PILT",
   keu_billing: "Keuangan Billing",
   keu_bendahara: "Keuangan Bendahara",
   keu_bendahara_pengeluaran: "Bendahara Pengeluaran",
@@ -147,7 +149,7 @@ const allowedPath: Record<string, string[]> = {
   "/dashboard/client": clientReaders,
   "/dashboard/termin": ["superadmin", "keuangan", "keu_billing"],
   "/dashboard/invoice": ["superadmin", "keuangan", "keu_billing", "keu_bendahara", "keu_bendahara_pendapatan", "pimpinan", "spi"],
-  "/dashboard/retail": ["superadmin", "koordinator", "subkoor", "keuangan", "keu_billing", "keu_bendahara", "keu_karwas"],
+  "/dashboard/retail": ["superadmin", "pilt", "pilt_pemtek", "pilt_kasir", "ketua_kelompok", "laboratorium", "analis", "pju_admin", "koordinator", "subkoor", "keuangan", "keu_billing", "keu_bendahara", "keu_bendahara_pendapatan", "keu_karwas"],
   "/dashboard/pengajuan-belanja": ["superadmin", "koordinator", "subkoor", "keu_bendahara", "keu_bendahara_pengeluaran", "keu_karwas", "pimpinan", "spi"],
   "/dashboard/panjar": ["superadmin", "koordinator", "subkoor", "keu_karwas", "keu_bendahara_pengeluaran", "pimpinan", "spi"],
   "/dashboard/ro": ["superadmin", "koordinator", "subkoor", "keuangan", "keu_karwas"],
@@ -281,7 +283,7 @@ export default function Sidebar({ collapsed, open, onToggle, role = "", accesses
     if (match === "/dashboard/dana-operasional" && nextRole === "koordinator") return isGeneralCoordinator;
     if (match === "/dashboard/retail") {
       if (["superadmin", "keuangan", "keu_billing", "keu_bendahara", "keu_bendahara_pengeluaran", "keu_karwas"].includes(nextRole)) return true;
-      if (["pilt", "pju_admin", "laboratorium", "analis", "ketua_kelompok"].includes(nextRole) && Boolean(currentUser.data?.unitKerja)) return true;
+      if (["pilt", "pilt_pemtek", "pilt_kasir", "pju_admin", "laboratorium", "analis", "ketua_kelompok"].includes(nextRole) && Boolean(currentUser.data?.unitKerja)) return true;
       if (nextRole === "koordinator" && currentUser.data?.unitKerjaKode === "5.01.00") return true;
       return ["koordinator", "subkoor"].includes(nextRole) && currentUser.data?.role?.toLowerCase() !== "superadmin" && currentUser.data?.canManageRetail === true;
     }

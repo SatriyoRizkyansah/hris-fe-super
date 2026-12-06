@@ -11,74 +11,56 @@ import {
   PackageCheck,
   Plus,
   Printer,
-  Trash2,
+  RotateCw,
+  Settings2,
 } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { MoneyInput } from "@/components/ui/money-input";
 import { Modal } from "@/components/modal/Modal";
 import { DataTable } from "@/components/table";
 import { EmptyData } from "@/components/loading/EmptyData";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { WorkflowDiagram, type WorkflowAction, type WorkflowStage } from "@/components/common/WorkflowDiagram";
+import { ProjectClientField, type ProjectClient } from "@/components/proyek/ProjectClientField";
+import { FilterCombobox } from "@/components/ui/filter-combobox";
 import { apiQueryKeys } from "@/lib/api/query-keys";
 import { use_query } from "@/lib/api/use_query";
 import { use_mutation } from "@/lib/api/use_mutation";
 import { useCurrentUser } from "@/lib/api/hooks";
 import { apiErrorMessage, requestHrisApi } from "@/lib/hris/api";
 import { formatRupiah } from "@/lib/hris/format";
-import { SatuanSelect } from "@/lib/pengujian/satuan";
 
 type Row = Record<string, any>;
-const PILT_UNIT_CODE = "ORG-UMUM-HUKUM";
-
-type SampleItemForm = {
-  nama_layanan: string;
-  jumlah: string;
-  satuan: string;
-  id_sampel: string;
-  catatan: string;
-};
 type OrderForm = {
   unit_pelaksana_id: string;
-  nama_pelanggan: string;
+  client_id: string;
+  nomor_surat_permohonan: string;
   ada_sampel: boolean;
   tanggal_permohonan: string;
-  nilai_layanan: string;
   detail_perconto: string;
-  rincian_layanan: SampleItemForm[];
 };
 
 const retailWorkflowStages: WorkflowStage[] = [
-  { title: "Terima order / sampel", owner: "PILT", icon: PackageCheck, color: "sky", summary: "Catat permohonan dan tanda terima jika jalurnya menggunakan sampel.", result: "PENGUJIAN", next: "Order tercatat dan masuk proses teknis." },
-  { title: "Verifikasi LHU / LHS", owner: "Laboratorium · Ketua Kelompok · Koordinator", icon: FileUp, color: "violet", summary: "Laboratorium menyusun laporan, Ketua Kelompok memeriksa, lalu Koordinator memverifikasi final.", result: "SIAP_DITAGIH", next: "Setelah Koordinator menyetujui laporan final, order masuk antrean Billing. Persetujuan L2 Pimpinan dilewati saat ini." },
-  { title: "Terbitkan invoice", owner: "KEU_BILLING", icon: FileText, color: "amber", summary: "Terbitkan tagihan kepada klien berdasarkan nilai layanan.", result: "INVOICE_DITERBITKAN", next: "Invoice menjadi piutang sampai penerimaan pembayaran dicatat Bendahara." },
-  { title: "Catat penerimaan", owner: "KEU_BENDAHARA", icon: CircleDollarSign, color: "indigo", summary: "Cocokkan mutasi bank dan catat pembayaran, termasuk pembayaran bertahap.", result: "LUNAS", next: "Pembayaran dapat dicatat bertahap; LHU dapat diserahterimakan setelah invoice lunas." },
-  { title: "Serah terima LHU", owner: "PILT · jika ada sampel", icon: Printer, color: "emerald", summary: "Unggah bukti dan catat penerima dokumen LHU bila laporan tersebut berlaku.", result: "SELESAI", next: "Serah terima terbuka setelah pembayaran lunas untuk Job dengan LHU." },
+  { title: "Terima permohonan", owner: "PILT", icon: PackageCheck, color: "sky", summary: "Catat klien, DPM tujuan, jalur LHU/LHS, dan dokumen permohonan.", result: "MENUNGGU_PEMTEK", next: "Order masuk antrean penetapan ruang lingkup teknis." },
+  { title: "Tetapkan layanan dan tarif", owner: "Pemtek (PILT)", icon: FileText, color: "violet", summary: "Pilih layanan dari master tarif. Sistem menghitung total otomatis.", result: "MENUNGGU_KETUA_KELOMPOK", next: "Nilai layanan harus di bawah Rp50 juta sebelum pajak." },
+  { title: "Validasi penawaran", owner: "Ketua Kelompok", icon: FileUp, color: "indigo", summary: "Setujui, minta perbaikan, tolak, atau tandai subkontrak.", result: "DISETUJUI", next: "Setelah disetujui, pembayaran dimuka dapat dicatat." },
+  { title: "Pembayaran dimuka", owner: "Kasir PILT", icon: CircleDollarSign, color: "amber", summary: "Catat transfer atau EDC. Pembayaran boleh dicicil, tetapi harus lunas sebelum teknis dimulai.", result: "LUNAS", next: "Penerimaan masuk kas satu kali; invoice akhir hanya merekonsiliasi uang muka." },
+  { title: "Pekerjaan dan laporan", owner: "PJU · Laboratorium · Analis · Ketua Kelompok", icon: FileUp, color: "sky", summary: "Penerimaan dan pembagian sampel, pengerjaan, lalu LHU/LHS melewati verifikasi yang berjalan.", result: "SIAP_DITAGIH", next: "Gerbang dan verifikasi LHU/LHS yang sudah ada tetap dipakai." },
+  { title: "Invoice akhir dan serah hasil", owner: "Billing · PILT", icon: Printer, color: "emerald", summary: "Invoice dibuat setelah laporan final, menggunakan uang muka yang sudah diterima.", result: "SELESAI", next: "Invoice tidak membuat transaksi kas kedua." },
 ];
-
-const blankSampleItem = (): SampleItemForm => ({
-  nama_layanan: "",
-  jumlah: "1",
-  satuan: "Sampel",
-  id_sampel: "",
-  catatan: "",
-});
-
 const today = () => {
   const date = new Date();
   return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
 };
 const blankOrder = (): OrderForm => ({
   unit_pelaksana_id: "",
-  nama_pelanggan: "",
+  client_id: "",
+  nomor_surat_permohonan: "",
   ada_sampel: true,
   tanggal_permohonan: today(),
-  nilai_layanan: "",
   detail_perconto: "",
-  rincian_layanan: [blankSampleItem()],
 });
 function listRows(value: unknown): Row[] {
   let current: any = value;
@@ -112,6 +94,34 @@ function billingStatus(job: Row): { value: string; label: string; tone: "ok" | "
   return { value: "DRAFT", label: "Belum ditagihkan", tone: "neutral" };
 }
 
+function technicalStatusLabel(value: unknown) {
+  const labels: Record<string, string> = {
+    LEGACY: "Alur lama",
+    MENUNGGU_PEMTEK: "Menunggu Pemtek",
+    MENUNGGU_KETUA_KELOMPOK: "Menunggu Ketua Kelompok",
+    PERLU_PERBAIKAN: "Perlu perbaikan",
+    DISETUJUI: "Penawaran disetujui",
+    DITOLAK: "Penawaran ditolak",
+    SUBKONTRAK: "Subkontrak",
+  };
+  const status = String(value ?? "LEGACY");
+  return labels[status] ?? status.replaceAll("_", " ");
+}
+
+function advanceStatusLabel(value: unknown) {
+  const labels: Record<string, string> = {
+    TIDAK_BERLAKU: "Alur lama",
+    BELUM_DIBAYAR: "Belum dibayar",
+    SEBAGIAN: "Dibayar sebagian",
+    LUNAS: "Lunas",
+    REFUND_DIAJUKAN: "Refund menunggu validasi",
+    REFUND_SEBAGIAN: "Refund sebagian",
+    REFUND_SELESAI: "Refund selesai",
+  };
+  const status = String(value ?? "TIDAK_BERLAKU");
+  return labels[status] ?? status.replaceAll("_", " ");
+}
+
 function serviceStatus(job: Row) {
   const status = String(job.status ?? "");
   const labels: Record<string, string> = {
@@ -132,6 +142,8 @@ export default function RetailClientPage() {
   const [search, setSearch] = useState("");
   const [serviceFilter, setServiceFilter] = useState("__all");
   const [billingFilter, setBillingFilter] = useState("__all");
+  const [technicalFilter, setTechnicalFilter] = useState("__all");
+  const [advanceFilter, setAdvanceFilter] = useState("__all");
   const [unitFilter, setUnitFilter] = useState("__all");
   const [fiscalYearFilter, setFiscalYearFilter] = useState("__all");
   const [orderOpen, setOrderOpen] = useState(false);
@@ -141,6 +153,7 @@ export default function RetailClientPage() {
   const user = useCurrentUser();
   const canViewRetail = user.data?.canViewRetail === true;
   const canCreateOrder = user.data?.canManageRetail === true;
+  const canManageTariffs = user.data?.role?.toLowerCase() === "superadmin";
   const invalidate = [apiQueryKeys.resource("retail")];
 
   const unitsQuery = use_query({
@@ -151,31 +164,31 @@ export default function RetailClientPage() {
     queryFn: async () => requestHrisApi("/api/retail/units"),
   });
   const units = useMemo(() => listRows(unitsQuery.data), [unitsQuery.data]);
-  const piltUnit = useMemo(
-    () => units.find((unit) => String(unit.kode_unit ?? "").trim().toUpperCase() === PILT_UNIT_CODE),
-    [units],
-  );
   const unitOptions = useMemo(() => units.map((unit) => ({
     value: String(unit.id),
-    label: [unit.kode_unit, unit.nama_unit].filter(Boolean).join(" · "),
+    label: [unit.kode_dpm, unit.nama_unit].filter(Boolean).join(" · "),
   })), [units]);
-
   const jobsQuery = use_query({
     tag: "retail",
     method: "retailJobs",
-    params: { search, serviceFilter, billingFilter, unitFilter, fiscalYearFilter },
+    params: { search, serviceFilter, billingFilter, technicalFilter, advanceFilter, unitFilter, fiscalYearFilter },
     enabled: canViewRetail,
-    queryFn: async ({ search: query, serviceFilter: serviceStatus, billingFilter: invoiceStatus, unitFilter: unitId, fiscalYearFilter: year }) => {
+    queryFn: async ({ search: query, serviceFilter: serviceStatus, billingFilter: invoiceStatus, technicalFilter: technicalStatus, advanceFilter: advanceStatus, unitFilter: unitId, fiscalYearFilter: year }) => {
       const params = new URLSearchParams({ limit: "100", page: "1" });
       if (query) params.set("query", query);
       if (serviceStatus !== "__all") params.set("status", serviceStatus);
       if (invoiceStatus !== "__all") params.set("status_invoice", invoiceStatus);
+      if (technicalStatus !== "__all") params.set("status_validasi_teknis", technicalStatus);
+      if (advanceStatus !== "__all") params.set("status_pembayaran_dimuka", advanceStatus);
       if (unitId !== "__all") params.set("unit_pelaksana_id", unitId);
       if (year !== "__all") params.set("tahun_fiscal", year);
       return requestHrisApi(`/api/retail/jobs?${params.toString()}`);
     },
   });
-  const jobs = useMemo(() => listRows(jobsQuery.data), [jobsQuery.data]);
+  const jobs = useMemo(() => listRows(jobsQuery.data).sort((a, b) => {
+    const priority = (row: Row) => ["SELESAI", "DIBATALKAN"].includes(String(row.status)) ? 2 : 0;
+    return priority(a) - priority(b) || new Date(String(b.created_at ?? 0)).getTime() - new Date(String(a.created_at ?? 0)).getTime();
+  }), [jobsQuery.data]);
   const serviceFilterOptions = [
     { value: "PERMOHONAN_DITERIMA", label: "Permohonan diterima" },
     { value: "PERCONTO_DITERIMA", label: "Perconto diterima" },
@@ -192,6 +205,24 @@ export default function RetailClientPage() {
     { value: "DITERBITKAN", label: "Ditagihkan / dibayar sebagian" },
     { value: "LUNAS", label: "Lunas" },
     { value: "DIBATALKAN", label: "Invoice dibatalkan" },
+  ];
+  const technicalFilterOptions = [
+    { value: "LEGACY", label: "Order lama" },
+    { value: "MENUNGGU_PEMTEK", label: "Menunggu Pemtek" },
+    { value: "MENUNGGU_KETUA_KELOMPOK", label: "Menunggu Ketua Kelompok" },
+    { value: "PERLU_PERBAIKAN", label: "Perlu perbaikan" },
+    { value: "DISETUJUI", label: "Disetujui" },
+    { value: "DITOLAK", label: "Ditolak" },
+    { value: "SUBKONTRAK", label: "Subkontrak" },
+  ];
+  const advanceFilterOptions = [
+    { value: "TIDAK_BERLAKU", label: "Tidak berlaku (order lama)" },
+    { value: "BELUM_DIBAYAR", label: "Belum dibayar" },
+    { value: "SEBAGIAN", label: "Dibayar sebagian" },
+    { value: "LUNAS", label: "Lunas" },
+    { value: "REFUND_DIAJUKAN", label: "Refund menunggu validasi" },
+    { value: "REFUND_SEBAGIAN", label: "Refund sebagian" },
+    { value: "REFUND_SELESAI", label: "Refund selesai" },
   ];
   const fiscalYearOptions = useMemo(() => {
     const years = new Set(jobs.map((job) => Number(job.tahun_fiscal)).filter((year) => year > 0));
@@ -213,25 +244,21 @@ export default function RetailClientPage() {
     setSearch("");
     setServiceFilter(serviceStatus);
     setBillingFilter(invoiceStatus);
+    setTechnicalFilter("__all");
+    setAdvanceFilter("__all");
     setUnitFilter("__all");
     setFiscalYearFilter("__all");
     window.requestAnimationFrame(() => document.getElementById("retail-order-list")?.scrollIntoView({ behavior: "smooth", block: "start" }));
   }
 
   function openOrderForm() {
-    if (!piltUnit) {
-      setError(`Unit pelaksana ${PILT_UNIT_CODE} belum tersedia. Muat ulang daftar unit sebelum membuat order.`);
-      setOrderOpen(true);
-      return;
-    }
-    setOrderForm({ ...blankOrder(), unit_pelaksana_id: String(piltUnit.id) });
+    setOrderForm(blankOrder());
     setOrderOpen(true);
     setError("");
   }
-
   const workflowActions: WorkflowAction[] = [
     {
-      label: canCreateOrder ? "Input Sampel" : "Lihat order",
+      label: canCreateOrder ? "Inisiasi Order" : "Lihat order",
       onClick: () => {
         if (!canCreateOrder) return showRetailQueue();
         openOrderForm();
@@ -249,19 +276,7 @@ export default function RetailClientPage() {
     invalidateKeys: invalidate,
     mutationFn: async (form) => requestHrisApi("/api/retail/jobs", {
       method: "POST",
-      body: JSON.stringify({
-        ...form,
-        unit_pelaksana_id: String(piltUnit?.id ?? ""),
-        nilai_layanan: Number(form.nilai_layanan),
-        rincian_layanan: form.rincian_layanan.map((item) => ({
-          ...item,
-          nama_layanan: item.nama_layanan.trim(),
-          jumlah: Number(item.jumlah),
-          satuan: item.satuan.trim(),
-          id_sampel: item.id_sampel.trim() || undefined,
-          catatan: item.catatan.trim() || undefined,
-        })),
-      }),
+      body: JSON.stringify({ ...form, client_id: String(form.client_id), unit_pelaksana_id: String(form.unit_pelaksana_id) }),
     }),
     onSuccess: () => {
       setOrderOpen(false);
@@ -272,23 +287,8 @@ export default function RetailClientPage() {
   });
 
   async function saveOrder() {
-    if (!piltUnit) {
-      setError(`Unit pelaksana ${PILT_UNIT_CODE} belum tersedia. Coba muat ulang daftar unit.`);
-      return;
-    }
-    if (!orderForm.nama_pelanggan.trim() || !orderForm.nilai_layanan.trim()) {
-      setError("Unit, nama klien, dan nominal layanan wajib diisi.");
-      return;
-    }
-    const amount = Number(orderForm.nilai_layanan);
-    if (!Number.isSafeInteger(amount) || amount <= 0) {
-      setError("Nominal layanan harus berupa bilangan bulat lebih besar dari nol.");
-      return;
-    }
-    if (!orderForm.rincian_layanan.length || orderForm.rincian_layanan.some((item) =>
-      !item.nama_layanan.trim() || !item.satuan.trim() || !Number.isSafeInteger(Number(item.jumlah)) || Number(item.jumlah) < 1
-    )) {
-      setError("Isi nama sampel/layanan, jumlah, dan satuan untuk setiap rincian.");
+    if (!orderForm.unit_pelaksana_id || !orderForm.client_id || !orderForm.tanggal_permohonan) {
+      setError("DPM tujuan, klien dari Master Client, dan tanggal permohonan wajib dipilih.");
       return;
     }
     try {
@@ -298,7 +298,6 @@ export default function RetailClientPage() {
       setError(apiErrorMessage(cause));
     }
   }
-
   const orderColumns = [
     {
       key: "job",
@@ -311,7 +310,10 @@ export default function RetailClientPage() {
       },
     },
     { key: "date", header: "TANGGAL ORDER", className: "min-w-[8rem] whitespace-nowrap", render: (row: Row) => displayDate(row.tanggal_permohonan ?? row.created_at) },
-    { key: "amount", header: "NILAI LAYANAN", className: "min-w-[10rem] whitespace-nowrap", render: (row: Row) => <div><p className="font-semibold tabular-nums">{formatRupiah(row.nilai_layanan)}</p><p className="mt-1 text-xs text-muted-foreground">{serviceStatus(row)}</p></div> },
+    { key: "amount", header: "PENAWARAN / UANG MUKA", className: "min-w-[14rem]", render: (row: Row) => {
+      const paid = (Array.isArray(row.pembayaran_dimuka) ? row.pembayaran_dimuka : []).filter((payment: Row) => payment.status === "TERCATAT").reduce((sum: number, payment: Row) => sum + Number(payment.nominal_bruto ?? 0), 0);
+      return <div><p className="font-semibold tabular-nums">{Number(row.nilai_layanan ?? 0) ? formatRupiah(row.nilai_layanan) : "Tarif belum ditetapkan"}</p><p className="mt-1 text-xs text-muted-foreground">Order: {serviceStatus(row)}</p><p className="mt-0.5 text-xs text-muted-foreground">Teknis: {technicalStatusLabel(row.status_validasi_teknis)}</p><p className="mt-0.5 text-xs text-muted-foreground">Uang muka: {advanceStatusLabel(row.status_pembayaran_dimuka)}{row.mengikuti_flow_jlt && paid > 0 ? ` · ${formatRupiah(paid)} bruto diterima` : ""}</p></div>;
+    } },
     {
       key: "status",
       header: "STATUS TAGIHAN",
@@ -338,7 +340,10 @@ export default function RetailClientPage() {
         <h1 className="text-2xl font-bold">Layanan Retail</h1>
         <p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted-foreground">Kelola order pengujian dengan sampel (LHU) maupun tanpa sampel (LHS) sampai invoice lunas.</p>
       </div>
-      {canCreateOrder && <Button onClick={openOrderForm}><Plus size={16} /> Input Order</Button>}
+      <div className="flex flex-wrap gap-2">
+        {canManageTariffs && <Button variant="outline" render={<Link href="/dashboard/retail/tarif" />}><Settings2 size={16} /> Master Tarif</Button>}
+        {canCreateOrder && <Button onClick={openOrderForm}><Plus size={16} /> Inisiasi Order</Button>}
+      </div>
     </header>
 
     <WorkflowDiagram
@@ -346,7 +351,7 @@ export default function RetailClientPage() {
       description="Pilih tahap untuk melihat status dan penanggung jawab, atau gunakan tombol untuk membuka order yang perlu diproses."
       stages={retailWorkflowStages}
       actions={workflowActions}
-      footerNote="Belanja bahan bersifat opsional: ajukan dari detail order saat pengujian; KARWAS meninjau dan mencadangkan OPS_KANTOR, lalu Bendahara mencatat pembayarannya."
+      footerNote="Pekerjaan teknis baru dimulai setelah uang muka lunas. Kasir PILT mencatat penerimaan satu kali; invoice akhir merekonsiliasi uang muka tanpa membuat transaksi kas kedua."
     />
 
     <div className="grid gap-3 sm:grid-cols-3">
@@ -370,13 +375,17 @@ export default function RetailClientPage() {
           filters={[
             { field: "status", label: "Progres layanan", options: serviceFilterOptions },
             { field: "status_invoice", label: "Status tagihan", options: billingFilterOptions },
+            { field: "status_validasi_teknis", label: "Validasi teknis", options: technicalFilterOptions },
+            { field: "status_pembayaran_dimuka", label: "Uang muka", options: advanceFilterOptions },
             { field: "unit_pelaksana_id", label: "Unit pelaksana", options: unitOptions },
             { field: "tahun_fiscal", label: "Tahun fiskal", options: fiscalYearOptions },
           ]}
-          filterValues={{ status: serviceFilter, status_invoice: billingFilter, unit_pelaksana_id: unitFilter, tahun_fiscal: fiscalYearFilter }}
+          filterValues={{ status: serviceFilter, status_invoice: billingFilter, status_validasi_teknis: technicalFilter, status_pembayaran_dimuka: advanceFilter, unit_pelaksana_id: unitFilter, tahun_fiscal: fiscalYearFilter }}
           onFilterChange={(field, value) => {
             if (field === "status") setServiceFilter(value);
             if (field === "status_invoice") setBillingFilter(value);
+            if (field === "status_validasi_teknis") setTechnicalFilter(value);
+            if (field === "status_pembayaran_dimuka") setAdvanceFilter(value);
             if (field === "unit_pelaksana_id") setUnitFilter(value);
             if (field === "tahun_fiscal") setFiscalYearFilter(value);
           }}
@@ -389,46 +398,47 @@ export default function RetailClientPage() {
     <Modal
       open={orderOpen}
       onClose={() => { setOrderOpen(false); setError(""); }}
-      title="Input Order Layanan Pengujian"
-      description="Pilih jalur hasil saat membuat order. Jika memakai sampel, PILT mencatat perconto ketika sampel fisik diterima."
+      title="Inisiasi Order Retail"
+      description="PILT mencatat data klien dan permohonan. Pemtek menetapkan ruang lingkup serta tarif pada tahap berikutnya."
       size="xl"
       bodyClassName="space-y-5"
-      footer={<><Button variant="outline" onClick={() => setOrderOpen(false)}>Batal</Button><Button disabled={createOrderMutation.isPending} onClick={saveOrder}>{createOrderMutation.isPending ? <LoaderCircle className="animate-spin" size={16} /> : <Plus size={15} />} Simpan Order</Button></>}
+      footer={<><Button variant="outline" onClick={() => setOrderOpen(false)}>Batal</Button><Button disabled={createOrderMutation.isPending || unitsQuery.isError || !units.length || !orderForm.unit_pelaksana_id || !orderForm.client_id} onClick={saveOrder}>{createOrderMutation.isPending ? <LoaderCircle className="animate-spin" size={16} /> : <Plus size={15} />} Catat permohonan</Button></>}
     >
       <div className="grid gap-4 sm:grid-cols-2">
-        <label className="grid gap-1 text-sm">Unit pelaksana *
-          <div className="flex min-h-10 items-center rounded-md border border-input bg-muted/40 px-3 text-sm text-foreground">
-            {unitsQuery.isLoading ? "Memuat unit pelaksana…" : piltUnit ? `${piltUnit.kode_unit} · ${piltUnit.nama_unit}` : PILT_UNIT_CODE}
-          </div>
-          {unitsQuery.isError && <EmptyData className="min-h-0 border-0 p-3 [&_.empty-pyramid]:hidden" label="Daftar unit pelaksana belum dapat dimuat." action={<Button type="button" variant="outline" size="sm" onClick={() => void unitsQuery.refetch()}>Coba lagi</Button>} />}
-          {!unitsQuery.isLoading && !unitsQuery.isError && !piltUnit && <p className="text-xs text-destructive">Unit pelaksana {PILT_UNIT_CODE} tidak ditemukan pada daftar unit aktif.</p>}
-        </label>
-        <label className="grid gap-1 text-sm">Nama klien *<Input maxLength={200} value={orderForm.nama_pelanggan} onChange={(event) => setOrderForm((current) => ({ ...current, nama_pelanggan: event.target.value }))} placeholder="Nama pelanggan atau instansi" /></label>
-        <label className="grid gap-1 text-sm">Jalur hasil *<select className="h-10 rounded-md border border-input bg-background px-3" value={String(orderForm.ada_sampel)} onChange={(event) => setOrderForm((current) => ({ ...current, ada_sampel: event.target.value === "true" }))}><option value="true">Dengan sampel · LHU</option><option value="false">Tanpa sampel · LHS</option></select></label>
-        {orderForm.ada_sampel && <div className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-950 sm:col-span-2">Order dapat dicatat sebelum sampel fisik tiba. Setelah order aktif, PILT mencatat penerimaan dan membuat ID/QR perconto di halaman Penerimaan Sampel.</div>}
-        <label className="grid gap-1 text-sm">Nominal layanan total *<MoneyInput value={orderForm.nilai_layanan} onValueChange={(value) => setOrderForm((current) => ({ ...current, nilai_layanan: value }))} placeholder="Nilai total tagihan layanan" /></label>
+        <div className="grid min-w-0 gap-1.5 text-sm font-medium">
+          <span>DPM tujuan *</span>
+          <FilterCombobox
+            options={[{ value: "", label: unitsQuery.isLoading ? "Memuat DPM…" : "Pilih DPM pelaksana" }, ...unitOptions]}
+            value={orderForm.unit_pelaksana_id}
+            onValueChange={(value) => setOrderForm((current) => ({ ...current, unit_pelaksana_id: value }))}
+            label="DPM tujuan"
+            invalid={Boolean(unitsQuery.isError)}
+          />
+          {unitsQuery.isError ? (
+            <div className="flex min-w-0 items-center justify-between gap-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-normal text-amber-900">
+              <span className="min-w-0">{apiErrorMessage(unitsQuery.error, "Daftar DPM belum dapat dimuat.")}</span>
+              <Button type="button" variant="outline" size="sm" className="h-7 shrink-0 bg-white" onClick={() => void unitsQuery.refetch()}><RotateCw size={13} /> Muat ulang</Button>
+            </div>
+          ) : !unitsQuery.isLoading && !unitOptions.length ? (
+            <p className="text-xs font-normal text-muted-foreground">Belum ada DPM aktif yang dapat dipilih.</p>
+          ) : null}
+        </div>
+        <div className="min-w-0">
+          <ProjectClientField
+            clientId={orderForm.client_id}
+            name=""
+            label="Klien dari Master Client"
+            required
+            onSelect={(client: ProjectClient | null) => setOrderForm((current) => ({ ...current, client_id: client?.id ?? "" }))}
+          />
+        </div>
+        <label className="grid min-w-0 gap-1.5 text-sm">Jalur hasil *<select className="h-10 w-full min-w-0 rounded-md border border-input bg-background px-3" value={String(orderForm.ada_sampel)} onChange={(event) => setOrderForm((current) => ({ ...current, ada_sampel: event.target.value === "true" }))}><option value="true">Dengan sampel · LHU</option><option value="false">Tanpa sampel · LHS</option></select></label>
+        <label className="grid min-w-0 gap-1.5 text-sm">Nomor surat permohonan<Input className="w-full min-w-0" maxLength={100} value={orderForm.nomor_surat_permohonan} onChange={(event) => setOrderForm((current) => ({ ...current, nomor_surat_permohonan: event.target.value }))} placeholder="Nomor surat dari klien, bila ada" /></label>
+        <label className="grid min-w-0 gap-1.5 text-sm">Tanggal permohonan *<Input className="w-full min-w-0" type="date" value={orderForm.tanggal_permohonan} onChange={(event) => setOrderForm((current) => ({ ...current, tanggal_permohonan: event.target.value }))} /></label>
+        <label className="grid min-w-0 gap-1.5 text-sm sm:col-span-2">Keterangan permohonan / perconto<textarea className="min-h-20 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm" maxLength={2000} value={orderForm.detail_perconto} onChange={(event) => setOrderForm((current) => ({ ...current, detail_perconto: event.target.value }))} placeholder="Ruang lingkup awal, keterangan sampel, atau catatan permohonan" /></label>
       </div>
-      <section className="space-y-3 rounded-xl border p-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div><h3 className="text-sm font-semibold">Rincian {orderForm.ada_sampel ? "sampel / pengujian" : "layanan / studi"}</h3><p className="mt-1 text-xs text-muted-foreground">Isi ruang lingkup dan rincian yang dikerjakan untuk Job ini.</p></div>
-          <Button type="button" variant="outline" size="sm" onClick={() => setOrderForm((current) => ({ ...current, rincian_layanan: [...current.rincian_layanan, blankSampleItem()] }))}><Plus size={14} /> Tambah rincian</Button>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[56rem] text-left text-sm">
-            <thead><tr className="border-b bg-muted/40 text-xs text-muted-foreground"><th className="w-10 p-2.5">No.</th><th className="min-w-48 p-2.5">Nama *</th><th className="w-24 p-2.5">Jumlah *</th><th className="w-32 p-2.5">Satuan *</th><th className="w-36 p-2.5">ID sampel</th><th className="min-w-64 p-2.5">Keterangan / analisa</th><th className="w-12 p-2.5"><span className="sr-only">Aksi</span></th></tr></thead>
-            <tbody>{orderForm.rincian_layanan.map((item, index) => <tr key={index} className="border-b last:border-0 align-top">
-              <td className="p-2.5 pt-5 text-muted-foreground">{index + 1}</td>
-              <td className="p-2.5"><Input maxLength={200} value={item.nama_layanan} onChange={(event) => setOrderForm((current) => ({ ...current, rincian_layanan: current.rincian_layanan.map((row, rowIndex) => rowIndex === index ? { ...row, nama_layanan: event.target.value } : row) }))} placeholder="Nama sampel / layanan" /></td>
-              <td className="p-2.5"><Input type="number" min="1" step="1" value={item.jumlah} onChange={(event) => setOrderForm((current) => ({ ...current, rincian_layanan: current.rincian_layanan.map((row, rowIndex) => rowIndex === index ? { ...row, jumlah: event.target.value } : row) }))} /></td>
-              <td className="p-2.5"><SatuanSelect className="h-10 w-full min-w-[7rem] rounded-md border border-input bg-background px-3 text-sm" value={item.satuan} onChange={(satuan) => setOrderForm((current) => ({ ...current, rincian_layanan: current.rincian_layanan.map((row, rowIndex) => rowIndex === index ? { ...row, satuan } : row) }))} /></td>
-              <td className="p-2.5"><Input maxLength={100} value={item.id_sampel} onChange={(event) => setOrderForm((current) => ({ ...current, rincian_layanan: current.rincian_layanan.map((row, rowIndex) => rowIndex === index ? { ...row, id_sampel: event.target.value } : row) }))} placeholder="ID pada dokumen" /></td>
-              <td className="p-2.5"><textarea className="min-h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" maxLength={2000} value={item.catatan} onChange={(event) => setOrderForm((current) => ({ ...current, rincian_layanan: current.rincian_layanan.map((row, rowIndex) => rowIndex === index ? { ...row, catatan: event.target.value } : row) }))} placeholder="Parameter / analisa / keterangan sampel" /></td>
-              <td className="p-2.5 pt-4"><Button type="button" variant="ghost" size="icon" aria-label={`Hapus sampel ${index + 1}`} disabled={orderForm.rincian_layanan.length <= 1} onClick={() => setOrderForm((current) => ({ ...current, rincian_layanan: current.rincian_layanan.filter((_, rowIndex) => rowIndex !== index) }))}><Trash2 size={15} /></Button></td>
-            </tr>)}</tbody>
-          </table>
-        </div>
-      </section>
-      <label className="grid gap-1 text-sm">Catatan umum order<textarea className="min-h-16 rounded-md border border-input bg-background px-3 py-2 text-sm" maxLength={2000} value={orderForm.detail_perconto} onChange={(event) => setOrderForm((current) => ({ ...current, detail_perconto: event.target.value }))} placeholder="Catatan tambahan di luar rincian sampel" /></label>
+      {orderForm.ada_sampel && <div className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-950">Perconto dapat diterima setelah order dicatat. PILT mencatat penerimaan fisiknya pada tahap Penerimaan Sampel.</div>}
+      <div className="rounded-lg border bg-muted/30 p-3 text-sm text-muted-foreground">Nilai layanan tidak diisi di tahap ini. Pemtek memilih master tarif, lalu Ketua Kelompok memvalidasi penawaran sebelum Kasir PILT mencatat pembayaran dimuka.</div>
       {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
     </Modal>
 

@@ -354,7 +354,7 @@ export default function TerminQueuePage() {
           ) : (
             <div id="panel-tagihan-retail" role="tabpanel" aria-labelledby="tab-tagihan-retail">
               {unitsQuery.isError && <EmptyData className="mb-3 min-h-0 border-0 p-3 [&_.empty-pyramid]:hidden" label="Daftar unit pelaksana belum dapat dimuat." action={<Button type="button" variant="outline" size="sm" onClick={() => void unitsQuery.refetch()}>Coba lagi</Button>} />}
-              <p className="mb-3 text-sm text-muted-foreground">Order retail tampil setelah LHU/LHS final verified oleh Pimpinan dan Job siap ditagih.</p>
+              <p className="mb-3 text-sm text-muted-foreground">Order retail tampil setelah LHU/LHS melewati checkpoint dan review teknis final yang aktif, lalu Job siap ditagih.</p>
               {retailQuery.isError ? <EmptyData label="Daftar tagihan retail belum dapat dimuat." action={<Button type="button" variant="outline" size="sm" onClick={() => void retailQuery.refetch()}>Coba lagi</Button>} /> : <DataTable<RetailBillingRow>
                 title="Tagihan layanan retail"
                 rows={retailRows}

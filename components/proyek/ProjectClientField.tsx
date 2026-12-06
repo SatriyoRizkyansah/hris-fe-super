@@ -130,9 +130,9 @@ export function ProjectClientField({
       />
       {clientsQuery.isLoading ? <p className="text-xs font-normal text-muted-foreground">Memuat daftar klien…</p> : null}
       {clientsQuery.isError ? (
-        <div className="flex items-center justify-between gap-2 text-xs font-normal text-amber-800">
-          <span>Daftar klien belum dapat dimuat.</span>
-          <Button type="button" variant="outline" size="sm" className="h-7" onClick={() => void clientsQuery.refetch()}><RotateCw size={13} /> Coba lagi</Button>
+        <div className="flex min-w-0 items-center justify-between gap-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-normal text-amber-900">
+          <span className="min-w-0">{apiErrorMessage(clientsQuery.error, "Daftar klien belum dapat dimuat.")}</span>
+          <Button type="button" variant="outline" size="sm" className="h-7 shrink-0 bg-white" onClick={() => void clientsQuery.refetch()}><RotateCw size={13} /> Muat ulang</Button>
         </div>
       ) : null}
       {(selectedClient ?? clientByName) ? (

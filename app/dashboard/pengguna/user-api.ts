@@ -55,6 +55,8 @@ export function useUserRoles() {
         { kode: "SUBKOOR", nama: "Subkoordinator" },
         { kode: "PILT", nama: "PILT / Front Office" },
         { kode: "PILT_PENERIMAAN_SAMPEL", nama: "Petugas Penerimaan Sampel (PILT)" },
+        { kode: "PILT_PEMTEK", nama: "Pemtek (PILT)" },
+        { kode: "PILT_KASIR", nama: "Kasir PILT" },
         { kode: "PJU_ADMIN", nama: "Admin Pembagian Job (PJU)" },
         { kode: "LABORATORIUM", nama: "Laboratorium" },
         { kode: "ANALIS", nama: "Analis" },
