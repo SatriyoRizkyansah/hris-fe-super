@@ -226,7 +226,7 @@ export default function Sidebar({ collapsed, open, onToggle, role = "", accesses
     window.addEventListener("popstate", resolveActivePengujianRoute);
     return () => window.removeEventListener("popstate", resolveActivePengujianRoute);
   }, [pathname]);
-  const isGeneralCoordinator = hasHydrated && role === "koordinator" && currentUser.data?.unitKerjaKode === "ORG-UMUM";
+  const isGeneralCoordinator = hasHydrated && role === "koordinator" && currentUser.data?.unitKerjaKode === "5.01.00";
   const canViewRetail = hasHydrated && currentUser.data?.canViewRetail === true;
   const canSeeOperationalFunds = isGeneralCoordinator || ["superadmin", "keuangan", "keu_bendahara", "keu_karwas"].includes(role);
   const [switching, setSwitching] = useState(false);
@@ -282,7 +282,7 @@ export default function Sidebar({ collapsed, open, onToggle, role = "", accesses
     if (match === "/dashboard/retail") {
       if (["superadmin", "keuangan", "keu_billing", "keu_bendahara", "keu_bendahara_pengeluaran", "keu_karwas"].includes(nextRole)) return true;
       if (["pilt", "pju_admin", "laboratorium", "analis", "ketua_kelompok"].includes(nextRole) && Boolean(currentUser.data?.unitKerja)) return true;
-      if (nextRole === "koordinator" && currentUser.data?.unitKerjaKode === "ORG-UMUM") return true;
+      if (nextRole === "koordinator" && currentUser.data?.unitKerjaKode === "5.01.00") return true;
       return ["koordinator", "subkoor"].includes(nextRole) && currentUser.data?.role?.toLowerCase() !== "superadmin" && currentUser.data?.canManageRetail === true;
     }
     return !match || allowedPath[match].includes(nextRole);

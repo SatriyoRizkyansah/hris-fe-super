@@ -172,7 +172,7 @@ export default function PengaturanMarginClientPage() {
                   <label className="grid min-w-0 gap-2 text-sm font-medium">
                     <span>Unit pemilik wallet</span>
                     <div className="flex h-10 items-center rounded-md border border-input bg-muted/50 px-3 text-sm font-normal">
-                      ORG-UMUM — Bagian Umum
+                      5.01.00 · DPMU — Bagian Umum
                     </div>
                   </label>
                 </div>
