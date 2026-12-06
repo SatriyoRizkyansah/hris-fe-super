@@ -80,7 +80,6 @@ export type ActiveRoRevisionNewRoRow = {
   job_revisi_id?: string | null;
   unit_koordinator_id: string;
   mak_id: string;
-  rekening_id?: string | null;
   plafon_diajukan: number | string;
   unit_kolaborasi_ids?: string[];
   diajukan_oleh_id?: string | null;
@@ -104,7 +103,6 @@ export type ActiveRoRevisionNewRoRow = {
   } | null;
   unit_koordinator?: { id: string; kode_unit?: string; nama_unit?: string } | null;
   mak?: { id?: string; kode_mak?: string; nama_mak?: string } | null;
-  rekening?: { id?: string; nama_bank?: string; nama_rekening?: string; nomor_rekening?: string } | null;
 };
 export type ActiveRoRevisionDetailRow = {
   id: string;
@@ -200,7 +198,6 @@ export type ProjectDetail = Omit<ProyekItemDto, "nama_client" | "client_id" | "c
       mak_id?: string | null;
       mak?: { id?: string; kode_mak?: string; nama_mak?: string } | null;
       id_unit_koordinator: string;
-      rekening_id?: string | null;
       plafon: number;
       no_kontrak?: string | null;
       pj?: string | null;
@@ -218,7 +215,6 @@ export type ProjectDetail = Omit<ProyekItemDto, "nama_client" | "client_id" | "c
     mak_id?: string | null;
     mak?: { id?: string; kode_mak?: string; nama_mak?: string } | null;
     id_unit_koordinator: string;
-    rekening_id?: string | null;
     plafon: number;
     status_ro?: string;
     revisi_ke?: number;

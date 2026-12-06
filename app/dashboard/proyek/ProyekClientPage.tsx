@@ -28,7 +28,6 @@ import type { JobDraft, JobMetadataField, KategoriJob, ProjectForm, RoDraft, Ter
 
 type LookupRow = { id: string; [key: string]: unknown };
 type UnitOption = LookupRow & { kode_unit?: string; nama_unit?: string; status_aktif?: string };
-type AccountOption = LookupRow & { nama_rekening?: string; nama_bank?: string; nomor_rekening?: string; status_aktif?: string };
 type MakOption = LookupRow & { kode_mak?: string; nama_mak?: string; tipe_akun?: string; status_aktif?: string };
 type LegacyRoDraft = RoDraft & { nomor_job?: string };
 type ProjectLocalDraft = { id: string; savedAt: string; form: ProjectForm; jobs?: JobDraft[]; ros?: LegacyRoDraft[]; terms: TerminDraft[]; unitPengusulId?: string; unitKolaborasiIds?: string[]; orderReservation?: { id: string; nomor_order: string } };
@@ -73,7 +72,6 @@ const blankRo = (unitId = ""): RoDraft => ({
   key: createClientId(),
   mak_id: "",
   id_unit_koordinator: unitId,
-  rekening_id: "",
   plafon: 0,
   plafonText: "",
   detailMode: "later",
@@ -238,21 +236,10 @@ export default function ProyekClientPage() {
       return apiData(browserApi.masterMak.masterMakFindAllControllerFindAll({ format: "json" }));
     },
   });
-  const rekeningLookup = use_query({
-    tag: "masterRekeningBank",
-    method: "list",
-    params: undefined,
-    enabled: activeRole !== "pilt",
-    queryFn: async () => {
-      setBrowserToken();
-      return apiData(browserApi.masterRekeningBank.masterRekeningFindAllControllerFindAll({ format: "json" }));
-    },
-  });
   const unitOptions = responseRows<UnitOption>(units.data).filter((row) => !row.status_aktif || row.status_aktif === "AKTIF");
   const makOptions = responseRows<MakOption>(makLookup.data).filter((row) =>
     (!row.status_aktif || row.status_aktif === "AKTIF") && row.tipe_akun === "BELANJA",
   );
-  const rekeningOptions = responseRows<AccountOption>(rekeningLookup.data).filter((row) => !row.status_aktif || row.status_aktif === "AKTIF");
   const currentUnit = unitOptions.find((unit) => unit.id === identity.unitKerjaId);
   const piltUnitCode = (process.env.NEXT_PUBLIC_PILT_UNIT_CODE ?? process.env.NEXT_PUBLIC_RETAIL_PILT_UNIT_CODE ?? "ORG-UMUM-HUKUM").trim().toLocaleUpperCase("id-ID");
   const activeUnitCode = String(currentUser.data?.unitKerjaKode ?? currentUnit?.kode_unit ?? "").trim().toLocaleUpperCase("id-ID");
@@ -281,7 +268,6 @@ export default function ProyekClientPage() {
   const projectUnitIds = [...new Set([unitPengusulId, ...unitKolaborasiIds].filter(Boolean))];
   const roUnitComboboxOptions = unitComboboxOptions.filter((option) => projectUnitIds.includes(option.value));
   const availableCollaboratorOptions = unitComboboxOptions.filter((option) => option.value !== unitPengusulId && !unitKolaborasiIds.includes(option.value));
-  const rekeningComboboxOptions = rekeningOptions.map((option) => ({ value: option.id, label: [option.nama_bank, option.nama_rekening, option.nomor_rekening ? `(${option.nomor_rekening})` : ""].filter(Boolean).join(" — ") }));
 
   const validation = use_mutation({
     tag: "masterProyek",
@@ -435,7 +421,6 @@ export default function ProyekClientPage() {
           job.ros.some((row) =>
             Boolean(
               row.mak_id ||
-              row.rekening_id ||
               row.plafonText.trim() ||
               row.pj.trim() ||
               row.no_kontrak.trim() ||
@@ -1005,7 +990,6 @@ export default function ProyekClientPage() {
         roUnitComboboxOptions={roUnitComboboxOptions}
         makComboboxOptions={makComboboxOptions}
         makNameById={makNameById}
-        rekeningComboboxOptions={rekeningComboboxOptions}
         roTotal={roTotal}
         terms={terms}
         setTerms={setTerms}

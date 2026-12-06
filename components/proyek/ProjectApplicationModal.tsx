@@ -54,7 +54,6 @@ type Props = {
   roUnitComboboxOptions: Option[];
   makComboboxOptions: Option[];
   makNameById: Record<string, string>;
-  rekeningComboboxOptions: Option[];
   roTotal: number;
   terms: TerminDraft[];
   setTerms: Dispatch<SetStateAction<TerminDraft[]>>;
@@ -97,7 +96,7 @@ export function ProjectApplicationModal(props: Props) {
     availableCollaboratorOptions, addCollaborator, unitKolaborasiIds, assignedRoUnitIds,
     normalizeUnitId, removeCollaborator, numeric, contractOk, jobs, addJob, removeJob,
     updateJob, updateRo, addRo, removeRo, addRoCollaborator, removeRoCollaborator,
-    roUnitComboboxOptions, makComboboxOptions, makNameById, rekeningComboboxOptions, roTotal, terms,
+    roUnitComboboxOptions, makComboboxOptions, makNameById, roTotal, terms,
     setTerms, addTerm, updateTerm, termsTotal, sk, setSk, rab, setRab, formError, saveDraft,
     submit, submitting,
   } = props;
@@ -373,10 +372,6 @@ export function ProjectApplicationModal(props: Props) {
                             <label className="grid min-w-0 gap-1.5 text-sm font-medium">
                               <span>Unit pemilik RO *</span>
                               <FilterCombobox options={roUnitComboboxOptions} value={row.id_unit_koordinator} onValueChange={(value) => updateRo(row.key, "id_unit_koordinator", value)} label="Pilih unit pemilik RO" />
-                            </label>
-                            <label className="grid min-w-0 gap-1.5 text-sm font-medium">
-                              <span>Rekening tujuan</span>
-                              <FilterCombobox options={rekeningComboboxOptions} value={row.rekening_id ?? ""} onValueChange={(value) => updateRo(row.key, "rekening_id", value)} label="Pilih rekening (opsional)" />
                             </label>
                             <div className="grid min-w-0 content-start gap-1.5 text-sm font-medium sm:col-span-2">
                               <span>Unit kolaborasi RO</span>

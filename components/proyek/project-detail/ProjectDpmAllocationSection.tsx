@@ -25,11 +25,8 @@ type Lookup = {
   kode_mak?: string;
   nama_mak?: string;
   tipe_akun?: string;
-  nama_bank?: string;
-  nama_rekening?: string;
-  nomor_rekening?: string;
 };
-type AllocationRo = { key: string; mak_id: string; plafon: string; rekening_id: string; unit_penanggung_jawab_id: string; unit_kolaborasi_ids: string[] };
+type AllocationRo = { key: string; mak_id: string; plafon: string; unit_penanggung_jawab_id: string; unit_kolaborasi_ids: string[] };
 type AllocationJob = { key: string; job_proyek_id: string; nomor_job?: string; nomor_job_reservasi_id?: string; unit_pemilik_id: string; nilai_alokasi: string; termin_alokasi: Record<string, string>; ada_sampel: boolean | null; nama_job: string; kategori_job: string; ros: AllocationRo[] };
 type ProjectInfoForm = {
   nama_proyek: string;
@@ -76,7 +73,7 @@ const categories = [
 const categoryOptions: Option[] = categories.map(([value, label]) => ({ value, label }));
 
 function newRo(ownerUnitId = ""): AllocationRo {
-  return { key: createClientId(), mak_id: "", plafon: "", rekening_id: "", unit_penanggung_jawab_id: ownerUnitId, unit_kolaborasi_ids: [] };
+  return { key: createClientId(), mak_id: "", plafon: "", unit_penanggung_jawab_id: ownerUnitId, unit_kolaborasi_ids: [] };
 }
 
 function newJob(ownerUnitId = "", terms: Array<{ key: string }> = []): AllocationJob {
@@ -153,7 +150,6 @@ export function ProjectDpmAllocationSection({
   maksLoading,
   maksError,
   reloadMaks,
-  accounts,
   onChanged,
 }: {
   project: ProjectDetail;
@@ -167,7 +163,6 @@ export function ProjectDpmAllocationSection({
   maksLoading: boolean;
   maksError: boolean;
   reloadMaks: () => void;
-  accounts: Lookup[];
   onChanged: () => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
@@ -206,7 +201,6 @@ export function ProjectDpmAllocationSection({
     value: row.id,
     label: [row.kode_mak, row.nama_mak, row.tipe_akun === "BELANJA" ? "Belanja" : undefined].filter(Boolean).join(" — "),
   }));
-  const accountOptions: Option[] = accounts.map((row) => ({ value: row.id, label: [row.nama_bank, row.nama_rekening, row.nomor_rekening ? `(${row.nomor_rekening})` : ""].filter(Boolean).join(" — ") }));
   const existingJobs = project.job_list ?? [];
   const jobTotals = (project.ro_list ?? []).reduce((sum, ro) => sum + Number(ro.plafon ?? 0), 0);
   const allSubmitted = participants.length > 0 && participants.every((unit) => Boolean(unit.alokasi_dikirim_pada));
@@ -399,7 +393,6 @@ export function ProjectDpmAllocationSection({
           key: createClientId(),
           mak_id: ro.mak_id ?? "",
           plafon: String(ro.plafon ?? ""),
-          rekening_id: ro.rekening_id ?? "",
           unit_penanggung_jawab_id: ro.unit_penanggung_jawab_id && participantIds.has(ro.unit_penanggung_jawab_id)
             ? ro.unit_penanggung_jawab_id
             : unitId,
@@ -513,7 +506,6 @@ export function ProjectDpmAllocationSection({
           mak_id: ro.mak_id,
           id_unit_koordinator: targetUnitId,
           plafon: Number(ro.plafon),
-          ...(ro.rekening_id ? { rekening_id: ro.rekening_id } : {}),
           unit_penanggung_jawab_id: ro.unit_penanggung_jawab_id,
           unit_kolaborasi_ids: ro.unit_kolaborasi_ids,
         })) : [],
@@ -1157,7 +1149,6 @@ export function ProjectDpmAllocationSection({
                       )}
                     </label>
                     <label className="grid gap-1.5 text-sm font-medium"><span className={Number(ro.plafon) <= 0 ? "text-rose-800" : undefined}>Plafon RO *</span><MoneyInput aria-label="Plafon RO" aria-invalid={Number(ro.plafon) <= 0} value={ro.plafon} onValueChange={(value) => updateRo(job.key, ro.key, "plafon", value)} /></label>
-                    <label className="grid gap-1.5 text-sm font-medium"><span>Rekening tujuan</span><FilterCombobox options={accountOptions} value={ro.rekening_id} onValueChange={(value) => updateRo(job.key, ro.key, "rekening_id", value)} label="Pilih rekening (opsional)" /></label>
                     <label className="grid gap-1.5 text-sm font-medium"><span className={!participantIds.has(ro.unit_penanggung_jawab_id) ? "text-rose-800" : undefined}>DPM penanggung jawab RO *</span><FilterCombobox options={participantsAsOptions} value={ro.unit_penanggung_jawab_id} onValueChange={(value) => updateRo(job.key, ro.key, "unit_penanggung_jawab_id", value)} label="Pilih DPM penanggung jawab" invalid={!participantIds.has(ro.unit_penanggung_jawab_id)} /></label>
                     <div className="grid gap-1.5 text-sm font-medium">
                       <span>Unit kolaborasi RO</span>

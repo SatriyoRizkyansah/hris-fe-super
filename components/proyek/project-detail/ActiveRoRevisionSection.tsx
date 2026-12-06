@@ -51,13 +51,12 @@ const statusTone = (status: string): "ok" | "warn" | "danger" | "neutral" =>
 
 type UnitOption = { id: string; kode_unit?: string; nama_unit?: string };
 type MakOption = { id: string; kode_mak?: string; nama_mak?: string };
-type AccountOption = { id: string; nama_bank?: string; nama_rekening?: string; nomor_rekening?: string };
 type JobRevisionDraft = { key: string; isNew: boolean; job_proyek_id: string; unit_pemilik_id: string; nama_job: string; kategori_job: string; nilai_alokasi: string };
-type NewRoDraft = { key: string; job_source_key: string; mak_id: string; rekening_id: string; plafon: string; unit_kolaborasi_ids: string[] };
+type NewRoDraft = { key: string; job_source_key: string; mak_id: string; plafon: string; unit_kolaborasi_ids: string[] };
 
 const draftKey = () => `${Date.now()}-${Math.random()}`;
 const newJobDraft = (unitId = ""): JobRevisionDraft => ({ key: draftKey(), isNew: true, job_proyek_id: "", unit_pemilik_id: unitId, nama_job: "", kategori_job: "", nilai_alokasi: "" });
-const newRoDraft = (): NewRoDraft => ({ key: draftKey(), job_source_key: "", mak_id: "", rekening_id: "", plafon: "", unit_kolaborasi_ids: [] });
+const newRoDraft = (): NewRoDraft => ({ key: draftKey(), job_source_key: "", mak_id: "", plafon: "", unit_kolaborasi_ids: [] });
 const jobCategories = [
   { value: "LABORATORIUM", label: "Laboratorium" },
   { value: "STUDI", label: "Studi" },
@@ -70,7 +69,7 @@ function roTitle(ro: { mak?: { kode_mak?: string; nama_mak?: string } | null; ko
   return [ro.mak?.kode_mak, ro.mak?.nama_mak ?? ro.nama_ro ?? ro.kode_ro].filter(Boolean).join(" · ");
 }
 
-export function ActiveRoRevisionSection({ project, isLayanan, isUmum, isPimpinan, isDpm, isSuperAdmin, units, maksLoading, maksError, reloadMaks, maks, accounts, onChanged }: {
+export function ActiveRoRevisionSection({ project, isLayanan, isUmum, isPimpinan, isDpm, isSuperAdmin, units, maksLoading, maksError, reloadMaks, maks, onChanged }: {
   project: ProjectDetail;
   isLayanan: boolean;
   isUmum: boolean;
@@ -82,7 +81,6 @@ export function ActiveRoRevisionSection({ project, isLayanan, isUmum, isPimpinan
   maksError: boolean;
   reloadMaks: () => void;
   maks: MakOption[];
-  accounts: AccountOption[];
   onChanged: () => void | Promise<void>;
 }) {
   const ros = useMemo(() => (project.ro_list ?? []).filter((ro) => ro.status_ro === "AKTIF"), [project.ro_list]);
@@ -95,7 +93,6 @@ export function ActiveRoRevisionSection({ project, isLayanan, isUmum, isPimpinan
   const unitById = new Map(projectUnits.map((unit) => [unit.id, unit]));
   const currentDpmUnitId = project.unit_akun_proyek_id ?? undefined;
   const makOptions = maks.map((mak) => ({ value: mak.id, label: [mak.kode_mak, mak.nama_mak].filter(Boolean).join(" · ") }));
-  const accountOptions = accounts.map((account) => ({ value: account.id, label: [account.nama_bank, account.nama_rekening, account.nomor_rekening].filter(Boolean).join(" · ") }));
   const currentEndDate = String(project.berakhir_kontrak ?? "").slice(0, 10);
 
   function updateNewRo(key: string, changes: Partial<NewRoDraft>) {
@@ -191,7 +188,6 @@ export function ActiveRoRevisionSection({ project, isLayanan, isUmum, isPimpinan
             job_revisi_key: jobDrafts.find((job) => job.key === item.job_source_key)?.isNew ? item.job_source_key : undefined,
             unit_koordinator_id: jobDrafts.find((job) => job.key === item.job_source_key)?.unit_pemilik_id,
             mak_id: item.mak_id,
-            rekening_id: item.rekening_id || undefined,
             plafon_diajukan: Number(item.plafon),
             unit_kolaborasi_ids: item.unit_kolaborasi_ids,
           })),
@@ -718,9 +714,6 @@ export function ActiveRoRevisionSection({ project, isLayanan, isUmum, isPimpinan
                         ) : (
                           <span className="flex h-10 items-center rounded-lg border border-dashed bg-background px-3 text-xs font-normal text-muted-foreground">Belum ada MAK belanja aktif.</span>
                         )}
-                      </label>
-                      <label className="grid min-w-0 gap-1.5 text-xs font-medium">Rekening tujuan
-                        <FilterCombobox options={accountOptions} value={item.rekening_id} onValueChange={(value) => updateNewRo(item.key, { rekening_id: value })} label="Pilih rekening (opsional)" />
                       </label>
                       <label className="grid min-w-0 gap-1.5 text-xs font-medium">Plafon RO yang diusulkan *
                         <MoneyInput value={item.plafon} onValueChange={(value) => updateNewRo(item.key, { plafon: value })} placeholder="0" aria-invalid={!item.plafon || Number(item.plafon) <= 0} />

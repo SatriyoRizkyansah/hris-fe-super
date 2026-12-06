@@ -251,7 +251,6 @@ export interface ProyekRoAlokasiDto {
   mak_id?: object | null;
   mak?: Record<string, any> | null;
   id_unit_koordinator?: string;
-  rekening_id?: object | null;
   plafon?: number;
   no_kontrak?: object | null;
   pj?: object | null;
@@ -388,7 +387,6 @@ export interface RoInputDto {
   id_unit_koordinator: string;
   /** @example 500000000 */
   plafon: number;
-  rekening_id?: string;
   /** @example "KONTRAK/2026/001" */
   no_kontrak?: string;
   /** Unit kerja lain yang terlibat pada RO ini */
@@ -643,8 +641,6 @@ export interface RoItemDto {
   kode_mak?: object | null;
   nama_mak?: object | null;
   tipe_akun_mak?: object | null;
-  id_rekening?: object | null;
-  rekening_id?: object | null;
   parent_ro_id?: object | null;
   ro_asal_id?: object | null;
   no_kontrak?: object | null;
@@ -716,8 +712,6 @@ export interface RoDetailDto {
   kode_mak?: object | null;
   nama_mak?: object | null;
   tipe_akun_mak?: object | null;
-  id_rekening?: object | null;
-  rekening_id?: object | null;
   parent_ro_id?: object | null;
   ro_asal_id?: object | null;
   no_kontrak?: object | null;
@@ -762,8 +756,6 @@ export interface CreateRoDto {
   id_proyek: string;
   /** ID unit koordinator pemilik RO */
   id_unit_koordinator: string;
-  /** ID rekening fisik sumber saldo RO */
-  id_rekening?: string;
   /** @example 2026 */
   tahun_fiscal: number;
   /**
@@ -800,8 +792,6 @@ export interface CreateRoDto {
 export interface UpdateRoDto {
   /** ID Master MAK */
   id_mak?: string;
-  /** ID rekening fisik sumber saldo RO */
-  id_rekening?: string;
   total_plafon?: number;
   no_kontrak?: string;
   /** Unit kerja lain yang terlibat pada RO ini */

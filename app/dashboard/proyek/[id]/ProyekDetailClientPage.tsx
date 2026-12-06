@@ -61,7 +61,7 @@ const blankProjectForm = (): ProjectForm => ({
   total_direct_cost: "",
   total_margin: "",
 });
-const blankRevisionRo = (unitId = ""): RoDraft => ({ key: createClientId(), mak_id: "", id_unit_koordinator: unitId, rekening_id: "", plafon: 0, plafonText: "", detailMode: "later", no_kontrak: "", pj: "", unit_kolaborasi_ids: [] });
+const blankRevisionRo = (unitId = ""): RoDraft => ({ key: createClientId(), mak_id: "", id_unit_koordinator: unitId, plafon: 0, plafonText: "", detailMode: "later", no_kontrak: "", pj: "", unit_kolaborasi_ids: [] });
 const blankRevisionJob = (unitId = ""): JobDraft => ({ key: createClientId(), nama_job: "", kategori_job: "", ros: [blankRevisionRo(unitId)] });
 const blankRevisionTerm = (percentage = ""): TerminDraft => ({ key: createClientId(), nomor_termin: 1, persentase: Number(percentage) || 0, persentaseText: percentage });
 const normalizeUnitId = (value: unknown) =>
@@ -181,15 +181,6 @@ export default function ProyekDetailClientPage({ id }: { id: string }) {
       return requestHrisApi("/api/master-mak", { method: "GET" });
     },
   });
-  const rekeningLookup = use_query({
-    tag: "masterRekeningBank",
-    method: "list",
-    params: undefined,
-    queryFn: async () => {
-      setBrowserToken();
-      return browserApi.masterRekeningBank.masterRekeningFindAllControllerFindAll({ format: "json" });
-    },
-  });
   const project = envelopeData<ProjectDetail>(detail.data);
   const roRows = envelopeRows<Row>(ros.data);
   const hasRestrictedRos = roRows.some((row) => row.can_access_detail === false);
@@ -206,15 +197,10 @@ export default function ProyekDetailClientPage({ id }: { id: string }) {
     const accountType = String(row.tipe_akun ?? row.tipe_akun_mak ?? "").toUpperCase();
     return isActive && accountType === "BELANJA";
   });
-  const rekeningOptions = responseRows<LookupRow>(rekeningLookup.data).filter((row) => !row.status_aktif || row.status_aktif === "AKTIF");
   const currentUnit = unitOptions.find((unit) => String(unit.id) === identity.unitKerjaId);
   const unitComboboxOptions: Option[] = unitOptions.map((unit) => ({ value: unit.id, label: [unit.kode_unit, unit.nama_unit].filter(Boolean).join(" — ") }));
   const makComboboxOptions: Option[] = makOptions.map((mak) => ({ value: mak.id, label: [mak.kode_mak, mak.nama_mak, mak.tipe_akun ? `(${mak.tipe_akun})` : ""].filter(Boolean).join(" — ") }));
   const makNameById = Object.fromEntries(makOptions.map((mak) => [mak.id, String(mak.nama_mak ?? "")]));
-  const rekeningComboboxOptions: Option[] = rekeningOptions.map((account) => ({
-    value: account.id,
-    label: [account.nama_bank, account.nama_rekening, account.nomor_rekening ? `(${account.nomor_rekening})` : ""].filter(Boolean).join(" — "),
-  }));
   const revisionProjectUnitIds = [...new Set([revisionLeadUnitId, ...revisionCollaboratorIds].filter(Boolean))];
   const roUnitComboboxOptions = unitComboboxOptions.filter((option) => revisionProjectUnitIds.includes(option.value));
   const availableCollaboratorOptions = unitComboboxOptions.filter((option) => option.value !== revisionLeadUnitId && !revisionCollaboratorIds.includes(option.value));
@@ -451,7 +437,6 @@ export default function ProyekDetailClientPage({ id }: { id: string }) {
               ...(row.id ? { id: row.id } : {}),
               mak_id: row.mak_id,
               id_unit_koordinator: row.id_unit_koordinator,
-              rekening_id: row.rekening_id || null,
               plafon: Number(row.plafonText),
               unit_kolaborasi_ids: row.unit_kolaborasi_ids ?? [],
               pj: row.detailMode === "detail" ? row.pj.trim() : "",
@@ -568,7 +553,6 @@ export default function ProyekDetailClientPage({ id }: { id: string }) {
               key: createClientId(),
               mak_id: String(row.mak_id ?? ""),
               id_unit_koordinator: row.id_unit_koordinator,
-              rekening_id: String(row.rekening_id ?? ""),
               plafon: Number(row.plafon) || 0,
               plafonText: String(row.plafon ?? ""),
               pj: String(row.pj ?? ""),
@@ -755,7 +739,6 @@ export default function ProyekDetailClientPage({ id }: { id: string }) {
             maksLoading={makLookup.isLoading}
             maksError={makLookup.isError}
             reloadMaks={() => { void makLookup.refetch(); }}
-            accounts={rekeningOptions.map((row) => ({ id: row.id, nama_bank: String(row.nama_bank ?? ""), nama_rekening: String(row.nama_rekening ?? ""), nomor_rekening: String(row.nomor_rekening ?? "") }))}
             onChanged={invalidate}
           />
         </>
@@ -813,7 +796,6 @@ export default function ProyekDetailClientPage({ id }: { id: string }) {
             maksError={makLookup.isError}
             reloadMaks={() => { void makLookup.refetch(); }}
             maks={makOptions.map((row) => ({ id: row.id, kode_mak: String(row.kode_mak ?? ""), nama_mak: String(row.nama_mak ?? "") }))}
-            accounts={rekeningOptions.map((row) => ({ id: row.id, nama_bank: String(row.nama_bank ?? ""), nama_rekening: String(row.nama_rekening ?? ""), nomor_rekening: String(row.nomor_rekening ?? "") }))}
             onChanged={invalidate}
           />
         </>
@@ -859,7 +841,6 @@ export default function ProyekDetailClientPage({ id }: { id: string }) {
         roUnitComboboxOptions={roUnitComboboxOptions}
         makComboboxOptions={makComboboxOptions}
         makNameById={makNameById}
-        rekeningComboboxOptions={rekeningComboboxOptions}
         roTotal={revisionRoTotal}
         terms={revisionTerms}
         setTerms={setRevisionTerms}
