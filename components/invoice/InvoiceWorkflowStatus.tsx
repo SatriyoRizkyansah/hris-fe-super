@@ -65,6 +65,13 @@ const steps = [
   { title: "Penerimaan tervalidasi", description: "Bendahara Penerimaan mencatat uang masuk." },
 ];
 
+const retailSteps = [
+  { title: "PJU Admin mengajukan", description: "Job yang hasilnya final dikirim ke Billing." },
+  { title: "Billing memeriksa", description: "Billing mencocokkan nilai, laporan, dan pembayaran dimuka." },
+  { title: "Proforma diterbitkan", description: "Rincian nilai dan pajak disahkan sebelum invoice akhir." },
+  { title: "Invoice akhir terbit", description: "Billing menautkan uang muka agar klien tidak ditagih dua kali." },
+];
+
 function getStepStates(status: string, invoiceStatus?: string): StepState[] {
   if (status === "DIBATALKAN") return ["pending", "pending", "pending", "pending", "pending"];
   if (status === "PERLU_PERBAIKAN") return ["current", "pending", "pending", "pending", "pending"];
@@ -92,29 +99,37 @@ export function InvoiceWorkflowProgress({
   status,
   invoiceStatus,
   compact = false,
+  flow = "job",
 }: {
   status?: string;
   invoiceStatus?: string;
   compact?: boolean;
+  flow?: "job" | "retail";
 }) {
   const currentStatus = status ?? "";
+  const baseSteps = flow === "retail" ? retailSteps : steps;
   const currentSteps = currentStatus === "PERLU_PERBAIKAN"
-    ? [{ ...steps[0], title: "Perbaikan DPM", description: "Lengkapi data yang dikembalikan Billing." }, ...steps.slice(1)]
-    : steps;
+    ? [{ ...baseSteps[0], title: flow === "retail" ? "Perbaikan PJU Admin" : "Perbaikan DPM", description: "Lengkapi data yang dikembalikan Billing." }, ...baseSteps.slice(1)]
+    : baseSteps;
   const states = getStepStates(currentStatus, invoiceStatus);
   const canceled = currentStatus === "DIBATALKAN";
-  const displayStatus = invoiceStatus === "LUNAS" ? "CAIR" : currentStatus;
+  const displayStatus = flow === "job" && invoiceStatus === "LUNAS" ? "CAIR" : currentStatus;
+  const retailLabel = flow === "retail" && currentStatus === "PERLU_PERBAIKAN"
+    ? "Perlu perbaikan PJU Admin"
+    : flow === "retail" && currentStatus === "INVOICE_TERBIT"
+      ? "Invoice akhir terbit · uang muka direkonsiliasi"
+      : undefined;
 
   return (
-    <section className={`rounded-lg border bg-background ${compact ? "p-3" : "p-4"}`} aria-label="Alur pengajuan invoice">
+    <section className={`rounded-lg border bg-background ${compact ? "p-3" : "p-4"}`} aria-label={flow === "retail" ? "Alur invoice Retail" : "Alur pengajuan invoice Job"}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <p className="text-sm font-semibold">Proses tagihan Job</p>
-          {!compact && <p className="mt-0.5 text-xs text-muted-foreground">Billing menyiapkan draft setelah pemeriksaan; proforma dan invoice resmi diterbitkan pada tahap berikutnya.</p>}
+          <p className="text-sm font-semibold">{flow === "retail" ? "Proses invoice Retail" : "Proses tagihan Job"}</p>
+          {!compact && <p className="mt-0.5 text-xs text-muted-foreground">{flow === "retail" ? "Pembayaran diterima di muka; invoice akhir dibuat setelah hasil final untuk pencatatan dan rekonsiliasi." : "Billing menyiapkan draft setelah pemeriksaan; proforma dan invoice resmi diterbitkan pada tahap berikutnya."}</p>}
         </div>
-        <InvoiceWorkflowBadge status={displayStatus} />
+        <InvoiceWorkflowBadge status={displayStatus}>{retailLabel}</InvoiceWorkflowBadge>
       </div>
-      <ol className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+      <ol className={`grid gap-2 sm:grid-cols-2 ${flow === "retail" ? "lg:grid-cols-4" : "lg:grid-cols-5"}`}>
         {currentSteps.map((step, index) => {
           const state = states[index];
           const tone = stepTone(state, currentStatus);
@@ -134,7 +149,7 @@ export function InvoiceWorkflowProgress({
           );
         })}
       </ol>
-      {invoiceStatus === "SEBAGIAN_DIBAYAR" && <p className="mt-2 text-xs text-amber-800">Penerimaan sudah dicatat sebagian; sisa tagihan masih menunggu pembayaran.</p>}
+      {flow === "job" && invoiceStatus === "SEBAGIAN_DIBAYAR" && <p className="mt-2 text-xs text-amber-800">Penerimaan sudah dicatat sebagian; sisa tagihan masih menunggu pembayaran.</p>}
       {canceled && <p className="mt-2 text-xs text-slate-600">Pengajuan ini dibatalkan dan tidak dilanjutkan ke tahap berikutnya.</p>}
     </section>
   );

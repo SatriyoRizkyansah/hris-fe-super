@@ -21,6 +21,7 @@ import { apiErrorMessage, requestHrisApi, uploadHrisFile } from "@/lib/hris/api"
 import { formatRupiah } from "@/lib/hris/format";
 import { RetailJobEvidenceWorkflow } from "@/components/retail/RetailJobEvidenceWorkflow";
 import { RetailCommercialWorkflow } from "@/components/retail/RetailCommercialWorkflow";
+import { RetailInvoiceRequestWorkflow } from "@/components/retail/RetailInvoiceRequestWorkflow";
 
 type Row = Record<string, any>;
 type ExpenseForm = { nama_kegiatan: string; tanggal: string; jumlah: string; keterangan: string };
@@ -373,6 +374,7 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
 
       {isJltFlow ? <RetailCommercialWorkflow job={job} role={role} onChanged={() => detail.refetch()} /> : null}
       <RetailJobEvidenceWorkflow job={job} onChanged={() => detail.refetch()} />
+      {isJltFlow ? <RetailInvoiceRequestWorkflow job={job} role={role} onChanged={() => detail.refetch()} /> : null}
 
       {isJltFlow && <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border bg-background p-5 shadow-sm sm:p-6">
         <div className="min-w-0">

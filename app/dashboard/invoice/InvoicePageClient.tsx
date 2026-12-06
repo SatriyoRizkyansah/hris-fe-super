@@ -14,6 +14,7 @@ import { DocumentUploadField } from "@/components/common/DocumentUploadField";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { DataTable } from "@/components/table";
 import { InvoiceRequestBillingQueue } from "@/components/invoice/InvoiceRequestBillingQueue";
+import { RetailInvoiceRequestBillingQueue } from "@/components/invoice/RetailInvoiceRequestBillingQueue";
 import { EmptyData } from "@/components/loading/EmptyData";
 import { browserApi } from "@/lib/api/browser-client";
 import { apiData, getBrowserToken, setBrowserToken, useCurrentUser } from "@/lib/api/hooks";
@@ -299,7 +300,7 @@ async function downloadReport(path: string, params: Record<string, unknown>, fal
 
 export default function InvoicePageClient() {
   const [mounted, setMounted] = useState(false);
-  const [view, setView] = useState<"invoice" | "pengajuan-job" | "rekap" | "mutasi" | "laporan">("invoice");
+  const [view, setView] = useState<"invoice" | "pengajuan-job" | "pengajuan-retail" | "rekap" | "mutasi" | "laporan">("invoice");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("__all");
   const [diposting, setDiposting] = useState("__all");
@@ -313,6 +314,7 @@ export default function InvoicePageClient() {
   const [exporting, setExporting] = useState("");
   const [creating, setCreating] = useState(false);
   const [billingRequestToOpen, setBillingRequestToOpen] = useState("");
+  const [billingRetailRequestToOpen, setBillingRetailRequestToOpen] = useState("");
   const [invoiceSource, setInvoiceSource] = useState<"project" | "retail">("project");
   const [settling, setSettling] = useState<Row | null>(null);
   const [postingTarget, setPostingTarget] = useState<Row | null>(null);
@@ -347,7 +349,8 @@ export default function InvoicePageClient() {
     const retail = params.get("createRetail") === "1";
     const legacyProjectCreate = params.get("createInvoice") === "1";
     const reviewRequestId = params.get("reviewRequestId");
-    if (!retail && !legacyProjectCreate && !reviewRequestId) return;
+    const reviewRetailRequestId = params.get("reviewRetailRequestId");
+    if (!retail && !legacyProjectCreate && !reviewRequestId && !reviewRetailRequestId) return;
     if (retail) {
       setInvoiceSource("retail");
       setInvoiceForm({ ...blankInvoice(), retail_job_id: params.get("retailJobId") ?? "" });
@@ -356,6 +359,9 @@ export default function InvoicePageClient() {
     } else if (reviewRequestId) {
       setView("pengajuan-job");
       setBillingRequestToOpen(reviewRequestId);
+    } else if (reviewRetailRequestId) {
+      setView("pengajuan-retail");
+      setBillingRetailRequestToOpen(reviewRetailRequestId);
     } else {
       // Invoice proyek hanya masuk dari pengajuan DPM per Job. Tautan lama
       // diarahkan ke antrean Billing agar tidak membuka penerbitan langsung.
@@ -366,6 +372,7 @@ export default function InvoicePageClient() {
     params.delete("terminId");
     params.delete("retailJobId");
     params.delete("reviewRequestId");
+    params.delete("reviewRetailRequestId");
     const query = params.toString();
     window.history.replaceState(window.history.state, "", `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`);
   }, [canCreate]);
@@ -549,7 +556,9 @@ export default function InvoicePageClient() {
     enabled: creating && invoiceSource === "retail",
     queryFn: async () => requestHrisApi("/api/retail/jobs?status=SIAP_DITAGIH&limit=100&page=1"),
   });
-  const retailJobRows = listRows(retailJobsQuery.data);
+  // Jalur penerbitan langsung hanya untuk order lama. Retail JLT harus masuk
+  // antrean pengajuan proforma PJU Admin agar Billing tidak melewati tahapan itu.
+  const retailJobRows = listRows(retailJobsQuery.data).filter((item) => item.mengikuti_flow_jlt !== true);
   const retailJobOptions = useMemo(
     () =>
       retailJobRows.map((item) => ({
@@ -974,6 +983,7 @@ export default function InvoicePageClient() {
   const tabs = [
     { id: "invoice" as const, label: "Daftar Invoice", count: rows.length },
     ...(canCreate ? [{ id: "pengajuan-job" as const, label: "Pengajuan Job", count: null }] : []),
+    ...(canCreate ? [{ id: "pengajuan-retail" as const, label: "Pengajuan Retail", count: null }] : []),
     { id: "rekap" as const, label: "Rekap Bulanan", count: Number(rekap?.ringkasan?.total_invoice ?? 0) },
     { id: "mutasi" as const, label: "Mutasi Bank", count: mutasiRows.length },
     { id: "laporan" as const, label: "Laporan Penerimaan", count: sptjRows.length + realisasiRows.length },
@@ -1186,6 +1196,7 @@ export default function InvoicePageClient() {
         </Card>
       )}
       {view === "pengajuan-job" && canCreate && <InvoiceRequestBillingQueue initialRequestId={billingRequestToOpen} />}
+      {view === "pengajuan-retail" && canCreate && <RetailInvoiceRequestBillingQueue initialRequestId={billingRetailRequestToOpen} />}
       {view === "rekap" && (
         <div className="space-y-4">
           <Card>

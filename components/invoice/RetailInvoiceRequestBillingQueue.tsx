@@ -1,0 +1,187 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { Check, Eye, FileCheck2, FileText, LoaderCircle, RotateCcw } from "lucide-react";
+import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/input";
+import { DataTable } from "@/components/table";
+import { Modal } from "@/components/modal/Modal";
+import { DocumentUploadField } from "@/components/common/DocumentUploadField";
+import { StatusBadge } from "@/components/common/StatusBadge";
+import { InvoiceWorkflowProgress } from "@/components/invoice/InvoiceWorkflowStatus";
+import { use_mutation } from "@/lib/api/use_mutation";
+import { use_query } from "@/lib/api/use_query";
+import { apiQueryKeys } from "@/lib/api/query-keys";
+import { apiErrorMessage, requestHrisApi } from "@/lib/hris/api";
+import { formatRupiah } from "@/lib/hris/format";
+
+type Row = Record<string, any>;
+type Action = "correction" | "proforma" | "issue";
+type TaxInvoiceChoice = "TERBIT" | "TIDAK_DIPERLUKAN";
+const today = () => new Date().toISOString().slice(0, 10);
+
+function rowsOf(value: unknown): Row[] {
+  let current: any = value;
+  for (let depth = 0; depth < 5 && current && typeof current === "object"; depth += 1) {
+    if (Array.isArray(current)) return current;
+    if (Array.isArray(current.list)) return current.list;
+    current = current.data;
+  }
+  return [];
+}
+
+function unwrap(value: unknown): Row {
+  let current: any = value;
+  for (let depth = 0; depth < 5 && current && typeof current === "object" && current.data && typeof current.data === "object"; depth += 1) current = current.data;
+  return current && typeof current === "object" ? current : {};
+}
+
+function uploadedDocumentUrl(path: string) {
+  const normalized = path.replace(/^\/+/, "").replace(/^uploads\//, "").replace(/^api\//, "");
+  const base = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "").replace(/\/$/, "");
+  return `${base}/api/${normalized.startsWith("uploaded/") ? normalized : `uploaded/${normalized}`}`;
+}
+
+export function RetailInvoiceRequestBillingQueue({ initialRequestId = "" }: { initialRequestId?: string }) {
+  const [selectedId, setSelectedId] = useState("");
+  const [action, setAction] = useState<Action | null>(null);
+  const [note, setNote] = useState("");
+  const [taxRate, setTaxRate] = useState("12");
+  const [issueDate, setIssueDate] = useState(today());
+  const [dueDate, setDueDate] = useState("");
+  const [nsfp, setNsfp] = useState("");
+  const [taxChoice, setTaxChoice] = useState<TaxInvoiceChoice>("TERBIT");
+  const [taxFile, setTaxFile] = useState<File | null>(null);
+  const [taxReason, setTaxReason] = useState("");
+  const [formError, setFormError] = useState("");
+
+  useEffect(() => { if (initialRequestId) setSelectedId(initialRequestId); }, [initialRequestId]);
+
+  const listQuery = use_query({
+    tag: "invoiceRequest",
+    method: "retailBillingQueue",
+    params: {},
+    queryFn: () => requestHrisApi("/api/keuangan/pengajuan-invoice-retail?page=1&limit=100"),
+  });
+  const detailQuery = use_query({
+    tag: "invoiceRequest",
+    method: "retailBillingDetail",
+    params: { id: selectedId },
+    enabled: Boolean(selectedId),
+    queryFn: ({ id }) => requestHrisApi(`/api/keuangan/pengajuan-invoice-retail/${encodeURIComponent(id)}`),
+  });
+  const rows = useMemo(() => rowsOf(listQuery.data), [listQuery.data]);
+  const detail = unwrap(detailQuery.data);
+  const job = detail.retail_job && typeof detail.retail_job === "object" ? detail.retail_job as Row : {};
+  const latestReport = Array.isArray(job.bukti_hasil_list) ? job.bukti_hasil_list[0] as Row | undefined : undefined;
+  const advances = Array.isArray(job.pembayaran_dimuka) ? job.pembayaran_dimuka as Row[] : [];
+  const paidGross = advances.reduce((sum, row) => sum + Number(row.nominal_bruto ?? 0), 0);
+
+  const mutation = use_mutation<unknown, Error, { action: Action; id: string }>({
+    tag: "invoiceRequest",
+    method: "retailBillingAction",
+    invalidateKeys: [apiQueryKeys.resource("invoiceRequest"), apiQueryKeys.resource("retail"), apiQueryKeys.resource("keuanganInvoiceDanSettlement")],
+    successMessage: (_data, variables) => variables.action === "correction" ? "Catatan perbaikan dikirim ke PJU Admin." : variables.action === "proforma" ? "Proforma Retail berhasil diterbitkan." : "Invoice akhir Retail berhasil diterbitkan dan uang muka direkonsiliasi.",
+    mutationFn: async ({ action: current, id }) => {
+      if (current === "correction") {
+        if (!note.trim()) throw new Error("Catatan perbaikan wajib diisi.");
+        return requestHrisApi(`/api/keuangan/pengajuan-invoice-retail/${id}/perbaikan`, { method: "POST", body: JSON.stringify({ catatan_billing: note.trim() }) });
+      }
+      if (current === "proforma") {
+        return requestHrisApi(`/api/keuangan/pengajuan-invoice-retail/${id}/proforma`, { method: "POST", body: JSON.stringify({ tarif_ppn: Number(taxRate), catatan_billing: note.trim() || undefined }) });
+      }
+      if (!issueDate) throw new Error("Tanggal terbit invoice wajib diisi.");
+      const form = new FormData();
+      form.append("tanggal_terbit", issueDate);
+      if (dueDate) form.append("tanggal_jatuh_tempo", dueDate);
+      form.append("status_faktur_pajak", taxChoice);
+      if (taxChoice === "TERBIT") {
+        if (!/^\d{17}$/.test(nsfp.trim())) throw new Error("NSFP wajib terdiri dari 17 digit angka.");
+        if (!taxFile) throw new Error("PDF Faktur Pajak wajib dilampirkan.");
+        form.append("nsfp", nsfp.trim());
+        form.append("file", taxFile);
+      } else {
+        if (!taxReason.trim()) throw new Error("Alasan Faktur Pajak tidak diperlukan wajib diisi.");
+        form.append("alasan_faktur_tidak_diperlukan", taxReason.trim());
+      }
+      return requestHrisApi(`/api/keuangan/pengajuan-invoice-retail/${id}/terbitkan`, { method: "POST", body: form });
+    },
+    onSuccess: async () => { setAction(null); setNote(""); setFormError(""); await detailQuery.refetch(); await listQuery.refetch(); },
+  });
+
+  const openAction = (next: Action) => {
+    setAction(next); setFormError(""); setNote(""); setTaxRate(String(detail.tarif_ppn ?? 12));
+    setIssueDate(today()); setDueDate(""); setNsfp(""); setTaxChoice("TERBIT"); setTaxFile(null); setTaxReason("");
+  };
+  const runAction = () => {
+    if (!selectedId || !action) return;
+    setFormError(""); mutation.mutate({ id: selectedId, action }, { onError: (cause) => setFormError(cause.message) });
+  };
+
+  const columns = [
+    { key: "job", header: "Retail Job / Pelanggan", render: (row: Row) => <span className="font-medium">{row.retail_job?.nomor_job ?? "—"} · {row.retail_job?.nama_pelanggan ?? "Pelanggan"}</span> },
+    { key: "unit", header: "Unit pelaksana", render: (row: Row) => <span>{row.retail_job?.unit_pelaksana?.nama_unit ?? "—"}</span> },
+    { key: "nilai", header: "Netto", render: (row: Row) => <span className="whitespace-nowrap font-medium tabular-nums">{formatRupiah(row.nilai_netto_idr)}</span> },
+    { key: "status", header: "Status", render: (row: Row) => <StatusBadge status={row.status === "INVOICE_TERBIT" ? "ok" : row.status === "PERLU_PERBAIKAN" ? "danger" : "warn"}>{String(row.status).replaceAll("_", " ")}</StatusBadge> },
+    { key: "aksi", header: "Aksi", render: (row: Row) => <Button size="sm" variant="outline" onClick={() => setSelectedId(String(row.id))}><Eye size={14} /> Tinjau</Button> },
+  ];
+
+  return (
+    <>
+      <section className="rounded-xl border bg-card p-4 sm:p-5">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div><h2 className="font-semibold">Antrean proforma Retail</h2><p className="mt-1 text-sm text-muted-foreground">PJU Admin mengajukan setelah LHU/LHS final. Billing menerbitkan proforma lalu invoice akhir, dengan mencocokkan pembayaran dimuka agar pelanggan tidak ditagih dua kali.</p></div>
+          <Button variant="outline" size="sm" onClick={() => void listQuery.refetch()} disabled={listQuery.isFetching}><RotateCcw size={14} className={listQuery.isFetching ? "animate-spin" : ""} /> Muat ulang</Button>
+        </div>
+        {listQuery.isError ? <div className="rounded-md border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">Antrean proforma Retail belum dapat dimuat. <button className="ml-2 underline" onClick={() => void listQuery.refetch()}>Coba lagi</button></div> : listQuery.isLoading ? <p className="py-8 text-center text-sm text-muted-foreground">Memuat antrean…</p> : <DataTable rows={rows} rowKey={(row: Row) => String(row.id)} columns={columns} searchPlaceholder="Cari nomor Job, pelanggan, atau unit…" />}
+      </section>
+
+      <Modal
+        open={Boolean(selectedId)} onClose={() => { if (!mutation.isPending) { setSelectedId(""); setAction(null); } }}
+        title="Tinjau pengajuan proforma Retail"
+        description="Periksa hasil final, nilai layanan, dan pembayaran dimuka sebelum melanjutkan dokumen tagihan."
+        size="xl" bodyClassName="space-y-3"
+        footer={<>
+          {!detailQuery.isLoading && !detailQuery.isError && detail.status === "DIAJUKAN" && <>
+            <Button variant="outline" onClick={() => openAction("correction")} disabled={mutation.isPending}><RotateCcw size={15} /> Minta perbaikan</Button>
+            <Button onClick={() => openAction("proforma")} disabled={mutation.isPending}><FileCheck2 size={15} /> Terbitkan proforma</Button>
+          </>}
+          {!detailQuery.isLoading && !detailQuery.isError && detail.status === "PROFORMA_TERBIT" && <Button onClick={() => openAction("issue")} disabled={mutation.isPending}><FileText size={15} /> Terbitkan invoice akhir</Button>}
+          <Button variant="outline" onClick={() => { setSelectedId(""); setAction(null); }} disabled={mutation.isPending}>Tutup</Button>
+        </>}
+      >
+        {detailQuery.isLoading ? <p className="py-8 text-center text-sm text-muted-foreground">Memuat detail pengajuan…</p> : detailQuery.isError ? <p className="rounded-md bg-destructive/5 p-3 text-sm text-destructive">Detail pengajuan tidak dapat dimuat.</p> : <>
+          <div className="grid gap-3 rounded-lg border bg-muted/20 p-4 sm:grid-cols-2">
+            <div><p className="text-xs text-muted-foreground">Nomor Job</p><p className="mt-1 font-medium">{job.nomor_job} · {job.nama_pelanggan}</p></div>
+            <div><p className="text-xs text-muted-foreground">Unit pelaksana</p><p className="mt-1 font-medium">{job.unit_pelaksana?.nama_unit ?? "—"}</p></div>
+            <div><p className="text-xs text-muted-foreground">Hasil teknis</p><p className="mt-1 font-medium">{latestReport?.jenis_laporan ?? (job.ada_sampel === false ? "LHS" : "LHU")} · {latestReport?.status === "FINAL_VERIFIED" ? "Final verified" : "Belum final"}{latestReport?.nomor_laporan ? ` · ${latestReport.nomor_laporan}` : ""}</p></div>
+            <div><p className="text-xs text-muted-foreground">Pelanggan / NPWP</p><p className="mt-1 font-medium">{job.client?.nama ?? job.nama_pelanggan} · {job.client?.npwp ?? job.npwp_pelanggan ?? "NPWP belum tercatat"}</p></div>
+            <div><p className="text-xs text-muted-foreground">Nilai layanan netto</p><p className="mt-1 font-medium tabular-nums">{formatRupiah(detail.nilai_netto_idr)}</p></div>
+            <div><p className="text-xs text-muted-foreground">Pembayaran dimuka (bruto)</p><p className="mt-1 font-medium tabular-nums">{formatRupiah(paidGross)} · {job.status_pembayaran_dimuka ?? "—"}</p></div>
+            <div><p className="text-xs text-muted-foreground">Proses pengajuan</p><div className="mt-1"><StatusBadge status={detail.status === "INVOICE_TERBIT" ? "ok" : detail.status === "PERLU_PERBAIKAN" ? "danger" : "warn"}>{String(detail.status).replaceAll("_", " ")}</StatusBadge></div></div>
+            <div><p className="text-xs text-muted-foreground">Diajukan oleh</p><p className="mt-1 font-medium">{detail.pengaju?.nama ?? "—"}</p></div>
+          </div>
+          <InvoiceWorkflowProgress flow="retail" status={String(detail.status)} invoiceStatus={String(detail.invoice?.status ?? "")} />
+          {detail.catatan_pemohon && <div className="rounded-md border bg-muted/20 px-3 py-2.5 text-sm"><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Catatan PJU Admin</p><p className="mt-1 whitespace-pre-wrap">{detail.catatan_pemohon}</p></div>}
+          {detail.catatan_billing && <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-950"><p className="text-xs font-semibold uppercase tracking-wide text-amber-800">Catatan Billing</p><p className="mt-1 whitespace-pre-wrap">{detail.catatan_billing}</p></div>}
+          {detail.status === "PROFORMA_TERBIT" && <section className="rounded-lg border border-sky-200 bg-sky-50 p-3 sm:p-4"><div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2 font-semibold text-sky-950"><FileText size={16} /> Proforma {detail.nomor_proforma}</div><span className="font-semibold tabular-nums">Total {formatRupiah(detail.bruto_idr)}</span></div><dl className="mt-3 grid gap-2 sm:grid-cols-3"><div className="rounded-md bg-white/70 px-3 py-2"><dt className="text-xs text-sky-800">DPP</dt><dd className="mt-0.5 font-semibold text-sky-950">{formatRupiah(detail.dpp_idr)}</dd></div><div className="rounded-md bg-white/70 px-3 py-2"><dt className="text-xs text-sky-800">PPN · {detail.tarif_ppn}%</dt><dd className="mt-0.5 font-semibold text-sky-950">{formatRupiah(detail.ppn_idr)}</dd></div><div className="rounded-md bg-white/90 px-3 py-2"><dt className="text-xs text-sky-800">Uang muka bruto</dt><dd className="mt-0.5 font-semibold text-sky-950">{formatRupiah(paidGross)}</dd></div></dl><p className="mt-2 text-xs text-sky-900">Invoice akhir hanya dapat diterbitkan jika netto, PPN, dan total bruto sama dengan uang muka tercatat.</p></section>}
+          {detail.status === "INVOICE_TERBIT" && <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-950"><div className="flex items-center gap-2 font-medium"><Check size={16} /> Invoice akhir {detail.invoice?.nomor_invoice ?? "berhasil diterbitkan"}</div><p className="mt-1">Pembayaran dimuka telah direkonsiliasi. PILT dapat melanjutkan pencatatan serah terima LHU/LHS.</p></div>}
+        </>}
+      </Modal>
+
+      <Modal open={Boolean(action)} onClose={() => !mutation.isPending && setAction(null)} title={action === "correction" ? "Minta perbaikan pengajuan" : action === "proforma" ? "Terbitkan proforma Retail" : "Terbitkan invoice akhir Retail"} description={action === "correction" ? "Tuliskan data yang harus diperbaiki PJU Admin." : action === "proforma" ? "Billing menetapkan rincian PPN berdasarkan nilai layanan." : "Terbitkan invoice akhir dan tautkan pembayaran dimuka yang sudah diterima."} size="md" bodyClassName="space-y-4" footer={<><Button variant="outline" onClick={() => setAction(null)}>Batal</Button><Button disabled={mutation.isPending} onClick={runAction}>{mutation.isPending ? <LoaderCircle size={15} className="animate-spin" /> : action === "correction" ? <RotateCcw size={15} /> : <FileCheck2 size={15} />}{action === "correction" ? "Kirim catatan" : action === "proforma" ? "Terbitkan proforma" : "Terbitkan invoice"}</Button></>}>
+        {action === "correction" && <label className="grid gap-1.5 text-sm">Catatan perbaikan *<textarea className="min-h-24 rounded-md border border-input bg-background px-3 py-2" maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Contoh: periksa nilai layanan atau dokumen laporan" /></label>}
+        {action === "proforma" && <><label className="grid gap-1.5 text-sm">Tarif PPN (%)<Input type="number" min="0" max="100" value={taxRate} onChange={(event) => setTaxRate(event.target.value)} /></label><label className="grid gap-1.5 text-sm">Catatan Billing<textarea className="min-h-20 rounded-md border border-input bg-background px-3 py-2" maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Catatan internal (opsional)" /></label></>}
+        {action === "issue" && <>
+          <div className="grid gap-3 sm:grid-cols-2"><label className="grid gap-1.5 text-sm">Tanggal terbit *<Input type="date" value={issueDate} onChange={(event) => setIssueDate(event.target.value)} /></label><label className="grid gap-1.5 text-sm">Jatuh tempo<Input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></label></div>
+          <fieldset className="space-y-2"><legend className="mb-2 text-sm font-medium">Status Faktur Pajak *</legend>
+            <label className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 ${taxChoice === "TERBIT" ? "border-primary bg-primary/5" : "border-border"}`}><input type="radio" name="retail-tax-status" checked={taxChoice === "TERBIT"} onChange={() => setTaxChoice("TERBIT")} className="mt-1" /><span><span className="block text-sm font-medium">Faktur Pajak diterbitkan</span><span className="mt-0.5 block text-xs text-muted-foreground">Masukkan NSFP dan PDF faktur pajak.</span></span></label>
+            <label className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 ${taxChoice === "TIDAK_DIPERLUKAN" ? "border-amber-300 bg-amber-50" : "border-border"}`}><input type="radio" name="retail-tax-status" checked={taxChoice === "TIDAK_DIPERLUKAN"} onChange={() => { setTaxChoice("TIDAK_DIPERLUKAN"); setNsfp(""); setTaxFile(null); }} className="mt-1" /><span><span className="block text-sm font-medium">Faktur Pajak tidak diperlukan</span><span className="mt-0.5 block text-xs text-muted-foreground">Pilih bila ada dasar pengecualian dan catat alasannya.</span></span></label>
+          </fieldset>
+          {taxChoice === "TERBIT" ? <><label className="grid gap-1.5 text-sm">NSFP *<Input inputMode="numeric" maxLength={17} value={nsfp} onChange={(event) => setNsfp(event.target.value.replace(/\D/g, ""))} placeholder="17 digit angka" /></label><DocumentUploadField label="Faktur Pajak (PDF) *" accept=".pdf" value={taxFile} onChange={setTaxFile} /></> : <label className="grid gap-1.5 text-sm">Alasan Faktur Pajak tidak diperlukan *<textarea className="min-h-24 rounded-md border border-input bg-background px-3 py-2" maxLength={500} value={taxReason} onChange={(event) => setTaxReason(event.target.value)} placeholder="Tuliskan alasan dan dasar pengecualian" /></label>}
+        </>}
+        {(formError || mutation.isError) && <p className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{formError || apiErrorMessage(mutation.error)}</p>}
+      </Modal>
+    </>
+  );
+}

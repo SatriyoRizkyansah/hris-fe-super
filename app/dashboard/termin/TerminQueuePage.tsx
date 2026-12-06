@@ -437,9 +437,25 @@ export default function TerminQueuePage() {
                         <Button size="sm" variant="outline" render={<Link href={`/dashboard/retail/${encodeURIComponent(job.id)}`} />}>
                           <Eye size={14} /> Rincian
                         </Button>
-                        <Button size="sm" render={<Link href={`/dashboard/invoice?createRetail=1&retailJobId=${encodeURIComponent(job.id)}`} />}>
-                          <FilePlus2 size={14} /> Terbitkan Invoice
-                        </Button>
+                        {job.mengikuti_flow_jlt ? (
+                          (() => {
+                            const request = Array.isArray(job.pengajuan_invoice_list) ? job.pengajuan_invoice_list[0] : null;
+                            const canReview = request && ["DIAJUKAN", "PROFORMA_TERBIT"].includes(String(request.status));
+                            return canReview ? (
+                              <Button size="sm" render={<Link href={`/dashboard/invoice?reviewRetailRequestId=${encodeURIComponent(String(request.id))}`} />}>
+                                <FilePlus2 size={14} /> Tinjau proforma
+                              </Button>
+                            ) : (
+                              <span className="self-center text-xs text-muted-foreground">
+                                {request?.status === "PERLU_PERBAIKAN" ? "Menunggu perbaikan PJU Admin" : "Menunggu pengajuan PJU Admin"}
+                              </span>
+                            );
+                          })()
+                        ) : (
+                          <Button size="sm" render={<Link href={`/dashboard/invoice?createRetail=1&retailJobId=${encodeURIComponent(job.id)}`} />}>
+                            <FilePlus2 size={14} /> Terbitkan Invoice
+                          </Button>
+                        )}
                       </div>
                     ),
                   },
