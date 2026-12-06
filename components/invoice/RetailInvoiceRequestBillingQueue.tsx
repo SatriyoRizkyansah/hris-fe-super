@@ -48,7 +48,6 @@ export function RetailInvoiceRequestBillingQueue({ initialRequestId = "" }: { in
   const [note, setNote] = useState("");
   const [taxRate, setTaxRate] = useState("12");
   const [issueDate, setIssueDate] = useState(today());
-  const [dueDate, setDueDate] = useState("");
   const [nsfp, setNsfp] = useState("");
   const [taxChoice, setTaxChoice] = useState<TaxInvoiceChoice>("TERBIT");
   const [taxFile, setTaxFile] = useState<File | null>(null);
@@ -93,7 +92,6 @@ export function RetailInvoiceRequestBillingQueue({ initialRequestId = "" }: { in
       if (!issueDate) throw new Error("Tanggal terbit invoice wajib diisi.");
       const form = new FormData();
       form.append("tanggal_terbit", issueDate);
-      if (dueDate) form.append("tanggal_jatuh_tempo", dueDate);
       form.append("status_faktur_pajak", taxChoice);
       if (taxChoice === "TERBIT") {
         if (!/^\d{17}$/.test(nsfp.trim())) throw new Error("NSFP wajib terdiri dari 17 digit angka.");
@@ -111,7 +109,7 @@ export function RetailInvoiceRequestBillingQueue({ initialRequestId = "" }: { in
 
   const openAction = (next: Action) => {
     setAction(next); setFormError(""); setNote(""); setTaxRate(String(detail.tarif_ppn ?? 12));
-    setIssueDate(today()); setDueDate(""); setNsfp(""); setTaxChoice("TERBIT"); setTaxFile(null); setTaxReason("");
+    setIssueDate(today()); setNsfp(""); setTaxChoice("TERBIT"); setTaxFile(null); setTaxReason("");
   };
   const runAction = () => {
     if (!selectedId || !action) return;
@@ -173,7 +171,7 @@ export function RetailInvoiceRequestBillingQueue({ initialRequestId = "" }: { in
         {action === "correction" && <label className="grid gap-1.5 text-sm">Catatan perbaikan *<textarea className="min-h-24 rounded-md border border-input bg-background px-3 py-2" maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Contoh: periksa nilai layanan atau dokumen laporan" /></label>}
         {action === "proforma" && <><label className="grid gap-1.5 text-sm">Tarif PPN (%)<Input type="number" min="0" max="100" value={taxRate} onChange={(event) => setTaxRate(event.target.value)} /></label><label className="grid gap-1.5 text-sm">Catatan Billing<textarea className="min-h-20 rounded-md border border-input bg-background px-3 py-2" maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Catatan internal (opsional)" /></label></>}
         {action === "issue" && <>
-          <div className="grid gap-3 sm:grid-cols-2"><label className="grid gap-1.5 text-sm">Tanggal terbit *<Input type="date" value={issueDate} onChange={(event) => setIssueDate(event.target.value)} /></label><label className="grid gap-1.5 text-sm">Jatuh tempo<Input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></label></div>
+          <label className="grid max-w-sm gap-1.5 text-sm">Tanggal terbit *<Input type="date" value={issueDate} onChange={(event) => setIssueDate(event.target.value)} /></label>
           <fieldset className="space-y-2"><legend className="mb-2 text-sm font-medium">Status Faktur Pajak *</legend>
             <label className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 ${taxChoice === "TERBIT" ? "border-primary bg-primary/5" : "border-border"}`}><input type="radio" name="retail-tax-status" checked={taxChoice === "TERBIT"} onChange={() => setTaxChoice("TERBIT")} className="mt-1" /><span><span className="block text-sm font-medium">Faktur Pajak diterbitkan</span><span className="mt-0.5 block text-xs text-muted-foreground">Masukkan NSFP dan PDF faktur pajak.</span></span></label>
             <label className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 ${taxChoice === "TIDAK_DIPERLUKAN" ? "border-amber-300 bg-amber-50" : "border-border"}`}><input type="radio" name="retail-tax-status" checked={taxChoice === "TIDAK_DIPERLUKAN"} onChange={() => { setTaxChoice("TIDAK_DIPERLUKAN"); setNsfp(""); setTaxFile(null); }} className="mt-1" /><span><span className="block text-sm font-medium">Faktur Pajak tidak diperlukan</span><span className="mt-0.5 block text-xs text-muted-foreground">Pilih bila ada dasar pengecualian dan catat alasannya.</span></span></label>

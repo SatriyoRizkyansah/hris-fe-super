@@ -793,9 +793,9 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
   ];
 
   return (
-    <main className="mx-auto w-full max-w-7xl space-y-6 px-4 py-6 md:px-8">
+    <main className="hris-page mx-auto w-full max-w-7xl space-y-6 px-4 py-6 md:px-8">
       {view !== "detail" ? (
-        <header className="flex flex-col gap-4 rounded-2xl border bg-card p-6 shadow-sm md:flex-row md:items-start md:justify-between">
+        <header className="flex flex-col gap-4 rounded-2xl border bg-white p-6 shadow-sm md:flex-row md:items-start md:justify-between">
           <div className="flex gap-4">
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
               <HeaderIcon className="h-6 w-6" />
@@ -811,7 +811,7 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
           </Button>
         </header>
       ) : selectedJob ? (
-        <header className="overflow-hidden rounded-2xl border bg-card shadow-sm">
+        <header className="pengujian-detail-header overflow-hidden rounded-2xl border bg-white shadow-sm">
           <div className="bg-gradient-to-r from-sky-50 via-white to-indigo-50/60 p-5 md:p-7">
             <div className="flex flex-col gap-5 xl:flex-row xl:items-start xl:justify-between">
               <div className="min-w-0">
@@ -877,7 +877,7 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
           </div>
         </header>
       ) : (
-        <header className="rounded-2xl border bg-card p-5 shadow-sm">
+        <header className="pengujian-detail-header rounded-2xl border bg-white p-5 shadow-sm">
           <p className="text-xs font-semibold uppercase tracking-wide text-primary">Pusat Operasional · RO biasa & RO retail</p>
           <h1 className="mt-1 text-xl font-semibold">Memuat detail Job…</h1>
         </header>
@@ -917,7 +917,7 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
             <span>{heading[view].title}</span>
             <span className="ml-auto text-muted-foreground">{queuePageMeta.total_datas ?? queueRows.length} data sesuai akses role Anda</span>
           </div>
-          <div className="flex flex-wrap items-end gap-3 rounded-xl border bg-card p-4">
+          <div className="flex flex-wrap items-end gap-3 rounded-xl border bg-white p-4 shadow-sm">
             <label className="grid gap-1 text-sm">
               Diperbarui dari
               <Input type="date" value={queueState.tanggal_dari} onChange={(event) => updateQueueState({ tanggal_dari: event.target.value, page: 1 })} className="h-10" />
@@ -932,46 +932,50 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
               </Button>
             )}
           </div>
-          <DataTable<QueueTableRow>
-            title="Daftar pekerjaan"
-            rows={queueRows}
-            rowKey={(row) => row.id}
-            columns={tableColumns}
-            searchValue={queueState.query}
-            searchPlaceholder="Cari nomor Job, kontrak/order, atau nama pelanggan"
-            onSearchChange={(query) => updateQueueState({ query, page: 1 })}
-            remoteSearch
-            filters={queueFilters}
-            filterValues={{
-              sumber: queueState.sumber,
-              unit_id: queueState.unit_id,
-              status: queueState.status,
-              jenis_laporan: queueState.jenis_laporan,
-            }}
-            onFilterChange={(field, value) => {
-              if (field === "sumber") updateQueueState({ sumber: value, page: 1 });
-              if (field === "unit_id") updateQueueState({ unit_id: value, page: 1 });
-              if (field === "status") updateQueueState({ status: value, page: 1 });
-              if (field === "jenis_laporan") updateQueueState({ jenis_laporan: value, page: 1 });
-            }}
-            pagination={{
-              page: queuePageMeta.page ?? queueState.page,
-              pageSize: queuePageMeta.limit ?? queueState.limit,
-              total: queuePageMeta.total_datas ?? queueRows.length,
-              totalPages: queuePageMeta.total_pages ?? 1,
-              onPageChange: (page) => updateQueueState({ page }),
-              onPageSizeChange: (limit) => updateQueueState({ page: 1, limit }),
-            }}
-            rowsPerPageOptions={[25, 50, 100]}
-            emptyMessage="Belum ada pekerjaan pada tahap ini."
-          />
+          <Card>
+            <CardContent className="pt-4">
+              <DataTable<QueueTableRow>
+                title="Daftar pekerjaan"
+                rows={queueRows}
+                rowKey={(row) => row.id}
+                columns={tableColumns}
+                searchValue={queueState.query}
+                searchPlaceholder="Cari nomor Job, kontrak/order, atau nama pelanggan"
+                onSearchChange={(query) => updateQueueState({ query, page: 1 })}
+                remoteSearch
+                filters={queueFilters}
+                filterValues={{
+                  sumber: queueState.sumber,
+                  unit_id: queueState.unit_id,
+                  status: queueState.status,
+                  jenis_laporan: queueState.jenis_laporan,
+                }}
+                onFilterChange={(field, value) => {
+                  if (field === "sumber") updateQueueState({ sumber: value, page: 1 });
+                  if (field === "unit_id") updateQueueState({ unit_id: value, page: 1 });
+                  if (field === "status") updateQueueState({ status: value, page: 1 });
+                  if (field === "jenis_laporan") updateQueueState({ jenis_laporan: value, page: 1 });
+                }}
+                pagination={{
+                  page: queuePageMeta.page ?? queueState.page,
+                  pageSize: queuePageMeta.limit ?? queueState.limit,
+                  total: queuePageMeta.total_datas ?? queueRows.length,
+                  totalPages: queuePageMeta.total_pages ?? 1,
+                  onPageChange: (page) => updateQueueState({ page }),
+                  onPageSizeChange: (limit) => updateQueueState({ page: 1, limit }),
+                }}
+                rowsPerPageOptions={[25, 50, 100]}
+                emptyMessage="Belum ada pekerjaan pada tahap ini."
+              />
+            </CardContent>
+          </Card>
         </section>
       )}
 
       {view === "detail" &&
         (selectedJob ? (
           <section className="space-y-4">
-            <section className="overflow-hidden rounded-2xl border bg-card shadow-sm">
+            <section className="overflow-hidden rounded-2xl border bg-white shadow-sm">
               <div className="border-b bg-sky-50/70 px-4 py-4 md:px-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
@@ -1004,7 +1008,7 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
                 )}
               </div>
             </section>
-            {detailStage === "sampel" && <details className="group overflow-hidden rounded-2xl border bg-card shadow-sm">
+            {detailStage === "sampel" && <details className="group overflow-hidden rounded-2xl border bg-white shadow-sm">
               <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 px-4 py-4 [&::-webkit-details-marker]:hidden md:px-5">
                 <div>
                   <p className="font-semibold text-slate-950">Detail perconto, tugas, dan laporan</p>
@@ -1093,7 +1097,7 @@ function DashboardSummary({ jobs, loading, role }: { jobs: Job[]; loading: boole
         {cards
           .filter((card) => card.roles.includes(role))
           .map(({ title, value, href, icon: Icon }) => (
-            <Link href={href} key={title} className="group rounded-2xl border bg-card p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
+            <Link href={href} key={title} className="group rounded-2xl border bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
               <div className="flex items-center justify-between text-sm text-muted-foreground">
                 <span>{title}</span>
                 <Icon className="h-4 w-4 text-primary" />
@@ -1200,7 +1204,7 @@ function JobCard({
   const showVerification = view === "verifikasi";
 
   return (
-    <article className={detailMode ? "space-y-4" : "rounded-2xl border bg-card p-5 shadow-sm"}>
+    <article className={detailMode ? "space-y-4" : "rounded-2xl border bg-white p-5 shadow-sm"}>
       {!detailMode && <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2">
@@ -1427,7 +1431,7 @@ function SampleIntakeCard({ group, busy, execute, compact = false }: { group: Jo
     if (compact) setShowReceiveForm(false);
   }
   return (
-    <article className={compact ? "space-y-4" : "rounded-2xl border bg-card p-5 shadow-sm"}>
+    <article className={compact ? "space-y-4" : "rounded-2xl border bg-white p-5 shadow-sm"}>
       {!compact && <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{parent.sumber === "PROYEK" ? "Proyek / kontrak" : "Order Retail"}</p>
@@ -1458,7 +1462,7 @@ function SampleIntakeCard({ group, busy, execute, compact = false }: { group: Jo
           Catat perconto baru
         </Button>
       )}
-      {receiveTarget && (!compact || showReceiveForm) && <form onSubmit={receive} className={`${compact ? "" : "mt-4"} grid items-start gap-x-4 gap-y-3 rounded-xl border bg-card p-4 md:grid-cols-2 xl:grid-cols-4`}>
+      {receiveTarget && (!compact || showReceiveForm) && <form onSubmit={receive} className={`${compact ? "" : "mt-4"} grid items-start gap-x-4 gap-y-3 rounded-xl border bg-white p-4 md:grid-cols-2 xl:grid-cols-4`}>
         <div className="md:col-span-2 xl:col-span-4">
           <h3 className="font-semibold">Catat perconto diterima</h3>
           <p className="mt-1 text-sm text-muted-foreground">Satu proyek/order dapat memiliki beberapa perconto. Setiap catatan memperoleh ID dan QR sendiri.</p>
