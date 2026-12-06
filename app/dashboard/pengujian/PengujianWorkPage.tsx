@@ -63,6 +63,14 @@ type QueueTableRow = {
 const selectControlClass = "h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40";
 const textareaControlClass = "min-h-20 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm leading-5 outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40";
 
+function reportNumberPreview(job: Job) {
+  const jenisLaporan = job.ada_sampel === true ? "LHU" : job.ada_sampel === false ? "LHS" : null;
+  const unitCode = job.unit?.kode_unit?.trim();
+  const jobNumber = job.nomor_job?.trim();
+  if (job.sumber === "RETAIL" || !jenisLaporan || !unitCode || !jobNumber) return null;
+  return `${jenisLaporan}/UNKNOWN/JOB/${unitCode.replace(/\//g, "-")}/${jobNumber.replace(/\//g, "-")}`;
+}
+
 function rowsOf(value: unknown): AnyRow[] {
   let current: any = value;
   for (let i = 0; i < 5 && current && typeof current === "object"; i += 1) {
@@ -1130,12 +1138,21 @@ function JobCard({
   const [parameter, setParameter] = useState("");
   const [method, setMethod] = useState("");
   const [analisId, setAnalisId] = useState("");
-  const [reportNumber, setReportNumber] = useState("");
   const [reportDate, setReportDate] = useState(dateToday());
   const [reportFile, setReportFile] = useState<File | null>(null);
   const allTasks: AnyRow[] = job.proses?.tugas ?? [];
   const tasks = focusTaskId ? allTasks.filter((task) => task.id === focusTaskId) : allTasks;
   const latest = job.laporan_terakhir;
+  const reportNumber = latest?.status === "PERLU_REVISI"
+    ? latest.nomor_laporan
+    : reportNumberPreview(job);
+  const reportNumberHint = latest?.status === "PERLU_REVISI"
+    ? "Nomor yang sama dipertahankan untuk versi revisi laporan ini."
+    : reportNumber
+      ? "Nomor proyek mengikuti susunan JLT. Kode program sementara UNKNOWN karena pemetaan kode program belum tersedia pada Job Keuangan."
+      : job.sumber === "RETAIL"
+        ? "Urutan nomor yyyyMM dibuat otomatis saat laporan diajukan. Kode program sementara UNKNOWN."
+        : "Nomor otomatis memerlukan kode unit dan nomor Job yang sudah ditetapkan.";
   const canMutateJob = isInTechnicalStage(job) && !jobIsTerminal(job);
 
   async function assignTask(event: FormEvent) {
@@ -1166,7 +1183,6 @@ function JobCard({
       `laporan:${job.id}`,
       () =>
         uploadHrisFile(path, reportFile, {
-          nomor_laporan: reportNumber,
           tanggal_laporan: reportDate,
         }),
       job.ada_sampel === false
@@ -1337,8 +1353,9 @@ function JobCard({
                 <p className="mt-1 text-sm text-muted-foreground">{job.ada_sampel === false ? "Jalur LHS melewati penerimaan perconto dan pembagian tugas Analis. Setelah diunggah, LHS langsung masuk ke Koordinator untuk diverifikasi." : "Jalur LHU dilanjutkan setelah semua hasil tugas Analis disetujui Laboratorium, lalu masuk checkpoint Ketua Kelompok dan verifikasi Koordinator."} Verifikasi Kepala Balai/Pimpinan dilewati saat ini.</p>
               </div>
               <label className="grid gap-1 text-sm">
-                Nomor {job.jenis_bukti_hasil} *
-                <Input required value={reportNumber} onChange={(event) => setReportNumber(event.target.value)} className="h-10" />
+                Nomor {job.jenis_bukti_hasil} · dibuat otomatis
+                <Input readOnly value={reportNumber ?? "Nomor urut dibuat saat laporan diajukan"} className="h-10 bg-muted" />
+                <span className="text-xs leading-5 text-muted-foreground">{reportNumberHint}</span>
               </label>
               <label className="grid gap-1 text-sm">
                 Tanggal laporan *
