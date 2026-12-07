@@ -2,10 +2,11 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Check, LoaderCircle, Plus, RotateCcw, Save, Send, Trash2 } from "lucide-react";
+import { Check, ChevronRight, FolderTree, LoaderCircle, Plus, RotateCcw, Save, Search, Send, Trash2 } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/input";
+import { Modal } from "@/components/modal/Modal";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { DocumentUploadField } from "@/components/common/DocumentUploadField";
 import { FilterCombobox } from "@/components/ui/filter-combobox";
@@ -15,6 +16,7 @@ import { formatRupiah } from "@/lib/hris/format";
 
 type Row = Record<string, any>;
 type QuoteLine = { tarif_retail_id: string; metode_uji_id: string; tarif_disepakati: string; jumlah: string; catatan: string };
+type TariffNode = { label: string; path: string[]; children: Map<string, TariffNode>; tariffs: Row[] };
 const blankLine = (): QuoteLine => ({ tarif_retail_id: "", metode_uji_id: "", tarif_disepakati: "", jumlah: "1", catatan: "" });
 const today = () => {
   const value = new Date();
@@ -49,6 +51,52 @@ function roleStatus(value: unknown) {
   return String(value ?? "—").replaceAll("_", " ");
 }
 
+function makeTariffTree(rows: Row[]): TariffNode[] {
+  const roots = new Map<string, TariffNode>();
+  for (const row of rows) {
+    const parts = String(row.path_layanan || row.nama_layanan || "Layanan lainnya")
+      .split(/\s*>\s*/).map((part) => part.trim()).filter(Boolean);
+    const serviceName = String(row.nama_layanan || "Layanan tanpa nama").trim();
+    if (parts[parts.length - 1] !== serviceName) parts.push(serviceName);
+    let level = roots;
+    const path: string[] = [];
+    let current: TariffNode | undefined;
+    for (const part of parts) {
+      path.push(part);
+      current = level.get(part);
+      if (!current) {
+        current = { label: part, path: [...path], children: new Map(), tariffs: [] };
+        level.set(part, current);
+      }
+      level = current.children;
+    }
+    current?.tariffs.push(row);
+  }
+  return [...roots.values()].sort((a, b) => a.label.localeCompare(b.label, "id"));
+}
+
+function findTariffNode(roots: TariffNode[], path: string[]): TariffNode | null {
+  let level = roots;
+  let current: TariffNode | undefined;
+  for (const part of path) {
+    current = level.find((node) => node.label === part);
+    if (!current) return null;
+    level = [...current.children.values()];
+  }
+  return current ?? null;
+}
+
+function countTariffs(node: TariffNode): number {
+  return node.tariffs.length + [...node.children.values()].reduce((sum, child) => sum + countTariffs(child), 0);
+}
+
+function tariffPriceLabel(tariff: Row) {
+  const minimum = Number(tariff.harga_min ?? tariff.tarif ?? 0);
+  const maximum = Number(tariff.harga_max ?? tariff.tarif ?? 0);
+  const price = minimum !== maximum ? `${formatRupiah(minimum)}–${formatRupiah(maximum)}` : formatRupiah(tariff.tarif);
+  return `${price}${tariff.satuan ? ` / ${tariff.satuan}` : ""}`;
+}
+
 async function loadActiveMethods() {
   const first = await requestHrisApi("/api/master-pengujian/referensi?jenis=METODE_UJI&status=AKTIF&page=1&limit=100");
   const totalPages = totalPagesOf(first);
@@ -72,6 +120,9 @@ export function RetailCommercialWorkflow({ job, role, onChanged }: { job: Row; r
   const [contractRef, setContractRef] = useState(String(job.referensi_kontrak ?? ""));
   const [contractFile, setContractFile] = useState<File | null>(null);
   const [requestFile, setRequestFile] = useState<File | null>(null);
+  const [tariffPickerIndex, setTariffPickerIndex] = useState<number | null>(null);
+  const [tariffSearch, setTariffSearch] = useState("");
+  const [tariffPath, setTariffPath] = useState<string[]>([]);
   const [refundTarget, setRefundTarget] = useState<string | null>(null);
   const [refundReason, setRefundReason] = useState("");
   const [error, setError] = useState("");
@@ -114,15 +165,20 @@ export function RetailCommercialWorkflow({ job, role, onChanged }: { job: Row; r
     { value: "", label: "Ikuti metode pada tarif / belum ditentukan" },
     ...methods.map((method) => ({
       value: String(method.id),
-      label: `${method.nama}${method.deskripsi ? ` · ${method.deskripsi}` : ""}${method.satuan ? ` · ${method.satuan}` : ""}${method.tahun_periode ? ` · ${method.tahun_periode}` : ""}`,
+      label: String(method.nama),
+      badges: [method.deskripsi, method.satuan, method.tahun_periode].filter(Boolean).map(String),
     })),
   ], [methods]);
   const hasDummyTariffs = tariffs.some((tariff) => String(tariff.kode ?? "").startsWith("DUMMY-DEV-"));
-  const tariffOptions = useMemo(() => tariffs.map((tariff) => ({
-    value: String(tariff.id),
-    label: `${tariff.kode} · ${tariff.nama_layanan}`,
-    badges: [`${Number(tariff.harga_min ?? tariff.tarif) !== Number(tariff.harga_max ?? tariff.tarif) ? `${formatRupiah(tariff.harga_min ?? tariff.tarif)}–${formatRupiah(tariff.harga_max ?? tariff.tarif)}` : formatRupiah(tariff.tarif)}/${tariff.satuan}`],
-  })), [tariffs]);
+  const tariffTree = useMemo(() => makeTariffTree(tariffs), [tariffs]);
+  const selectedTariffNode = useMemo(() => findTariffNode(tariffTree, tariffPath), [tariffTree, tariffPath]);
+  const matchingTariffs = useMemo(() => {
+    const query = tariffSearch.trim().toLocaleLowerCase("id-ID");
+    if (!query) return [];
+    return tariffs.filter((tariff) => `${tariff.kode ?? ""} ${tariff.nama_layanan ?? ""} ${tariff.kategori ?? ""} ${tariff.path_layanan ?? ""}`.toLocaleLowerCase("id-ID").includes(query)).slice(0, 80);
+  }, [tariffs, tariffSearch]);
+  const tariffBrowseNodes = tariffSearch.trim() ? [] : selectedTariffNode ? [...selectedTariffNode.children.values()].sort((a, b) => a.label.localeCompare(b.label, "id")) : tariffTree;
+  const tariffBrowseServices = tariffSearch.trim() ? [] : selectedTariffNode?.tariffs ?? [];
   const quoteTotal = lines.reduce((sum, line) => {
     const tariff = tariffs.find((item) => String(item.id) === line.tarif_retail_id);
     const quantity = Number(line.jumlah);
@@ -199,9 +255,20 @@ export function RetailCommercialWorkflow({ job, role, onChanged }: { job: Row; r
     await run(() => requestHrisApi(`/api/retail/pembayaran-dimuka/${paymentId}/refund/verifikasi`, { method: "POST", body: JSON.stringify({}) }));
   }
 
+  function chooseTariff(tariff: Row) {
+    if (tariffPickerIndex === null) return;
+    setLines((current) => current.map((item, row) => row === tariffPickerIndex
+      ? { ...item, tarif_retail_id: String(tariff.id), metode_uji_id: String(tariff.metode_uji_id ?? ""), tarif_disepakati: String(tariff.tarif ?? "") }
+      : item));
+    setTariffPickerIndex(null);
+    setTariffSearch("");
+    setTariffPath([]);
+  }
+
   if (!flow) return null;
 
-  return <section className="overflow-hidden rounded-2xl border bg-background shadow-sm">
+  return <>
+  <section className="overflow-hidden rounded-2xl border bg-background shadow-sm">
     <div className="border-b bg-sky-50/60 px-5 py-4 sm:px-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div><p className="text-xs font-semibold uppercase tracking-wide text-sky-800">Alur Retail baru · nilai jasa &lt; Rp50 juta</p><h2 className="mt-1 text-lg font-semibold">Validasi teknis dan pembayaran dimuka</h2><p className="mt-1 max-w-3xl text-sm text-muted-foreground">Invoice akhir menautkan penerimaan uang muka yang sudah masuk kas, tanpa mencatat penerimaan kas kedua.</p></div>
@@ -228,17 +295,23 @@ export function RetailCommercialWorkflow({ job, role, onChanged }: { job: Row; r
             const priceMin = Number(selectedTariff?.harga_min ?? selectedTariff?.tarif ?? 0);
             const priceMax = Number(selectedTariff?.harga_max ?? selectedTariff?.tarif ?? 0);
             const hasPriceRange = Boolean(selectedTariff && priceMin !== priceMax);
-            return <div key={index} className="grid min-w-0 gap-3 rounded-lg border bg-background p-3 sm:grid-cols-[minmax(0,1.4fr)_minmax(13rem,1fr)_7rem_8rem_auto]">
-            <label className="grid min-w-0 gap-1 text-xs">Tarif layanan *<FilterCombobox options={[{ value: "", label: "Pilih tarif layanan" }, ...tariffOptions]} value={line.tarif_retail_id} onValueChange={(value) => {
-              const tariff = tariffs.find((item) => String(item.id) === value);
-              setLines((current) => current.map((item, row) => row === index ? { ...item, tarif_retail_id: value, metode_uji_id: String(tariff?.metode_uji_id ?? ""), tarif_disepakati: tariff ? String(tariff.tarif ?? "") : "" } : item));
-            }} label="Tarif layanan" />{selectedTariff && <span className="text-[11px] text-muted-foreground">{selectedTariff.path_layanan || selectedTariff.kategori || ""}{hasPriceRange ? ` · Rentang ${formatRupiah(priceMin)}–${formatRupiah(priceMax)} per ${selectedTariff.satuan}` : ` · ${formatRupiah(selectedTariff.tarif)} per ${selectedTariff.satuan}`}</span>}</label>
-            <label className="grid min-w-0 gap-1 text-xs">Analisa / metode uji<FilterCombobox options={methodOptions} value={line.metode_uji_id} onValueChange={(value) => setLines((current) => current.map((item, row) => row === index ? { ...item, metode_uji_id: value } : item))} label="Analisa / metode uji" />{methodsQuery.isError && <span className="text-[11px] text-amber-700">Master metode belum dapat dimuat.</span>}</label>
-            <label className="grid min-w-0 gap-1 text-xs">Jumlah *<Input className="w-full min-w-0" type="number" min="1" step="1" value={line.jumlah} onChange={(event) => setLines((current) => current.map((item, row) => row === index ? { ...item, jumlah: event.target.value } : item))} /></label>
-            {hasPriceRange && <label className="grid min-w-0 gap-1 text-xs">Tarif disepakati *<Input className="w-full min-w-0" inputMode="numeric" value={line.tarif_disepakati} onChange={(event) => setLines((current) => current.map((item, row) => row === index ? { ...item, tarif_disepakati: event.target.value.replace(/\D/g, "") } : item))} placeholder={`${priceMin}–${priceMax}`} /><span className="text-[11px] text-muted-foreground">Harus dalam rentang master</span></label>}
-            <Button type="button" variant="ghost" size="icon" className="self-end" aria-label="Hapus rincian tarif" disabled={lines.length <= 1} onClick={() => setLines((current) => current.filter((_, row) => row !== index))}><Trash2 size={16} /></Button>
-            <label className="grid min-w-0 gap-1 text-xs sm:col-span-full">Catatan layanan<textarea className="min-h-14 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm" value={line.catatan} onChange={(event) => setLines((current) => current.map((item, row) => row === index ? { ...item, catatan: event.target.value } : item))} /></label>
-          </div>})}</div>
+            return <article key={index} className="space-y-3 rounded-xl border bg-background p-3 sm:p-4">
+              <div className="flex items-center justify-between gap-3"><p className="text-sm font-semibold">Layanan {index + 1}</p><Button type="button" variant="ghost" size="icon" aria-label="Hapus rincian tarif" disabled={lines.length <= 1} onClick={() => setLines((current) => current.filter((_, row) => row !== index))}><Trash2 size={16} /></Button></div>
+              <div className="grid gap-1.5 text-xs font-medium">Tarif layanan *
+                {selectedTariff ? <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/20 p-3">
+                  <div className="min-w-0"><p className="truncate text-sm font-semibold">{selectedTariff.nama_layanan}</p><p className="mt-1 text-xs font-normal text-muted-foreground">{selectedTariff.kode} · {selectedTariff.path_layanan || selectedTariff.kategori || "Layanan"}</p><p className="mt-1 text-xs font-medium text-foreground">{tariffPriceLabel(selectedTariff)}</p></div>
+                  <Button type="button" variant="outline" size="sm" onClick={() => { setTariffPickerIndex(index); setTariffSearch(""); setTariffPath([]); }}>Ganti layanan</Button>
+                </div> : <Button type="button" variant="outline" className="h-auto min-h-11 justify-between py-2.5 text-left" onClick={() => { setTariffPickerIndex(index); setTariffSearch(""); setTariffPath([]); }}><span className="text-muted-foreground">Pilih dari katalog layanan</span><FolderTree size={16} /></Button>}
+              </div>
+              <div className="grid min-w-0 gap-3 md:grid-cols-[minmax(0,1fr)_minmax(13rem,1.2fr)]">
+                <label className="grid min-w-0 gap-1 text-xs">Analisa / metode uji<FilterCombobox options={methodOptions} value={line.metode_uji_id} onValueChange={(value) => setLines((current) => current.map((item, row) => row === index ? { ...item, metode_uji_id: value } : item))} label="Analisa / metode uji" />{methodsQuery.isError && <span className="text-[11px] text-amber-700">Master metode belum dapat dimuat.</span>}</label>
+                <div className={`grid gap-3 ${hasPriceRange ? "sm:grid-cols-2" : "sm:grid-cols-1"}`}>
+                  <label className="grid gap-1 text-xs">Jumlah *<Input className="w-full min-w-0" type="number" min="1" step="1" value={line.jumlah} onChange={(event) => setLines((current) => current.map((item, row) => row === index ? { ...item, jumlah: event.target.value } : item))} />{selectedTariff?.satuan && <span className="text-[11px] font-normal text-muted-foreground">Satuan: {selectedTariff.satuan}</span>}</label>
+                  {hasPriceRange && <label className="grid gap-1 text-xs">Tarif disepakati *<Input className="w-full min-w-0" inputMode="numeric" value={line.tarif_disepakati} onChange={(event) => setLines((current) => current.map((item, row) => row === index ? { ...item, tarif_disepakati: event.target.value.replace(/\D/g, "") } : item))} placeholder={`${priceMin}–${priceMax}`} /><span className="text-[11px] font-normal text-muted-foreground">Rentang master: {formatRupiah(priceMin)}–{formatRupiah(priceMax)}</span></label>}
+                </div>
+              </div>
+              <label className="grid min-w-0 gap-1 text-xs">Catatan layanan<textarea className="min-h-16 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm font-normal" value={line.catatan} onChange={(event) => setLines((current) => current.map((item, row) => row === index ? { ...item, catatan: event.target.value } : item))} placeholder="Catatan khusus untuk rincian layanan (opsional)" /></label>
+            </article>})}</div>
           <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3"><Button type="button" variant="outline" size="sm" onClick={() => setLines((current) => [...current, blankLine()])}><Plus size={14} /> Tambah rincian</Button><div className="text-right text-sm"><p className="text-muted-foreground">Total sebelum pajak</p><p className="text-lg font-semibold">{formatRupiah(quoteTotal)}</p></div></div>
           <div className="flex justify-end"><Button disabled={busy || tariffsQuery.isLoading || quoteTotal <= 0 || quoteTotal >= 50_000_000} onClick={submitQuote}>{busy ? <LoaderCircle className="animate-spin" size={16} /> : <Send size={15} />} Kirim ke Ketua Kelompok</Button></div>
         </>}
@@ -296,5 +369,49 @@ export function RetailCommercialWorkflow({ job, role, onChanged }: { job: Row; r
       {paymentStatus === "LUNAS" && <Alert><AlertDescription>Uang muka telah lunas. PJU dapat memulai pekerjaan teknis. Setelah LHU/LHS final, Billing menerbitkan invoice yang langsung direkonsiliasi dengan penerimaan ini.</AlertDescription></Alert>}
       {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
     </div>
-  </section>;
+  </section>
+  <Modal
+    open={tariffPickerIndex !== null}
+    onClose={() => setTariffPickerIndex(null)}
+    title="Pilih layanan dari katalog"
+    description="Telusuri kelompok layanan secara bertahap atau cari dengan kode dan nama analisa. Setiap pilihan menampilkan satuan dan tarifnya."
+    size="xl"
+    bodyClassName="space-y-4"
+  >
+    <label className="grid gap-1.5 text-sm font-medium">Cari kode atau nama layanan
+      <div className="relative"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input className="pl-9" value={tariffSearch} onChange={(event) => setTariffSearch(event.target.value)} placeholder="Contoh: blending, viskositas, TRF-2026..." autoFocus /></div>
+    </label>
+    {tariffSearch.trim() ? (
+      <div className="space-y-2">
+        <p className="text-xs text-muted-foreground">{matchingTariffs.length ? `${matchingTariffs.length}${matchingTariffs.length === 80 ? "+" : ""} layanan ditemukan` : "Tidak ada layanan yang cocok."}</p>
+        <div className="max-h-[52dvh] space-y-2 overflow-y-auto pr-1">
+          {matchingTariffs.map((tariff) => <button key={tariff.id} type="button" onClick={() => chooseTariff(tariff)} className="flex w-full flex-wrap items-center justify-between gap-3 rounded-xl border bg-background p-3 text-left transition hover:border-primary/50 hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <span className="min-w-0"><span className="block truncate text-sm font-semibold">{tariff.nama_layanan}</span><span className="mt-1 block text-xs text-muted-foreground">{tariff.kode} · {tariff.path_layanan || tariff.kategori || "Layanan"}</span></span><span className="shrink-0 text-right"><span className="block text-sm font-semibold tabular-nums">{tariffPriceLabel(tariff)}</span><span className="text-xs text-primary">Pilih layanan</span></span>
+          </button>)}
+        </div>
+      </div>
+    ) : (
+      <>
+        <nav aria-label="Lokasi katalog layanan" className="flex flex-wrap items-center gap-1 text-xs">
+          <button type="button" className={`rounded-md px-2 py-1.5 ${tariffPath.length === 0 ? "bg-primary/10 font-semibold text-primary" : "text-muted-foreground hover:bg-muted"}`} onClick={() => setTariffPath([])}>Semua kelompok</button>
+          {tariffPath.map((part, index) => <span key={`${part}-${index}`} className="flex items-center gap-1"><ChevronRight className="size-3 text-muted-foreground" /><button type="button" className={`max-w-48 truncate rounded-md px-2 py-1.5 ${index === tariffPath.length - 1 ? "bg-primary/10 font-semibold text-primary" : "text-muted-foreground hover:bg-muted"}`} onClick={() => setTariffPath(tariffPath.slice(0, index + 1))}>{part}</button></span>)}
+        </nav>
+        <div className="grid gap-4 md:grid-cols-[minmax(14rem,0.85fr)_minmax(0,1.45fr)]">
+          <section className="min-w-0 rounded-xl border">
+            <div className="border-b bg-muted/30 px-3 py-2.5"><h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Kelompok layanan</h3></div>
+            <div className="max-h-[48dvh] space-y-1 overflow-y-auto p-2">
+              {tariffBrowseNodes.length ? tariffBrowseNodes.map((node) => <button key={node.path.join("/")} type="button" onClick={() => setTariffPath(node.path)} className="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-left text-sm hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><span className="flex min-w-0 items-center gap-2"><FolderTree className="size-4 shrink-0 text-primary" /><span className="truncate">{node.label}</span></span><span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">{countTariffs(node)}<ChevronRight className="size-3" /></span></button>) : <p className="px-3 py-4 text-sm text-muted-foreground">Tidak ada subkelompok layanan di bagian ini.</p>}
+            </div>
+          </section>
+          <section className="min-w-0 rounded-xl border">
+            <div className="border-b bg-muted/30 px-3 py-2.5"><h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Layanan yang bisa dipilih</h3></div>
+            <div className="max-h-[48dvh] space-y-2 overflow-y-auto p-2">
+              {tariffBrowseServices.length ? tariffBrowseServices.map((tariff) => <button key={tariff.id} type="button" onClick={() => chooseTariff(tariff)} className="flex w-full flex-wrap items-center justify-between gap-3 rounded-lg border bg-background p-3 text-left transition hover:border-primary/50 hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><span className="min-w-0"><span className="block truncate text-sm font-semibold">{tariff.nama_layanan}</span><span className="mt-1 block text-xs text-muted-foreground">{tariff.kode} · {tariff.satuan || "Satuan belum diisi"}</span></span><span className="shrink-0 text-right"><span className="block text-sm font-semibold tabular-nums">{tariffPriceLabel(tariff)}</span><span className="text-xs text-primary">Pilih</span></span></button>) : <div className="flex min-h-32 flex-col items-center justify-center rounded-lg border border-dashed p-5 text-center"><FolderTree className="size-5 text-muted-foreground" /><p className="mt-2 text-sm font-medium">Pilih kelompok layanan</p><p className="mt-1 text-xs text-muted-foreground">Daftar tarif akan muncul di sini setelah Anda membuka kelompok pada sisi kiri.</p></div>}
+            </div>
+          </section>
+        </div>
+      </>
+    )}
+  </Modal>
+  </>;
 }

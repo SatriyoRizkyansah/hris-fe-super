@@ -94,6 +94,15 @@ const flowSteps = [
   { title: "Serah terima hasil", role: "PILT", detail: "LHU atau LHS diserahkan setelah pembayaran lunas." },
 ];
 
+const jltRetailSteps = [
+  { title: "Susun layanan", role: "PILT / Pemtek", detail: "Pemtek memilih layanan dari katalog, mengisi jumlah dan metode bila sudah diketahui, lalu mengirim penawaran." },
+  { title: "Validasi teknis", role: "Ketua Kelompok", detail: "Ketua Kelompok meninjau ruang lingkup dan nilai penawaran sebelum pekerjaan dilanjutkan." },
+  { title: "Pembayaran dimuka", role: "Kasir PILT", detail: "Pembayaran dicatat sampai lunas. Pekerjaan teknis terbuka setelah uang muka terpenuhi." },
+  { title: "Pengujian dan laporan", role: "Laboratorium / pemeriksa teknis", detail: "Pekerjaan diselesaikan dan LHU/LHS diajukan melalui tahapan verifikasi teknis yang aktif." },
+  { title: "Proforma dan invoice", role: "PJU Admin → Billing", detail: "PJU Admin mengajukan proforma. Billing memeriksa dan menerbitkan invoice akhir dengan rekonsiliasi uang muka." },
+  { title: "Serah terima hasil", role: "PILT", detail: "Setelah tagihan selesai, PILT menyerahkan laporan hasil kepada klien dan mencatat buktinya." },
+];
+
 function currentFlowIndex(status: string, handoverRecorded: boolean, invoicePaid: boolean) {
   if (handoverRecorded) return 5;
   if (invoicePaid || ["LUNAS", "SELESAI"].includes(status)) return 4;
@@ -166,7 +175,25 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
   const advanceRequiredGross = advanceRequiredNet + advancePpn;
   const expectedReport = job.ada_sampel === false ? "LHS" : "LHU";
   const latestReport = Array.isArray(job.bukti_hasil_list) ? job.bukti_hasil_list[0] : null;
+  const latestInvoiceRequest = Array.isArray(job.pengajuan_invoice_list) ? job.pengajuan_invoice_list[0] : null;
   const resultFile = latestReport?.file_path ?? job.file_lhu;
+  const technicalStatus = String(job.status_validasi_teknis ?? "");
+  const advanceIsPaid = advanceRequiredGross > 0 && advanceReceived >= advanceRequiredGross;
+  const retailFlowIndex = handoverDocument
+    ? jltRetailSteps.length
+    : latestInvoiceRequest?.status === "INVOICE_TERBIT" || invoice.id
+      ? 5
+      : ["DIAJUKAN", "PROFORMA_TERBIT"].includes(String(latestInvoiceRequest?.status ?? "")) || status === "SIAP_DITAGIH" || latestReport?.status === "FINAL_VERIFIED"
+        ? 4
+        : latestReport && latestReport.status !== "FINAL_VERIFIED"
+          ? 3
+          : advanceIsPaid
+            ? 3
+            : ["DISETUJUI", "SUBKONTRAK"].includes(technicalStatus)
+              ? 2
+              : technicalStatus === "MENUNGGU_KETUA_KELOMPOK"
+                ? 1
+                : 0;
 
   const createExpenseMutation = use_mutation<unknown, Error, ExpenseForm>({
     tag: "retail",
@@ -372,6 +399,41 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
         </div>
       </header>
 
+      {isJltFlow && <section className="overflow-hidden rounded-2xl border bg-background shadow-sm">
+        <div className="border-b bg-sky-50/60 px-5 py-4 sm:px-6">
+          <p className="text-xs font-semibold uppercase tracking-wide text-sky-800">Panduan proses order retail</p>
+          <h2 className="mt-1 text-lg font-semibold">Urutan kerja dan penanggung jawab</h2>
+          <p className="mt-1 text-sm text-muted-foreground">Ikuti tahap dari penawaran sampai hasil diserahkan. Status berwarna menunjukkan posisi order ini sekarang.</p>
+        </div>
+        {status === "DIBATALKAN" ? <div className="p-5"><Alert variant="destructive"><AlertDescription>Order dibatalkan dan tidak dapat dilanjutkan.</AlertDescription></Alert></div> : <>
+          <ol className="grid gap-2 p-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 sm:p-5">
+            {jltRetailSteps.map((step, index) => {
+              const complete = index < retailFlowIndex;
+              const active = index === retailFlowIndex && retailFlowIndex < jltRetailSteps.length;
+              return <li key={step.title} className={`min-w-0 rounded-xl border p-3 ${active ? "border-sky-300 bg-sky-50/70 ring-1 ring-sky-200" : complete ? "border-emerald-200 bg-emerald-50/50" : "bg-muted/10"}`}>
+                <div className="flex items-center gap-2"><span className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${complete ? "bg-emerald-600 text-white" : active ? "bg-sky-700 text-white" : "bg-muted text-muted-foreground"}`}>{complete ? <Check size={13} /> : index + 1}</span><p className="min-w-0 truncate text-xs font-semibold">{step.title}</p></div>
+                <p className={`mt-2 text-[10px] font-semibold uppercase tracking-wide ${active ? "text-sky-800" : "text-muted-foreground"}`}>{step.role}</p>
+                <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">{step.detail}</p>
+                <p className={`mt-2 text-[11px] font-semibold ${complete ? "text-emerald-700" : active ? "text-sky-800" : "text-muted-foreground"}`}>{complete ? "Selesai" : active ? "Tahap saat ini" : "Berikutnya"}</p>
+              </li>;
+            })}
+          </ol>
+          <div className="border-t bg-muted/20 px-5 py-4 sm:px-6">
+            {retailFlowIndex >= jltRetailSteps.length ? <p className="text-sm font-semibold text-emerald-800">Order selesai. Laporan hasil sudah diserahkan kepada klien.</p> : <>
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Yang perlu dilakukan sekarang</p>
+              <p className="mt-1 text-sm font-semibold">{jltRetailSteps[retailFlowIndex]?.role}: {[
+                "Pilih tarif/layanan pada katalog, lengkapi jumlah, lalu kirim penawaran teknis.",
+                "Tinjau rincian layanan dan putuskan apakah penawaran disetujui atau perlu diperbaiki.",
+                "Catat pembayaran dimuka beserta bukti sampai nominal yang diwajibkan terpenuhi.",
+                `Selesaikan pengujian dan ajukan ${expectedReport} untuk pemeriksaan teknis.`,
+                latestInvoiceRequest?.status === "DIAJUKAN" ? "Tunggu pemeriksaan Billing; jika dikembalikan, PJU Admin memperbaiki dan mengirim ulang." : latestInvoiceRequest?.status === "PERLU_PERBAIKAN" ? "Billing meminta perbaikan. PJU Admin lengkapi koreksi lalu kirim ulang pengajuan proforma." : "PJU Admin ajukan proforma; Billing memeriksa dan menerbitkan invoice akhir.",
+                `Catat serah terima ${expectedReport} kepada klien setelah tagihan dinyatakan selesai.`,
+              ][retailFlowIndex]}</p>
+            </>}
+          </div>
+        </>}
+      </section>}
+
       {isJltFlow ? <RetailCommercialWorkflow job={job} role={role} onChanged={() => detail.refetch()} /> : null}
       <RetailJobEvidenceWorkflow job={job} onChanged={() => detail.refetch()} />
       {isJltFlow ? <RetailInvoiceRequestWorkflow job={job} role={role} onChanged={async () => { await detail.refetch(); }} /> : null}
@@ -481,11 +543,12 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
         ))}
       </div>
 
-      <section className="overflow-hidden rounded-2xl border bg-background shadow-sm">
-        <div className="border-b bg-muted/30 px-5 py-4 sm:px-6">
-          <h2 className="font-semibold">Informasi order dan sampel</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Identitas klien, tanda terima perconto, rincian pengujian, dan dokumen terkait.</p>
-        </div>
+      <details className="group overflow-hidden rounded-2xl border bg-background shadow-sm">
+        <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 px-5 py-4 marker:hidden [&::-webkit-details-marker]:hidden sm:px-6">
+          <span><span className="block font-semibold">Informasi order dan sampel</span><span className="mt-1 block text-sm text-muted-foreground">Identitas order, tanda terima, rincian pengujian, dan dokumen pendukung.</span></span>
+          <span className="rounded-full border bg-muted/30 px-3 py-1 text-xs font-medium">{expectedReport} · {latestReport?.nomor_laporan ?? "belum diajukan"}</span>
+        </summary>
+        <div className="border-t">
         <dl className="grid gap-x-8 px-5 py-2 sm:grid-cols-2 sm:px-6">
           {[
             ["Nomor job", job.nomor_job],
@@ -512,13 +575,15 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
             </a>
           )}
         </div>
-      </section>
-
-      <section className="overflow-hidden rounded-2xl border bg-background shadow-sm">
-        <div className="border-b bg-muted/30 px-5 py-4 sm:px-6">
-          <h2 className="font-semibold">Dokumen hasil dan serah terima</h2>
-          <p className="mt-1 text-sm text-muted-foreground">LHU/LHS final tersimpan pada alur verifikasi di atas. Serah terima hasil dicatat setelah invoice lunas.</p>
         </div>
+      </details>
+
+      <details className="group overflow-hidden rounded-2xl border bg-background shadow-sm">
+        <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 px-5 py-4 marker:hidden [&::-webkit-details-marker]:hidden sm:px-6">
+          <span><span className="block font-semibold">Dokumen hasil dan serah terima</span><span className="mt-1 block text-sm text-muted-foreground">Buka untuk melihat file laporan dan bukti penyerahan kepada klien.</span></span>
+          <span className="rounded-full border bg-muted/30 px-3 py-1 text-xs font-medium">{handoverDocument ? "Hasil diserahkan" : resultFile ? "Laporan tersedia" : "Belum ada file hasil"}</span>
+        </summary>
+        <div className="border-t">
         <div className="grid gap-3 p-4 sm:grid-cols-2 sm:p-5">
           <div className="min-w-0 rounded-xl border p-4">
             <p className="text-sm font-semibold">Laporan hasil {expectedReport}</p>
@@ -553,13 +618,15 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
             )}
           </div>
         </div>
-      </section>
-
-      <section className="overflow-hidden rounded-2xl border bg-background shadow-sm">
-        <div className="border-b bg-muted/30 px-5 py-4 sm:px-6">
-          <h2 className="font-semibold">Perconto diterima dan rincian pengujian</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Order dapat dibuat sebelum sampel tiba; PILT mencatat setiap perconto saat diterima.</p>
         </div>
+      </details>
+
+      <details className="group overflow-hidden rounded-2xl border bg-background shadow-sm">
+        <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 px-5 py-4 marker:hidden [&::-webkit-details-marker]:hidden sm:px-6">
+          <span><span className="block font-semibold">Perconto dan rincian layanan</span><span className="mt-1 block text-sm text-muted-foreground">Buka untuk memeriksa sampel yang diterima dan item layanan yang disepakati.</span></span>
+          <span className="rounded-full border bg-muted/30 px-3 py-1 text-xs font-medium">{job.ada_sampel === false ? "Tanpa sampel" : `${(job.perconto_list ?? []).length} perconto`} · {serviceItems.length} layanan</span>
+        </summary>
+        <div className="border-t">
         {job.ada_sampel !== false && (
           <div className="space-y-2 p-4 sm:p-5">
             {(job.perconto_list ?? []).length ? (job.perconto_list as Row[]).map((sample) => (
@@ -607,7 +674,8 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
         ) : (
           <div className="px-5 py-8 text-sm text-muted-foreground sm:px-6">{job.detail_perconto || "Belum ada rincian sampel yang dicatat."}</div>
         )}
-      </section>
+        </div>
+      </details>
 
       <section className="overflow-hidden rounded-2xl border bg-background shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-3 border-b bg-muted/30 px-5 py-4 sm:px-6">

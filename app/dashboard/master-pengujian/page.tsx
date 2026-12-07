@@ -6,10 +6,11 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Modal } from "@/components/modal/Modal";
+import { Modal, ModalSection } from "@/components/modal/Modal";
 import { EmptyData } from "@/components/loading/EmptyData";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { DataTable } from "@/components/table/DataTable";
+import { FilterCombobox } from "@/components/ui/filter-combobox";
 import { useCurrentUser } from "@/lib/api/hooks";
 import { apiErrorMessage, requestHrisApi } from "@/lib/hris/api";
 import { use_query } from "@/lib/api/use_query";
@@ -103,7 +104,6 @@ export default function MasterPengujianPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [memberGroup, setMemberGroup] = useState<Row | null>(null);
   const [memberId, setMemberId] = useState("");
-  const [memberSearch, setMemberSearch] = useState("");
   const [memberRole, setMemberRole] = useState("ANGGOTA");
   const [draft, setDraft] = useState<Draft>(blankDraft());
   const [error, setError] = useState("");
@@ -169,7 +169,6 @@ export default function MasterPengujianPage() {
   const tariffs = rowsOf(tariffsQuery.data);
   const ppRows = rowsOf(ppQuery.data);
   const people = rowsOf(peopleQuery.data);
-  const filteredPeople = people.filter((person) => `${person.nama} ${person.kode_personel || ""} ${person.nip_nik || ""} ${person.unit_kerja?.kode_unit || ""} ${person.unit_kerja?.nama_unit || ""}`.toLocaleLowerCase("id-ID").includes(memberSearch.trim().toLocaleLowerCase("id-ID")));
 
   function openForm(row?: Row) {
     const value = blankDraft();
@@ -242,7 +241,6 @@ export default function MasterPengujianPage() {
       await requestHrisApi("/api/master-pengujian/kelompok/" + memberGroup.id + "/anggota", { method: "POST", body: JSON.stringify({ pegawai_id: memberId, peran: memberRole }) });
       setMemberGroup(null);
       setMemberId("");
-      setMemberSearch("");
       await list.refetch();
     } catch (cause) {
       setError(apiErrorMessage(cause));
@@ -287,14 +285,12 @@ export default function MasterPengujianPage() {
   const relation = (name: string, label: string, options: Row[], labelOf: (row: Row) => string) => (
     <label key={name} className="grid min-w-0 gap-1 text-sm">
       {label}
-      <select className="h-10 w-full rounded-md border border-input bg-background px-3" value={String(draft[name] ?? "")} onChange={(event) => setDraft((current) => ({ ...current, [name]: event.target.value }))}>
-        <option value="">Belum dipetakan</option>
-        {options.map((row) => (
-          <option key={row.id} value={row.id}>
-            {labelOf(row)}
-          </option>
-        ))}
-      </select>
+      <FilterCombobox
+        options={[{ value: "", label: "Belum dipetakan" }, ...options.map((row) => ({ value: String(row.id), label: labelOf(row) }))]}
+        value={String(draft[name] ?? "")}
+        onValueChange={(value) => setDraft((current) => ({ ...current, [name]: value }))}
+        label={label}
+      />
     </label>
   );
   const statusField = ["KELOMPOK", "LABORATORIUM", "TARIF"].includes(kind) ? (
@@ -304,11 +300,12 @@ export default function MasterPengujianPage() {
   ) : (
     <label className="grid gap-1 text-sm">
       Status
-      <select className="h-10 rounded-md border bg-background px-3" value={String(draft.status)} onChange={(event) => setDraft((current) => ({ ...current, status: event.target.value }))}>
-        <option value="AKTIF">Aktif</option>
-        <option value="NONAKTIF">Nonaktif</option>
-        <option value="DRAFT">Draft</option>
-      </select>
+      <FilterCombobox
+        options={[{ value: "AKTIF", label: "Aktif" }, { value: "NONAKTIF", label: "Nonaktif" }, { value: "DRAFT", label: "Draft" }]}
+        value={String(draft.status)}
+        onValueChange={(value) => setDraft((current) => ({ ...current, status: value }))}
+        label="Status"
+      />
     </label>
   );
 
@@ -714,86 +711,59 @@ export default function MasterPengujianPage() {
           </>
         }
       >
-        <div className="grid gap-3 sm:grid-cols-2">
-          {["KELOMPOK", "LABORATORIUM", "PERCONTO", "METODE_UJI", "TARIF", "PP_TARIF"].includes(kind) && field("kode", "Kode", "text")}
-          {kind === "MAPPING_PENGUJIAN" ? field("nama_pengujian", "Nama pengujian", "text") : field("nama", kind === "TARIF" ? "Nama layanan" : kind === "PP_TARIF" ? "Nama dasar tarif" : kind === "METODE_UJI" ? "Nama analisa" : "Nama", "text")}
-          {["KELOMPOK", "LABORATORIUM", "PERCONTO", "METODE_UJI", "TARIF", "MAPPING_PENGUJIAN"].includes(kind) && field("tahun_periode", "Periode", "number")}
-          {kind === "KELOMPOK" && (
+        <div className="space-y-4">
+          {kind === "MAPPING_PENGUJIAN" ? (
             <>
-              {relation("unit_kerja_id", "Unit kerja", units, (row) => row.kode_unit + " · " + row.nama_unit)}
-              {field("deskripsi", "Keterangan kelompok", "text", true)}
-            </>
-          )}
-          {kind === "LABORATORIUM" && (
-            <>
-              {relation("unit_kerja_id", "Unit Keuangan", units, (row) => row.kode_unit + " · " + row.nama_unit)}
-              {relation("kelompok_id", "Kelompok Pengujian", groups, (row) => row.kode + " · " + row.nama)}
-            </>
-          )}
-          {kind === "PERCONTO" && (
-            <>
-              {field("sifat", "Sifat / karakter perconto", "text", true)}
-              <label className="grid gap-1 text-sm">
-                Jenis
-                <select className="h-10 rounded-md border bg-background px-3" value={String(draft.jenis_perconto)} onChange={(event) => setDraft((current) => ({ ...current, jenis_perconto: event.target.value }))}>
-                  <option value="PERCONTO">Perconto</option>
-                  <option value="ALAT">Alat</option>
-                </select>
-              </label>
-            </>
-          )}
-          {kind === "METODE_UJI" && (
-            <>
-              {field("deskripsi", "Metode uji", "text")}
-              {field("satuan", "Satuan")}
-            </>
-          )}
-          {kind === "TARIF" && (
-            <>
-              {field("kategori", "Kategori")}
-              {field("path_layanan", "Hierarki layanan", "text", true)}
-              {field("parameter_uji", "Parameter uji")}
-              {field("metode_uji", "Metode uji (teks)")}
-              {field("satuan", "Satuan")}
-              {field("tarif", "Tarif acuan", "number")}
-              {field("harga_min", "Harga minimum", "number")}
-              {field("harga_max", "Harga maksimum", "number")}
-              {relation("metode_uji_id", "Metode uji master", methods, (row) => (row.kode ? row.kode + " · " : "") + row.nama)}
-              {relation("pp_tarif_id", "Dasar tarif / PP", ppRows, (row) => (row.kode || "PP") + " · " + row.nama)}
-              {relation("unit_kerja_id", "Unit kerja", units, (row) => row.kode_unit + " · " + row.nama_unit)}
-            </>
-          )}
-          {kind === "PP_TARIF" && (
-            <>
-              {field("dokumen", "Dokumen dasar tarif")}
-              {field("tahun_berlaku", "Tahun berlaku", "number")}
-              {field("satuan", "Satuan")}
-              {field("harga_min", "Tarif minimum", "number")}
-              {field("harga_max", "Tarif maksimum", "number")}
-            </>
-          )}
-          {kind === "MAPPING_PENGUJIAN" && (
-            <>
-              {field("bidang", "Bidang")}
-              {textArea("kelompok_layanan", "Kelompok layanan", true)}
-              {textArea("jasa_laboratorium", "Layanan laboratorium", true)}
-              {textArea("bahan_produk", "Bahan / produk", true)}
-              {textArea("metode", "Metode", true)}
-              <details className="sm:col-span-2 rounded-lg border px-3 py-2">
-                <summary className="cursor-pointer text-sm font-medium">
-                  Relasi ke master lain <span className="font-normal text-muted-foreground">(opsional)</span>
-                </summary>
-                <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <ModalSection title="Identitas mapping" description="Beri nama pengujian dan konteks bidangnya agar mudah ditemukan." className="p-4">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {field("nama_pengujian", "Nama pengujian *", "text", true)}
+                  {field("bidang", "Bidang")}
+                  {field("tahun_periode", "Periode", "number")}
+                </div>
+              </ModalSection>
+              <ModalSection title="Ruang lingkup teknis" description="Catat layanan, bahan/produk, dan metode yang terkait dengan pengujian ini." className="p-4">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {textArea("kelompok_layanan", "Kelompok layanan", true)}
+                  {textArea("jasa_laboratorium", "Layanan laboratorium", true)}
+                  {textArea("bahan_produk", "Bahan / produk", true)}
+                  {textArea("metode", "Metode", true)}
+                </div>
+              </ModalSection>
+              <ModalSection title="Relasi referensi" description="Hubungkan dengan master yang sudah tersedia. Relasi bersifat opsional." className="p-4">
+                <div className="grid gap-3 sm:grid-cols-2">
                   {relation("unit_kerja_id", "Unit kerja", units, (row) => row.kode_unit + " · " + row.nama_unit)}
                   {relation("kelompok_id", "Kelompok pengujian", groups, (row) => row.kode + " · " + row.nama)}
-                  {relation("perconto_id", "Perconto", samples, (row) => row.kode + " · " + row.nama)}
+                  {relation("perconto_id", "Jenis perconto", samples, (row) => row.kode + " · " + row.nama)}
                   {relation("metode_uji_id", "Metode uji", methods, (row) => (row.kode ? row.kode + " · " : "") + row.nama)}
                   {relation("tarif_retail_id", "Tarif layanan", tariffs, (row) => row.kode + " · " + row.nama_layanan)}
                 </div>
-              </details>
+              </ModalSection>
+            </>
+          ) : (
+            <>
+              <ModalSection title="Identitas referensi" description="Informasi utama yang tampil pada daftar master." className="p-4">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {["KELOMPOK", "LABORATORIUM", "PERCONTO", "METODE_UJI", "TARIF", "PP_TARIF"].includes(kind) && field("kode", "Kode *")}
+                  {field("nama", kind === "TARIF" ? "Nama layanan *" : kind === "PP_TARIF" ? "Nama dasar tarif *" : kind === "METODE_UJI" ? "Nama analisa *" : "Nama *", "text", kind === "PP_TARIF")}
+                  {["KELOMPOK", "LABORATORIUM", "PERCONTO", "METODE_UJI", "TARIF"].includes(kind) && field("tahun_periode", "Periode", "number")}
+                </div>
+              </ModalSection>
+
+              {kind === "KELOMPOK" && <ModalSection title="Penempatan kelompok" description="Tentukan unit kerja induk kelompok." className="p-4"><div className="grid gap-3 sm:grid-cols-2">{relation("unit_kerja_id", "Unit kerja", units, (row) => row.kode_unit + " · " + row.nama_unit)}{field("deskripsi", "Keterangan kelompok")}</div></ModalSection>}
+              {kind === "LABORATORIUM" && <ModalSection title="Penempatan laboratorium" description="Pilih unit kerja dan kelompok yang menaungi laboratorium ini." className="p-4"><div className="grid gap-3 sm:grid-cols-2">{relation("unit_kerja_id", "Unit kerja", units, (row) => row.kode_unit + " · " + row.nama_unit)}{relation("kelompok_id", "Kelompok pengujian", groups, (row) => row.kode + " · " + row.nama)}</div></ModalSection>}
+              {kind === "PERCONTO" && <ModalSection title="Karakter perconto" description="Isi sifat dan jenis bahan atau alat yang dicatat." className="p-4"><div className="grid gap-3 sm:grid-cols-2">{field("sifat", "Sifat / karakter", "text", true)}<label className="grid gap-1 text-sm">Jenis<FilterCombobox options={[{ value: "PERCONTO", label: "Perconto" }, { value: "ALAT", label: "Alat" }]} value={String(draft.jenis_perconto)} onValueChange={(value) => setDraft((current) => ({ ...current, jenis_perconto: value }))} label="Jenis perconto" /></label></div></ModalSection>}
+              {kind === "METODE_UJI" && <ModalSection title="Detail metode" description="Nama analisa menjadi pilihan utama; lengkapi metode dan satuannya bila diketahui." className="p-4"><div className="grid gap-3 sm:grid-cols-2">{field("deskripsi", "Metode uji", "text", true)}{field("satuan", "Satuan")}</div></ModalSection>}
+              {kind === "TARIF" && <>
+                <ModalSection title="Struktur layanan" description="Gunakan kategori dan jalur hierarki untuk membantu pengguna menemukan layanan." className="p-4"><div className="grid gap-3 sm:grid-cols-2">{field("kategori", "Kategori")}{field("path_layanan", "Jalur layanan", "text", true)}{field("parameter_uji", "Parameter uji")}{field("metode_uji", "Metode uji (teks)")}{field("satuan", "Satuan")}</div></ModalSection>
+                <ModalSection title="Tarif dan pemetaan" description="Atur nilai tarif serta relasi referensi yang tersedia." className="p-4"><div className="grid gap-3 sm:grid-cols-2">{field("tarif", "Tarif acuan", "number")}{field("harga_min", "Harga minimum", "number")}{field("harga_max", "Harga maksimum", "number")}{relation("metode_uji_id", "Metode uji master", methods, (row) => (row.kode ? row.kode + " · " : "") + row.nama)}{relation("pp_tarif_id", "Dasar tarif / PP", ppRows, (row) => (row.kode || "PP") + " · " + row.nama)}{relation("unit_kerja_id", "Unit kerja", units, (row) => row.kode_unit + " · " + row.nama_unit)}</div></ModalSection>
+              </>}
+              {kind === "PP_TARIF" && <ModalSection title="Dasar dan rentang tarif" description="Catat dokumen hukum, masa berlaku, dan rentang nilai yang mengacu padanya." className="p-4"><div className="grid gap-3 sm:grid-cols-2">{field("dokumen", "Dokumen dasar tarif", "text", true)}{field("tahun_berlaku", "Tahun berlaku", "number")}{field("satuan", "Satuan")}{field("harga_min", "Tarif minimum", "number")}{field("harga_max", "Tarif maksimum", "number")}</div></ModalSection>}
             </>
           )}
-          {statusField}
+
+          <ModalSection title="Status referensi" description="Data nonaktif tetap tersimpan dan tidak tersedia untuk pilihan transaksi." className="p-4">
+            {statusField}
+          </ModalSection>
         </div>
         {error && (
           <Alert variant="destructive">
@@ -819,65 +789,64 @@ export default function MasterPengujianPage() {
           </>
         }
       >
-        <div className="grid gap-3 sm:grid-cols-[1fr_10rem]">
-          <div className="grid gap-1.5 text-sm">
-            <label htmlFor="kelompok-personel-search">Cari personel aktif</label>
-            <Input id="kelompok-personel-search" className="h-9" value={memberSearch} onChange={(event) => setMemberSearch(event.target.value)} placeholder="Nama, kode, atau unit kerja" />
-            <select className="h-10 rounded-md border bg-background px-3" value={memberId} onChange={(event) => setMemberId(event.target.value)}>
-              <option value="">Pilih personel</option>
-              {filteredPeople.map((person) => (
-                <option key={person.id} value={person.id}>
-                  {person.nama} · {person.kode_personel || person.nip_nik || "Tanpa kode"}{person.unit_kerja?.kode_unit ? ` · ${person.unit_kerja.kode_unit}` : ""}
-                </option>
-              ))}
-            </select>
-          </div>
-          <label className="grid gap-1 text-sm">
-            Peran
-            <select className="h-10 rounded-md border bg-background px-3" value={memberRole} onChange={(event) => setMemberRole(event.target.value)}>
-              <option value="ANGGOTA">Anggota</option>
-              <option value="KETUA">Ketua</option>
-            </select>
-          </label>
-        </div>
-        <div className="divide-y rounded-lg border">
-          {(activeMemberGroup?.anggota ?? []).map((member: Row) => (
-            <div key={member.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
-              <div>
-                <p className="font-medium">{member.pegawai?.nama || member.user?.nama || "Pegawai"}</p>
-                <p className="text-xs text-muted-foreground">
-                  {member.peran} · {member.status_aktif} · {member.pegawai?.unit_kerja?.nama_unit || member.pegawai?.kode_personel || member.user?.email || "Akun aplikasi"}
-                </p>
-              </div>
-              {member.status_aktif === "AKTIF" && (
-                <div className="flex gap-2">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={member.peran === "KETUA"}
-                    onClick={() => {
-                      if (activeMemberGroup) void changeMember(activeMemberGroup.id, member.id, { peran: "KETUA" });
-                    }}
-                  >
-                    Jadikan Ketua
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => {
-                      if (activeMemberGroup) void changeMember(activeMemberGroup.id, member.id, { aktif: false });
-                    }}
-                  >
-                    Nonaktifkan
-                  </Button>
-                </div>
-              )}
+        <div className="space-y-4">
+          <ModalSection title="Tambahkan personel" description="Cari nama, kode pegawai, atau unit. Penetapan ini mengatur keanggotaan kelompok di aplikasi Keuangan." className="p-4">
+            <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_13rem]">
+              <label className="grid min-w-0 gap-1 text-sm">
+                Personel aktif
+                <FilterCombobox
+                  options={[
+                    { value: "", label: "Pilih personel" },
+                    ...people.map((person) => ({
+                      value: String(person.id),
+                      label: `${person.nama} · ${person.kode_personel || person.nip_nik || "Tanpa kode"}`,
+                      badges: [person.unit_kerja?.kode_unit, person.unit_kerja?.nama_unit].filter(Boolean).map(String),
+                    })),
+                  ]}
+                  value={memberId}
+                  onValueChange={setMemberId}
+                  label="Pilih personel"
+                />
+              </label>
+              <label className="grid gap-1 text-sm">
+                Peran dalam kelompok
+                <FilterCombobox
+                  options={[{ value: "ANGGOTA", label: "Anggota" }, { value: "KETUA", label: "Ketua" }]}
+                  value={memberRole}
+                  onValueChange={setMemberRole}
+                  label="Pilih peran"
+                />
+              </label>
             </div>
-          ))}
-          {(activeMemberGroup?.anggota ?? []).length === 0 && <p className="p-3 text-sm text-muted-foreground">Belum ada anggota yang tercatat.</p>}
+            {peopleQuery.isLoading && <p className="mt-2 text-xs text-muted-foreground">Memuat direktori personel aktif...</p>}
+            {!peopleQuery.isLoading && people.length === 0 && <p className="mt-2 text-xs text-amber-700">Direktori personel kosong atau belum dapat dimuat.</p>}
+          </ModalSection>
+          <ModalSection title={`Anggota tercatat · ${(activeMemberGroup?.anggota ?? []).length}`} description="Periksa ketua dan anggota aktif kelompok ini." className="p-4">
+            <div className="divide-y overflow-hidden rounded-lg border bg-background">
+              {(activeMemberGroup?.anggota ?? []).map((member: Row) => (
+                <div key={member.id} className="flex flex-wrap items-center justify-between gap-3 p-3 text-sm">
+                  <div className="min-w-0">
+                    <p className="truncate font-medium">{member.pegawai?.nama || member.user?.nama || "Pegawai"}</p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {member.peran === "KETUA" ? "Ketua kelompok" : "Anggota"} · {member.status_aktif} · {member.pegawai?.unit_kerja?.nama_unit || member.pegawai?.kode_personel || member.user?.email || "Akun aplikasi"}
+                    </p>
+                  </div>
+                  {member.status_aktif === "AKTIF" && (
+                    <div className="flex shrink-0 gap-2">
+                      <Button size="sm" variant="outline" disabled={member.peran === "KETUA"} onClick={() => { if (activeMemberGroup) void changeMember(activeMemberGroup.id, member.id, { peran: "KETUA" }); }}>
+                        Jadikan Ketua
+                      </Button>
+                      <Button size="sm" variant="outline" onClick={() => { if (activeMemberGroup) void changeMember(activeMemberGroup.id, member.id, { aktif: false }); }}>
+                        Nonaktifkan
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              ))}
+              {(activeMemberGroup?.anggota ?? []).length === 0 && <p className="p-4 text-center text-sm text-muted-foreground">Belum ada anggota yang tercatat.</p>}
+            </div>
+          </ModalSection>
         </div>
-        {peopleQuery.isLoading && <p className="text-sm text-muted-foreground">Memuat direktori personel aktif...</p>}
-        {!peopleQuery.isLoading && filteredPeople.length === 0 && <p className="text-sm text-muted-foreground">Tidak ada personel aktif yang sesuai dengan pencarian.</p>}
       </Modal>
     </section>
   );

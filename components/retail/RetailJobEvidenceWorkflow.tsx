@@ -103,7 +103,7 @@ export function RetailJobEvidenceWorkflow({ job, onChanged }: { job: Row; onChan
     <section className="overflow-hidden rounded-2xl border bg-background shadow-sm">
       <div className="border-b bg-muted/30 px-5 py-4 sm:px-6">
         <h2 className="font-semibold">Alur laporan hasil {expected}</h2>
-        <p className="mt-1 text-sm text-muted-foreground">Laporan teknis disusun Laboratorium, diperiksa Ketua Kelompok dan Koordinator, lalu disahkan Pimpinan sebelum Job masuk ke antrean Billing.</p>
+        <p className="mt-1 text-sm text-muted-foreground">Laboratorium menyusun laporan, Ketua Kelompok melakukan checkpoint, lalu Koordinator meninjau L1. Persetujuan Pimpinan (L2) saat ini tidak diwajibkan; laporan berstatus final verified membuka antrean Billing.</p>
       </div>
       <div className="space-y-4 p-4 sm:p-5">
         {error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">{error}</p>}
