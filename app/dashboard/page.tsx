@@ -7,7 +7,6 @@ import {
   ArrowDownRight,
   ArrowRight,
   ArrowUpRight,
-  Banknote,
   BriefcaseBusiness,
   Building2,
   CircleDollarSign,
@@ -139,7 +138,6 @@ export default function DashboardPage() {
   const projectIncome = Number(cashFlow.penerimaan_proyek_tahun_ini) || 0;
   const retailIncome = Number(cashFlow.penerimaan_retail_tahun_ini) || 0;
   const outgoing = Number(cashFlow.pengeluaran_tahun_ini) || 0;
-  const salaryAllocation = Number(cashFlow.alokasi_gaji_tahun_ini) || 0;
   const receivables = Number(cashFlow.piutang_invoice) || 0;
   const netFlow = incoming - outgoing;
 
@@ -157,13 +155,6 @@ export default function DashboardPage() {
       detail: "Pengeluaran dari ledger RO dan operasional",
       icon: ArrowUpRight,
       tone: "amber",
-    },
-    {
-      label: "Alokasi gaji",
-      value: money(salaryAllocation),
-      detail: "Alokasi aktif pada tahun fiskal ini",
-      icon: Banknote,
-      tone: "blue",
     },
     {
       label: "Saldo dana aktif",
@@ -279,7 +270,7 @@ export default function DashboardPage() {
       ) : (
         <>
 
-      <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">
         {figures.map(({ label, value, detail, icon: Icon, tone }) => (
           <Card key={label} className="finance-kpi-card">
             <CardContent className="p-5" style={{ padding: "21px 22px 19px" }}>

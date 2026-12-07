@@ -54,63 +54,54 @@ export interface UnitKerjaRingkasDto {
 
 export interface PegawaiItemDto {
   id: string;
-  nip_nik: string;
+  nip_nik?: object | null;
+  kode_personel?: object | null;
   nama: string;
-  tipe_pegawai: string;
+  tipe_pegawai?: object | null;
   jabatan?: object | null;
   email?: object | null;
   telepon?: object | null;
-  /** @format date-time */
-  tanggal_mulai: string;
+  tanggal_mulai?: object | null;
   status_aktif: string;
   bidang_keahlian?: object | null;
   kontrak_mulai?: object | null;
   kontrak_selesai?: object | null;
   ta_kategori?: string;
-  gaji_bulanan?: object | null;
+  fungsi?: object | null;
+  kode_fungsi?: object | null;
+  nama_laboratorium?: object | null;
+  status_kepegawaian?: object | null;
   unit_kerja?: UnitKerjaRingkasDto | null;
   /** @format date-time */
   created_at?: string;
   /** @format date-time */
   updated_at?: string;
-}
-
-export interface SkRiwayatItemDto {
-  id: string;
-  nomor_sk: string;
-  /** @format date-time */
-  tanggal_sk: string;
-  /** @format date-time */
-  tanggal_efektif: string;
-  tanggal_selesai?: object | null;
-  jabatan?: object | null;
-  file_sk?: object | null;
-  status_aktif: string;
-  unit_kerja?: UnitKerjaRingkasDto;
 }
 
 export interface PegawaiDetailDto {
   id: string;
-  nip_nik: string;
+  nip_nik?: object | null;
+  kode_personel?: object | null;
   nama: string;
-  tipe_pegawai: string;
+  tipe_pegawai?: object | null;
   jabatan?: object | null;
   email?: object | null;
   telepon?: object | null;
-  /** @format date-time */
-  tanggal_mulai: string;
+  tanggal_mulai?: object | null;
   status_aktif: string;
   bidang_keahlian?: object | null;
   kontrak_mulai?: object | null;
   kontrak_selesai?: object | null;
   ta_kategori?: string;
-  gaji_bulanan?: object | null;
+  fungsi?: object | null;
+  kode_fungsi?: object | null;
+  nama_laboratorium?: object | null;
+  status_kepegawaian?: object | null;
   unit_kerja?: UnitKerjaRingkasDto | null;
   /** @format date-time */
   created_at?: string;
   /** @format date-time */
   updated_at?: string;
-  riwayat_sk: SkRiwayatItemDto[];
 }
 
 export interface StandartResponseCreate {
@@ -122,11 +113,12 @@ export interface StandartResponseCreate {
 
 export interface CreatePegawaiDto {
   /** @example "197001011990031001" */
-  nip_nik: string;
+  nip_nik?: object;
+  /** @example "PERSONEL-001" */
+  kode_personel?: object;
   /** @example "Budi Santoso" */
   nama: string;
-  /** @example "TA" */
-  tipe_pegawai: "PNS" | "ASN" | "OUTSOURCING" | "TA";
+  tipe_pegawai?: "PNS" | "ASN" | "OUTSOURCING" | "TA";
   /** @example "Analis Migas" */
   jabatan?: string;
   /** @example "budi@lemigas.esdm.go.id" */
@@ -134,7 +126,7 @@ export interface CreatePegawaiDto {
   /** @example "081234567890" */
   telepon?: string;
   /** @example "2024-01-01" */
-  tanggal_mulai: string;
+  tanggal_mulai?: string;
   /** @default "AKTIF" */
   status_aktif?: "AKTIF" | "NONAKTIF";
   /** @example "Geofisika" */
@@ -148,11 +140,18 @@ export interface CreatePegawaiDto {
    * @default "BIASA"
    */
   ta_kategori?: "BIASA" | "RO";
+  unit_kerja_id?: object;
+  fungsi?: object;
+  kode_fungsi?: object;
+  nama_laboratorium?: object;
+  status_kepegawaian?: object;
 }
 
 export interface UpdatePegawaiDto {
   /** @example "Budi Santoso" */
   nama?: string;
+  nip_nik?: object;
+  kode_personel?: object;
   tipe_pegawai?: "PNS" | "ASN" | "OUTSOURCING" | "TA";
   /** @example "Analis Migas" */
   jabatan?: string;
@@ -168,11 +167,19 @@ export interface UpdatePegawaiDto {
   /** @example "2026-12-31" */
   kontrak_selesai?: string;
   ta_kategori?: "BIASA" | "RO";
+  unit_kerja_id?: object;
+  fungsi?: object;
+  kode_fungsi?: object;
+  nama_laboratorium?: object;
+  status_kepegawaian?: object;
+  tanggal_mulai?: object;
 }
 
 export interface UnitKerjaItemDto {
   id: string;
   kode_unit: string;
+  tahun_periode?: object | null;
+  program_nama?: "BU" | null;
   /** Kode DPM BLU */
   kode_dpm?: object | null;
   nama_unit: string;
@@ -193,6 +200,8 @@ export interface UnitKerjaItemDto {
 export interface UnitKerjaTreeNodeDto {
   id: string;
   kode_unit: string;
+  tahun_periode?: object | null;
+  program_nama?: "BU" | null;
   /** Kode DPM BLU */
   kode_dpm?: object | null;
   nama_unit: string;
@@ -205,6 +214,13 @@ export interface UnitKerjaTreeNodeDto {
 export interface CreateUnitKerjaDto {
   /** @example "KOOR-01" */
   kode_unit: string;
+  /**
+   * Periode versi unit kerja
+   * @example 2026
+   */
+  tahun_periode?: number;
+  /** @example "BU" */
+  program_nama?: "BU";
   /** @example "Koordinator Sumber Daya Manusia" */
   nama_unit: string;
   /** @example "KOORDINATOR" */
@@ -224,6 +240,7 @@ export interface UpdateUnitKerjaDto {
   id_kepala_unit?: string;
   deskripsi?: string;
   status_aktif?: "AKTIF" | "NONAKTIF";
+  program_nama?: "BU" | null;
 }
 
 export interface ProyekUnitDto {
@@ -270,6 +287,19 @@ export interface ProyekJobDto {
     | "DOMINAN_LAB"
     | "DOMINAN_STUDI"
     | null;
+  ada_sampel?: object | null;
+  termin_alokasi_list?: object[];
+  /** Hak penyusunan dan pengajuan LHU/LHS Job */
+  can_upload_bukti_hasil?: boolean;
+  /** Hak checkpoint Ketua Kelompok Pengujian */
+  can_checkpoint_bukti_hasil?: boolean;
+  /** Hak review teknis L1 oleh Koordinator */
+  can_review_l1_bukti_hasil?: boolean;
+  /** Hak persetujuan final L2 oleh Pimpinan */
+  can_review_l2_bukti_hasil?: boolean;
+  status_pelaksanaan?: string;
+  /** Riwayat versi dan verifikasi LHU/LHS Job */
+  bukti_hasil_list?: object[];
   ro_list?: ProyekRoAlokasiDto[];
 }
 
@@ -295,6 +325,7 @@ export interface ProyekItemDto {
   /** Nomor order awal dari PILT untuk proyek */
   nomor_order_pilt?: object | null;
   nama_proyek: string;
+  pakai_alokasi_job_termin?: boolean;
   tahun_fiscal: number;
   sumber_pendanaan?: object | null;
   pj_1?: object | null;
@@ -507,8 +538,30 @@ export interface DpmProjectInfoDto {
   pj_2?: string;
   /** @example 1000000000 */
   nilai_kontrak: number;
+  /** @default "IDR" */
+  mata_uang_kontrak?: "IDR" | "USD";
+  /**
+   * Nilai kontrak dalam USD bila mata uang kontrak USD.
+   * @example 100000
+   */
+  nilai_kontrak_valas?: number;
+  /**
+   * Kurs kontrak tetap ke IDR yang menjadi dasar alokasi Job dan RO.
+   * @example 15800
+   */
+  kurs_kontrak?: number;
   /** Rencana termin; total persentase harus 100% */
   termin_list: TerminInputDto[];
+}
+
+export interface JobTerminAllocationInputDto {
+  /** @example 1 */
+  nomor_termin: number;
+  /**
+   * Nominal netto Job pada termin tersebut, dalam IDR
+   * @example 250000000
+   */
+  nilai_alokasi: number;
 }
 
 export interface UnitJobAllocationDto {
@@ -531,6 +584,10 @@ export interface UnitJobAllocationDto {
    * @example 400000000
    */
   nilai_alokasi?: number;
+  /** Apakah pekerjaan Job menggunakan sampel; menentukan jalur LHU (ya) atau LHS (tidak) pada acuan JLT */
+  ada_sampel?: boolean;
+  /** Alokasi nominal Job ke setiap termin; wajib dikirim DPM utama pada mode mapping Job–Termin */
+  termin_alokasi_list?: JobTerminAllocationInputDto[];
   /** RO milik DPM yang mengirim alokasi; kosong untuk Job yang dimiliki DPM lain */
   ro_list?: RoInputDto[];
 }
@@ -584,14 +641,59 @@ export interface ReviewProyekExtensionDto {
   catatan?: string;
 }
 
-export interface CreateActiveRoRevisionDto {
-  /** @format uuid */
-  ro_id: string;
+export interface CreateActiveRevisionNewRoDto {
   /**
-   * @min 1
-   * @example 125000000
+   * Isi untuk Job yang sudah ada di proyek.
+   * @format uuid
    */
-  plafon_baru: number;
+  job_proyek_id?: string;
+  /** client_key dari Job baru yang didefinisikan pada paket revisi. */
+  job_revisi_key?: string;
+  /** @format uuid */
+  unit_koordinator_id: string;
+  /** @format uuid */
+  mak_id: string;
+  /** @min 1 */
+  plafon_diajukan: number;
+  unit_kolaborasi_ids?: string[];
+}
+
+export interface CreateActiveRevisionJobDto {
+  /** @maxLength 80 */
+  client_key: string;
+  /**
+   * Kosongkan jika ini Job baru.
+   * @format uuid
+   */
+  job_proyek_id?: string;
+  /** @format uuid */
+  unit_pemilik_id: string;
+  /** @maxLength 200 */
+  nama_job: string;
+  kategori_job:
+    | "LABORATORIUM"
+    | "STUDI"
+    | "KAJIAN"
+    | "DOMINAN_LAB"
+    | "DOMINAN_STUDI";
+  /** @min 1 */
+  nilai_alokasi: number;
+}
+
+export interface CreateActiveRoRevisionDto {
+  /**
+   * Nilai kontrak baru. Alokasi seluruh Job setelah revisi harus sama dengan nilai ini.
+   * @min 1
+   */
+  nilai_kontrak_baru?: number;
+  /** @maxItems 100 */
+  ro_ids?: string[];
+  /** @maxItems 50 */
+  ro_baru?: CreateActiveRevisionNewRoDto[];
+  /** @maxItems 100 */
+  job_perubahan?: CreateActiveRevisionJobDto[];
+  /** Tanggal kontrak baru. Hanya boleh lebih akhir dari tanggal aktif. */
+  berakhir_kontrak_baru?: string;
   /**
    * @minLength 10
    * @maxLength 1000
@@ -604,6 +706,32 @@ export interface ReviewActiveRoRevisionDto {
   /** @maxLength 1000 */
   catatan?: string;
 }
+
+export interface SubmitActiveRoRevisionRoDto {
+  /**
+   * Nilai 0 hanya jika nonaktifkan=true dan RO belum memiliki transaksi.
+   * @min 0
+   * @example 125000000
+   */
+  plafon_baru: number;
+  /** Tandai RO untuk dinonaktifkan; hanya diperbolehkan bila belum ada ledger, realisasi, atau reservasi aktif. */
+  nonaktifkan?: boolean;
+}
+
+export interface SubmitActiveRevisionJobDto {
+  /** @maxLength 200 */
+  nama_job: string;
+  kategori_job:
+    | "LABORATORIUM"
+    | "STUDI"
+    | "KAJIAN"
+    | "DOMINAN_LAB"
+    | "DOMINAN_STUDI";
+  /** @min 1 */
+  nilai_alokasi: number;
+}
+
+export type ReviewJobEvidenceDto = object;
 
 export interface RoBalanceDto {
   pagu_disetujui: number;
@@ -746,7 +874,6 @@ export interface RoDetailDto {
   total_debit: number;
   total_kredit: number;
   saldo_ledger: number;
-  alokasi_list: object[];
 }
 
 export interface CreateRoDto {
@@ -904,166 +1031,6 @@ export interface UpdateDanaTransaksiDto {
   keterangan?: string;
 }
 
-export interface SkItemDto {
-  id: string;
-  nomor_sk: string;
-  /** @format date-time */
-  tanggal_sk: string;
-  /** @format date-time */
-  tanggal_efektif: string;
-  tanggal_selesai?: object | null;
-  jabatan?: object | null;
-  file_sk?: object | null;
-  gaji_bulanan?: object | null;
-  sumber_dana_default?: "RO" | "OPERASIONAL" | null;
-  ro_id_default?: object | null;
-  dana_operasional_id_default?: object | null;
-  /** Homebase (true) atau tugas tambahan (false) */
-  is_homebase: boolean;
-  keterangan?: object | null;
-  status_aktif: string;
-  id_pegawai?: object | null;
-  nama_pegawai?: object | null;
-  nip_nik?: object | null;
-  id_unit_kerja?: object | null;
-  nama_unit_kerja?: object | null;
-  /** @format date-time */
-  created_at?: string;
-  /** @format date-time */
-  updated_at?: string;
-}
-
-export interface CreateSkDto {
-  /** @example "SK/001/LEMIGAS/2026" */
-  nomor_sk: string;
-  /** @example "2026-01-01" */
-  tanggal_sk: string;
-  /** @example "2026-02-01" */
-  tanggal_efektif: string;
-  /** @example "2026-12-31" */
-  tanggal_selesai?: string;
-  /** ID pegawai pemegang SK */
-  id_pegawai: string;
-  /** ID unit kerja tujuan */
-  id_unit_kerja: string;
-  /** @example "Analis Migas Ahli Muda" */
-  jabatan?: string;
-  /** File PDF SK (akan diupload via endpoint upload) */
-  file_sk?: string;
-  /**
-   * Gaji bulanan per SK
-   * @example 12000000
-   */
-  gaji_bulanan?: number;
-  /** Default sumber dana TA */
-  sumber_dana_default?: "RO" | "OPERASIONAL";
-  /** Default RO id jika sumber RO */
-  ro_id_default?: string;
-  /** Default dana operasional id jika sumber OPERASIONAL */
-  dana_operasional_id_default?: string;
-  /**
-   * Tugas tambahan (true = rangkap, false = mutasi/perpanjangan)
-   * @default false
-   */
-  is_tugas_tambahan?: boolean;
-  /** Keterangan penempatan */
-  keterangan?: string;
-}
-
-export interface UpdateSkDto {
-  nomor_sk?: string;
-  tanggal_sk?: string;
-  tanggal_efektif?: string;
-  tanggal_selesai?: string;
-  id_unit_kerja?: string;
-  jabatan?: string;
-  file_sk?: string;
-  /** @example 12000000 */
-  gaji_bulanan?: number;
-  sumber_dana_default?: "RO" | "OPERASIONAL";
-  ro_id_default?: string;
-  dana_operasional_id_default?: string;
-}
-
-export interface ActivateSkDto {
-  /** Aktifkan (true) atau nonaktifkan (false) SK */
-  status: boolean;
-}
-
-export interface AlokasiItemDto {
-  id: string;
-  periode_bulan: number;
-  periode_tahun: number;
-  sumber_dana: string;
-  /** @example 9000000 */
-  jumlah: number;
-  status: string;
-  keterangan?: object | null;
-  id_pegawai?: object | null;
-  nama_pegawai?: object | null;
-  nip_nik?: object | null;
-  tipe_pegawai?: object | null;
-  gaji_bulanan?: object | null;
-  id_unit_kerja?: object | null;
-  nama_unit_kerja?: object | null;
-  id_ro?: object | null;
-  nama_ro?: object | null;
-  id_dana_operasional?: object | null;
-  nama_dibuat_oleh?: object | null;
-  /** @format date-time */
-  created_at?: string;
-  /** @format date-time */
-  updated_at?: string;
-}
-
-export interface CreateAlokasiDto {
-  /** ID pegawai TA */
-  id_pegawai: string;
-  /**
-   * @min 1
-   * @max 12
-   * @example 1
-   */
-  periode_bulan: number;
-  /** @example 2026 */
-  periode_tahun: number;
-  /** @example "RO" */
-  sumber_dana: "RO" | "OPERASIONAL";
-  /** Wajib jika sumber_dana = RO */
-  id_ro?: string;
-  /** Wajib jika sumber_dana = OPERASIONAL */
-  id_dana_operasional?: string;
-  /**
-   * Jumlah alokasi Rupiah (integer)
-   * @example 9000000
-   */
-  jumlah: number;
-  /** @example "Alokasi gaji TA bulan Januari" */
-  keterangan?: string;
-}
-
-export interface UpdateAlokasiDto {
-  sumber_dana?: "RO" | "OPERASIONAL";
-  id_ro?: string;
-  id_dana_operasional?: string;
-  /** @example 9000000 */
-  jumlah?: number;
-  keterangan?: string;
-}
-
-export interface RekapItemDto {
-  id_pegawai: string;
-  nama_pegawai: string;
-  nip_nik?: object | null;
-  nama_unit_kerja?: object | null;
-  gaji_bulanan: number;
-  total_alokasi: number;
-  alokasi_ro: number;
-  alokasi_operasional: number;
-  sisa_gaji: number;
-  detail?: AlokasiItemDto[];
-}
-
 export interface UserItemDto {
   id: string;
   email: string;
@@ -1099,6 +1066,8 @@ export interface CreateUserDto {
     | "SUBKOOR"
     | "PILT"
     | "PILT_PENERIMAAN_SAMPEL"
+    | "PILT_PEMTEK"
+    | "PILT_KASIR"
     | "PJU_ADMIN"
     | "LABORATORIUM"
     | "ANALIS"
@@ -1119,6 +1088,8 @@ export interface CreateUserDto {
     | "SUBKOOR"
     | "PILT"
     | "PILT_PENERIMAAN_SAMPEL"
+    | "PILT_PEMTEK"
+    | "PILT_KASIR"
     | "PJU_ADMIN"
     | "LABORATORIUM"
     | "ANALIS"
@@ -1150,6 +1121,8 @@ export interface UpdateUserDto {
     | "SUBKOOR"
     | "PILT"
     | "PILT_PENERIMAAN_SAMPEL"
+    | "PILT_PEMTEK"
+    | "PILT_KASIR"
     | "PJU_ADMIN"
     | "LABORATORIUM"
     | "ANALIS"
@@ -1170,6 +1143,8 @@ export interface UpdateUserDto {
     | "SUBKOOR"
     | "PILT"
     | "PILT_PENERIMAAN_SAMPEL"
+    | "PILT_PEMTEK"
+    | "PILT_KASIR"
     | "PJU_ADMIN"
     | "LABORATORIUM"
     | "ANALIS"
@@ -1352,6 +1327,10 @@ export interface AlokasiPenerimaanInputDto {
 export interface BayarInvoiceDto {
   mutasi_bank_id: string;
   nominal: number;
+  /** Nominal valas bruto yang diterima, wajib untuk invoice USD. */
+  nominal_valas?: number;
+  /** Kurs realisasi IDR per satu unit valas saat penerimaan invoice USD. */
+  kurs_realisasi?: number;
   /** Izinkan selisih kurang bayar ditanggung sebagai nilai_kurang_bayar invoice (mis. potongan PPN / biaya administrasi Rp 2.900). */
   izinkan_selisih?: object;
   /** Alokasi manual untuk invoice retail atau invoice proyek lama tanpa alokasi Job. Invoice proyek dengan alokasi Job selalu dibagi otomatis mengikuti sisa tagihan Job. */
@@ -1404,14 +1383,65 @@ export interface BatalkanInvoiceDto {
   alasan_pembatalan: string;
 }
 
+export interface InvoiceRequestJobInputDto {
+  /** Job yang akan ditagihkan */
+  job_proyek_id: string;
+  /**
+   * Nilai netto Job dalam mata uang kontrak
+   * @example 60000000
+   */
+  nilai_netto: number;
+}
+
+export interface SubmitInvoiceRequestDto {
+  /** Proyek sumber tagihan */
+  proyek_id: string;
+  /** Termin kontrak yang dikurangi oleh invoice ini */
+  termin_id: string;
+  /** Satu pengajuan invoice hanya untuk satu Job. */
+  job_list: InvoiceRequestJobInputDto[];
+  catatan_pemohon?: string;
+}
+
+export interface InvoiceCorrectionBodyDto {
+  /** @example "Mohon perbaiki data penerima." */
+  catatan_billing: string;
+}
+
+export interface InvoiceProformaDto {
+  /**
+   * Kurs pajak ke IDR; wajib bila kontrak USD.
+   * @example 15800
+   */
+  kurs_pajak?: number;
+  /** @example "2026-12-02" */
+  tanggal_kurs_pajak?: string;
+  /**
+   * @default 12
+   * @example 12
+   */
+  tarif_ppn?: number;
+  catatan_billing?: string;
+}
+
+export interface SubmitRetailInvoiceRequestDto {
+  /** Catatan PJU Admin untuk Billing. */
+  catatan_pemohon?: string;
+}
+
+export interface InvoiceRequestCorrectionDto {
+  /** @example "Mohon perbaiki nama penerima invoice." */
+  catatan_billing: string;
+}
+
 export interface CreateRetailJobItemDto {
   nama_layanan: string;
   /** ID perconto/sampel sesuai tanda terima. */
   id_sampel?: string;
   parameter_uji?: string;
   metode_uji?: string;
-  /** @default "sampel" */
-  satuan?: string;
+  /** @default "Sampel" */
+  satuan?: "Sampel" | "Botol" | "Buah" | "mg" | "Gram" | "kg" | "mL" | "Liter";
   /** @example 1 */
   jumlah: number;
   /**
@@ -1424,21 +1454,20 @@ export interface CreateRetailJobItemDto {
 
 export interface CreateRetailJobDto {
   unit_pelaksana_id: string;
-  nama_pelanggan: string;
-  alamat_pelanggan?: string;
-  npwp_pelanggan?: string;
+  client_id: string;
+  nomor_surat_permohonan?: string;
   /**
-   * Diisi setelah pengujian selesai.
-   * @example "LHU/2026/001"
+   * Pilih jalur hasil. Dengan sampel menghasilkan LHU; tanpa sampel menghasilkan LHS.
+   * @default true
    */
-  nomor_lhu?: string;
+  ada_sampel?: boolean;
   /**
-   * Nomor tanda terima perconto saat sampel diterima.
+   * Kolom kompatibilitas untuk data lama; penerimaan baru dicatat PILT setelah sampel tiba.
    * @example "TT/2026/001"
    */
-  nomor_tanda_terima_perconto: string;
+  nomor_tanda_terima_perconto?: string;
   /** @example "2026-10-30" */
-  tanggal_perconto_diterima: string;
+  tanggal_perconto_diterima?: string;
   /** @example "2026-10-30" */
   tanggal_permohonan: string;
   /** @example 250000 */
@@ -1450,6 +1479,8 @@ export interface CreateRetailJobDto {
 }
 
 export interface UpdateRetailJobDto {
+  /** Jalur hasil pengujian; tidak dapat diubah setelah laporan diajukan. */
+  ada_sampel?: boolean;
   nama_pelanggan?: string;
   alamat_pelanggan?: string;
   npwp_pelanggan?: string;
@@ -1459,18 +1490,65 @@ export interface UpdateRetailJobDto {
   nomor_tanda_terima_perconto?: string;
   detail_perconto?: string;
   tanggal_perconto_diterima?: string;
-  nomor_lhu?: string;
-  tanggal_lhu?: string;
   nilai_layanan?: number;
   status?:
     | "PERMOHONAN_DITERIMA"
     | "PERCONTO_DITERIMA"
     | "PENGUJIAN"
-    | "LHU_TERBIT"
-    | "SIAP_DITAGIH"
     | "SELESAI"
     | "DIBATALKAN";
   catatan_unit?: string;
+}
+
+export interface RetailTariffDto {
+  /** @example "KIMIA-001" */
+  kode: string;
+  nama_layanan: string;
+  kategori?: string;
+  parameter_uji?: string;
+  metode_uji?: string;
+  /**
+   * Satuan tarif sumber; disimpan apa adanya.
+   * @example "Per Permohonan"
+   */
+  satuan: string;
+  /** @example 1250000 */
+  tarif: number;
+  /** Batas bawah tarif yang diperbolehkan untuk layanan berjangkau harga. */
+  harga_min?: object;
+  /** Batas atas tarif yang diperbolehkan untuk layanan berjangkau harga. */
+  harga_max?: object;
+  /** @example 2026 */
+  tahun_periode?: number;
+  /** @default true */
+  status_aktif?: boolean;
+}
+
+export interface RetailQuoteItemDto {
+  tarif_retail_id: string;
+  /** @example 1 */
+  jumlah: number;
+  /** Wajib diisi jika tarif master memiliki rentang harga. */
+  tarif_disepakati?: number;
+  id_sampel?: string;
+  catatan?: string;
+}
+
+export interface SubmitRetailQuoteDto {
+  rincian: RetailQuoteItemDto[];
+}
+
+export interface ReviewRetailQuoteDto {
+  keputusan: "DISETUJUI" | "PERLU_PERBAIKAN" | "DITOLAK" | "SUBKONTRAK";
+  catatan?: string;
+}
+
+export interface RefundRetailAdvanceDto {
+  alasan: string;
+}
+
+export interface VerifyRefundRetailAdvanceDto {
+  catatan?: string;
 }
 
 export interface CreateRetailExpenseDto {
@@ -1582,6 +1660,22 @@ export interface CreateMasterClientDto {
   npwp?: string;
   /** @example "Jl. Contoh No. 1, Jakarta" */
   alamat?: string;
+  tipe_pelanggan?:
+    | "PERORANGAN"
+    | "PERUSAHAAN_LUAR_NEGERI"
+    | "PERUSAHAAN_DALAM_NEGERI"
+    | "INSTANSI_PEMERINTAHAN_KESDM"
+    | "INSTANSI_PEMERINTAHAN_LUAR_KESDM";
+  /** @example "Jl. NPWP No. 1, Jakarta" */
+  alamat_npwp?: string;
+  /** @example "Jl. Tagihan No. 1, Jakarta" */
+  alamat_penagihan?: string;
+  /** @example "Budi Santoso" */
+  contact_person?: string;
+  /** @example "021-123456" */
+  telepon?: string;
+  /** @example "021-123457" */
+  fax?: string;
 }
 
 export interface UpdateMasterClientDto {
@@ -1591,11 +1685,108 @@ export interface UpdateMasterClientDto {
   npwp?: object | null;
   /** @example "Jl. Contoh No. 1, Jakarta" */
   alamat?: object | null;
+  tipe_pelanggan?:
+    | "PERORANGAN"
+    | "PERUSAHAAN_LUAR_NEGERI"
+    | "PERUSAHAAN_DALAM_NEGERI"
+    | "INSTANSI_PEMERINTAHAN_KESDM"
+    | "INSTANSI_PEMERINTAHAN_LUAR_KESDM"
+    | null;
+  alamat_npwp?: object | null;
+  alamat_penagihan?: object | null;
+  contact_person?: object | null;
+  telepon?: object | null;
+  fax?: object | null;
   /**
    * Aktifkan atau nonaktifkan klien
    * @example true
    */
   status_aktif?: boolean;
+}
+
+export type TerimaPercontoDto = object;
+
+export type SerahTerimaPercontoLabDto = object;
+
+export type SimpanRencanaAlokasiPercontoDto = object;
+
+export type KonfirmasiPercontoLabDto = object;
+
+export type DistribusiPercontoDto = object;
+
+export type BuatTugasPengujianDto = object;
+
+export type TarikTugasPengujianDto = object;
+
+export type ReviewTugasPengujianDto = object;
+
+export type Object = object;
+
+export interface MapAnalisisRootUnitDto {
+  /** @example "JASA LABORATORIUM EKSPLORASI" */
+  root: string;
+  /** @example 2026 */
+  tahun_periode: number;
+  /** Kosongkan untuk melepas pemetaan unit. */
+  unit_kerja_id?: object | null;
+}
+
+export interface MasterPengujianDto {
+  jenis:
+    | "KELOMPOK"
+    | "LABORATORIUM"
+    | "PERCONTO"
+    | "METODE_UJI"
+    | "TARIF"
+    | "PP_TARIF"
+    | "MAPPING_PENGUJIAN";
+  kode?: string;
+  nama?: string;
+  sifat?: string;
+  jenis_perconto?: "PERCONTO" | "ALAT";
+  tahun_periode?: number;
+  status?: "DRAFT" | "NONAKTIF" | "AKTIF";
+  unit_kerja_id?: object;
+  kelompok_id?: object;
+  deskripsi?: string;
+  satuan?: string;
+  kategori?: string;
+  parameter_uji?: string;
+  metode_uji?: string;
+  metode_uji_id?: object;
+  pp_tarif_id?: object;
+  perconto_id?: object;
+  tarif_retail_id?: object;
+  parent_id?: object;
+  tarif?: number;
+  harga_min?: object;
+  harga_max?: object;
+  waktu?: object;
+  waktu_deskripsi?: object;
+  waktu_min_hari?: object;
+  waktu_max_hari?: object;
+  tahun_berlaku?: number;
+  dokumen?: string;
+  bidang?: string;
+  kelompok_layanan?: string;
+  jasa_laboratorium?: string;
+  bahan_produk?: string;
+  nama_pengujian?: string;
+  metode?: string;
+  path_layanan?: string;
+  /** @default false */
+  status_aktif?: boolean;
+}
+
+export interface KelompokAnggotaDto {
+  user_id?: string;
+  pegawai_id?: string;
+  peran: "KETUA" | "ANGGOTA";
+}
+
+export interface UpdateKelompokAnggotaDto {
+  peran?: "KETUA" | "ANGGOTA";
+  aktif?: boolean;
 }
 
 export type QueryParamsType = Record<string | number, any>;
@@ -1858,7 +2049,7 @@ export class HttpClient<SecurityDataType = unknown> {
  * @version 1.0
  * @contact
  *
- * Dokumentasi API HRIS LEMIGAS - Pengelolaan pegawai, unit kerja dinamis (koordinator/sub-koordinator), SK, RO, dana operasional, dan alokasi gaji TA
+ * Dokumentasi API Keuangan LEMIGAS - Pengelolaan proyek, pengujian, pegawai, unit kerja, RO, dan dana operasional
  */
 export class Api<
   SecurityDataType extends unknown,
@@ -2097,6 +2288,11 @@ export class Api<
         limit?: number;
         /** @default 1 */
         page?: number;
+        /**
+         * Periode versi organisasi
+         * @example 2026
+         */
+        tahun_periode?: number;
         tipe_unit?: "KOORDINATOR" | "SUB_KOORDINATOR";
         /** Mengambil daftar unit koordinator untuk kolaborasi proyek */
         konteks?: "PROYEK_KOLABORASI";
@@ -2162,7 +2358,7 @@ export class Api<
      *
      * @tags Master - Unit Kerja
      * @name UnitKerjaGetProjectCollaboratorsControllerGetProjectCollaborators
-     * @summary Get unit koordinator untuk kolaborasi proyek (Superadmin, Koordinator, Subkoordinator)
+     * @summary Get unit koordinator untuk kolaborasi proyek (Superadmin, PILT / Front Office, Koordinator, Subkoordinator)
      * @request GET:/api/unit-kerja/kolaborator-proyek
      * @secure
      */
@@ -2174,6 +2370,11 @@ export class Api<
         limit?: number;
         /** @default 1 */
         page?: number;
+        /**
+         * Periode versi organisasi
+         * @example 2026
+         */
+        tahun_periode?: number;
         tipe_unit?: "KOORDINATOR" | "SUB_KOORDINATOR";
         /** Mengambil daftar unit koordinator untuk kolaborasi proyek */
         konteks?: "PROYEK_KOLABORASI";
@@ -2281,7 +2482,7 @@ export class Api<
      *
      * @tags Master - Proyek
      * @name ProyekGetDataControllerGetData
-     * @summary Get daftar proyek (Superadmin, Koordinator, Subkoordinator, Keuangan (Legacy), Keuangan - KARWAS, Pimpinan)
+     * @summary Get daftar proyek (Superadmin, Koordinator, Subkoordinator, PILT / Front Office, Keuangan (Legacy), Keuangan - KARWAS, Pimpinan, Laboratorium, Ketua Kelompok Pengujian)
      * @request GET:/api/proyek
      * @secure
      */
@@ -2343,7 +2544,7 @@ export class Api<
      *
      * @tags Master - Proyek
      * @name ProyekCreateControllerCreate
-     * @summary Inisiasi proyek dengan nomor order PILT (Superadmin, Koordinator, Subkoordinator)
+     * @summary Inisiasi proyek dengan nomor order PILT (Superadmin, PILT / Front Office, Koordinator, Subkoordinator)
      * @request POST:/api/proyek
      * @secure
      */
@@ -2390,7 +2591,7 @@ export class Api<
      *
      * @tags Master - Proyek
      * @name ProyekGetDetailControllerGetDetail
-     * @summary Get detail proyek (Superadmin, Koordinator, Subkoordinator, Keuangan (Legacy), Keuangan - KARWAS, Pimpinan)
+     * @summary Get detail proyek (Superadmin, Koordinator, Subkoordinator, Keuangan (Legacy), Keuangan - KARWAS, Pimpinan, Laboratorium, Ketua Kelompok Pengujian)
      * @request GET:/api/proyek/{id}
      * @secure
      */
@@ -2560,7 +2761,7 @@ export class Api<
      *
      * @tags Master - Proyek
      * @name ProyekReserveOrderNumberControllerReserve
-     * @summary Siapkan preview nomor order untuk inisiasi PILT (Superadmin, Koordinator, Subkoordinator)
+     * @summary Siapkan preview nomor order untuk inisiasi PILT (Superadmin, PILT / Front Office, Koordinator, Subkoordinator)
      * @request POST:/api/proyek/order-number/reserve
      * @secure
      */
@@ -2884,7 +3085,7 @@ export class Api<
      *
      * @tags Master - Proyek
      * @name ActiveRoRevisionCreateControllerCreate
-     * @summary Ajukan revisi plafon RO aktif (Superadmin, Koordinator, Subkoordinator)
+     * @summary Buat paket revisi proyek berjalan oleh DPM host/pemilik proyek atau Super Admin (Superadmin, Koordinator, Subkoordinator)
      * @request POST:/api/proyek/{id}/revisi-ro-aktif
      * @secure
      */
@@ -2935,6 +3136,7 @@ export class Api<
     activeRoRevisionQueueControllerGetQueue: (
       query?: {
         status?:
+          | "MENUNGGU_ALOKASI_DPM"
           | "MENUNGGU_VALIDASI_LAYANAN"
           | "MENUNGGU_NOTULEN"
           | "MENUNGGU_VALIDASI_UMUM"
@@ -3030,6 +3232,135 @@ export class Api<
       this.request<void, any>({
         path: `/api/proyek/${id}/revisi-ro-aktif/${revisionId}/validasi-pimpinan`,
         method: "PATCH",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Master - Proyek
+     * @name ActiveRoRevisionSubmitControllerSubmit
+     * @summary Kirim revisi RO oleh DPM pemilik (Superadmin, Koordinator, Subkoordinator)
+     * @request PATCH:/api/proyek/{id}/revisi-ro-aktif/{revisionId}/ro/{roId}
+     * @secure
+     */
+    activeRoRevisionSubmitControllerSubmit: (
+      id: string,
+      revisionId: string,
+      roId: string,
+      data: SubmitActiveRoRevisionRoDto,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/proyek/${id}/revisi-ro-aktif/${revisionId}/ro/${roId}`,
+        method: "PATCH",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Master - Proyek
+     * @name ActiveRoRevisionSubmitNewControllerSubmit
+     * @summary Konfirmasi usulan RO baru oleh DPM pemilik (Superadmin, Koordinator, Subkoordinator)
+     * @request PATCH:/api/proyek/{id}/revisi-ro-aktif/{revisionId}/ro-baru/{detailId}
+     * @secure
+     */
+    activeRoRevisionSubmitNewControllerSubmit: (
+      id: string,
+      revisionId: string,
+      detailId: string,
+      data: SubmitActiveRoRevisionRoDto,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/proyek/${id}/revisi-ro-aktif/${revisionId}/ro-baru/${detailId}`,
+        method: "PATCH",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Master - Proyek
+     * @name ActiveRoRevisionSubmitJobControllerSubmit
+     * @summary Konfirmasi alokasi Job revisi oleh DPM pemilik (Superadmin, Koordinator, Subkoordinator)
+     * @request PATCH:/api/proyek/{id}/revisi-ro-aktif/{revisionId}/job/{detailId}
+     * @secure
+     */
+    activeRoRevisionSubmitJobControllerSubmit: (
+      id: string,
+      revisionId: string,
+      detailId: string,
+      data: SubmitActiveRevisionJobDto,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/proyek/${id}/revisi-ro-aktif/${revisionId}/job/${detailId}`,
+        method: "PATCH",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Master - Proyek
+     * @name JobEvidenceControllerUpload
+     * @summary Unggah LHU/LHS Job (Superadmin, Laboratorium)
+     * @request POST:/api/proyek/jobs/{jobId}/bukti-hasil
+     * @secure
+     */
+    jobEvidenceControllerUpload: (
+      jobId: string,
+      data: {
+        /** @format binary */
+        file: File;
+        /** @format date */
+        tanggal_laporan: string;
+        /** @maxLength 1000 */
+        catatan_pengaju?: string;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/proyek/jobs/${jobId}/bukti-hasil`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.FormData,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Master - Proyek
+     * @name JobEvidenceControllerReview
+     * @summary Checkpoint Ketua Kelompok, review L1 Koordinator, atau final L2 Pimpinan (Superadmin, Ketua Kelompok Pengujian, Koordinator, Pimpinan)
+     * @request POST:/api/proyek/jobs/{jobId}/bukti-hasil/{evidenceId}/verifikasi
+     * @secure
+     */
+    jobEvidenceControllerReview: (
+      jobId: string,
+      evidenceId: string,
+      data: ReviewJobEvidenceDto,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/proyek/jobs/${jobId}/bukti-hasil/${evidenceId}/verifikasi`,
+        method: "POST",
         body: data,
         secure: true,
         type: ContentType.Json,
@@ -3643,466 +3974,6 @@ export class Api<
         ...params,
       }),
   };
-  sk = {
-    /**
-     * No description
-     *
-     * @tags SK
-     * @name SkGetGetDataControllerGetData
-     * @summary Get daftar SK (Superadmin, Koordinator, Keuangan (Legacy))
-     * @request GET:/api/sk
-     * @secure
-     */
-    skGetGetDataControllerGetData: (
-      query?: {
-        /** Pencarian / filter bebas */
-        query?: string;
-        /** @default 10 */
-        limit?: number;
-        /** @default 1 */
-        page?: number;
-        /** Filter pegawai */
-        id_pegawai?: string;
-        /** Filter unit kerja */
-        id_unit_kerja?: string;
-        /** Hanya SK aktif */
-        status_aktif?: string;
-      },
-      params: RequestParams = {},
-    ) =>
-      this.request<
-        StandartResponse & {
-          data?: SkItemDto[];
-          pagination?: {
-            /** @example 10 */
-            limit?: number;
-            /** @example 1 */
-            page?: number;
-            /** @example 1 */
-            total_pages?: number;
-            /** @example 1 */
-            total_datas?: number;
-          };
-        },
-        void
-      >({
-        path: `/api/sk`,
-        method: "GET",
-        query: query,
-        secure: true,
-        format: "json",
-        ...params,
-      }),
-
-    /**
-     * No description
-     *
-     * @tags SK
-     * @name SkPostControllerCreate
-     * @summary Tambah SK (Superadmin)
-     * @request POST:/api/sk
-     * @secure
-     */
-    skPostControllerCreate: (data: CreateSkDto, params: RequestParams = {}) =>
-      this.request<
-        StandartResponseCreate & {
-          data?: SkItemDto;
-        },
-        void
-      >({
-        path: `/api/sk`,
-        method: "POST",
-        body: data,
-        secure: true,
-        type: ContentType.FormData,
-        format: "json",
-        ...params,
-      }),
-
-    /**
-     * No description
-     *
-     * @tags SK
-     * @name SkGetGetExpiringSoonControllerGetExpiringSoon
-     * @summary SK hampir habis (30 hari) (Superadmin, Koordinator, Keuangan (Legacy))
-     * @request GET:/api/sk/expiring-soon
-     * @secure
-     */
-    skGetGetExpiringSoonControllerGetExpiringSoon: (
-      query?: {
-        /** Pencarian / filter bebas */
-        query?: string;
-        /** @default 10 */
-        limit?: number;
-        /** @default 1 */
-        page?: number;
-        /** Filter pegawai */
-        id_pegawai?: string;
-        /** Filter unit kerja */
-        id_unit_kerja?: string;
-        /** Hanya SK aktif */
-        status_aktif?: string;
-      },
-      params: RequestParams = {},
-    ) =>
-      this.request<
-        StandartResponse & {
-          data?: SkItemDto[];
-          pagination?: {
-            /** @example 10 */
-            limit?: number;
-            /** @example 1 */
-            page?: number;
-            /** @example 1 */
-            total_pages?: number;
-            /** @example 1 */
-            total_datas?: number;
-          };
-        },
-        void
-      >({
-        path: `/api/sk/expiring-soon`,
-        method: "GET",
-        query: query,
-        secure: true,
-        format: "json",
-        ...params,
-      }),
-
-    /**
-     * No description
-     *
-     * @tags SK
-     * @name SkGetGetRiwayatControllerGetRiwayat
-     * @summary Get riwayat SK pegawai (Superadmin, Koordinator, Keuangan (Legacy))
-     * @request GET:/api/sk/pegawai/{pegawaiId}
-     * @secure
-     */
-    skGetGetRiwayatControllerGetRiwayat: (
-      pegawaiId: string,
-      query?: {
-        /** Pencarian / filter bebas */
-        query?: string;
-        /** @default 10 */
-        limit?: number;
-        /** @default 1 */
-        page?: number;
-        /** Filter pegawai */
-        id_pegawai?: string;
-        /** Filter unit kerja */
-        id_unit_kerja?: string;
-        /** Hanya SK aktif */
-        status_aktif?: string;
-      },
-      params: RequestParams = {},
-    ) =>
-      this.request<
-        StandartResponse & {
-          data?: SkItemDto[];
-          pagination?: {
-            /** @example 10 */
-            limit?: number;
-            /** @example 1 */
-            page?: number;
-            /** @example 1 */
-            total_pages?: number;
-            /** @example 1 */
-            total_datas?: number;
-          };
-        },
-        void
-      >({
-        path: `/api/sk/pegawai/${pegawaiId}`,
-        method: "GET",
-        query: query,
-        secure: true,
-        format: "json",
-        ...params,
-      }),
-
-    /**
-     * No description
-     *
-     * @tags SK
-     * @name SkPutUpdateControllerUpdate
-     * @summary Update SK (Superadmin)
-     * @request PUT:/api/sk/{id}
-     * @secure
-     */
-    skPutUpdateControllerUpdate: (
-      id: string,
-      data: UpdateSkDto,
-      params: RequestParams = {},
-    ) =>
-      this.request<
-        StandartResponse & {
-          data?: SkItemDto;
-        },
-        void
-      >({
-        path: `/api/sk/${id}`,
-        method: "PUT",
-        body: data,
-        secure: true,
-        type: ContentType.FormData,
-        format: "json",
-        ...params,
-      }),
-
-    /**
-     * No description
-     *
-     * @tags SK
-     * @name SkDeleteControllerRemove
-     * @summary Hapus SK (Superadmin)
-     * @request DELETE:/api/sk/{id}
-     * @secure
-     */
-    skDeleteControllerRemove: (id: string, params: RequestParams = {}) =>
-      this.request<void, void>({
-        path: `/api/sk/${id}`,
-        method: "DELETE",
-        secure: true,
-        ...params,
-      }),
-
-    /**
-     * No description
-     *
-     * @tags SK
-     * @name SkPutActivateControllerActivate
-     * @summary Aktifkan/nonaktifkan SK (Superadmin)
-     * @request PUT:/api/sk/{id}/activate
-     * @secure
-     */
-    skPutActivateControllerActivate: (
-      id: string,
-      data: ActivateSkDto,
-      params: RequestParams = {},
-    ) =>
-      this.request<
-        StandartResponse & {
-          data?: SkItemDto;
-        },
-        void
-      >({
-        path: `/api/sk/${id}/activate`,
-        method: "PUT",
-        body: data,
-        secure: true,
-        type: ContentType.Json,
-        format: "json",
-        ...params,
-      }),
-  };
-  alokasiGajiTa = {
-    /**
-     * No description
-     *
-     * @tags Alokasi Gaji TA
-     * @name AlokasiGetControllerGetData
-     * @summary Get daftar alokasi gaji TA (Superadmin, Koordinator, Keuangan (Legacy))
-     * @request GET:/api/alokasi-gaji
-     * @secure
-     */
-    alokasiGetControllerGetData: (
-      query?: {
-        /** Pencarian / filter bebas */
-        query?: string;
-        /** @default 10 */
-        limit?: number;
-        /** @default 1 */
-        page?: number;
-        /** Filter pegawai */
-        id_pegawai?: string;
-        /** Filter unit kerja (termasuk anak unit) */
-        id_unit_kerja?: string;
-        /**
-         * @min 1
-         * @max 12
-         * @example 1
-         */
-        periode_bulan?: number;
-        /** @example 2026 */
-        periode_tahun?: number;
-        sumber_dana?: "RO" | "OPERASIONAL";
-      },
-      params: RequestParams = {},
-    ) =>
-      this.request<
-        StandartResponse & {
-          data?: AlokasiItemDto[];
-          pagination?: {
-            /** @example 10 */
-            limit?: number;
-            /** @example 1 */
-            page?: number;
-            /** @example 1 */
-            total_pages?: number;
-            /** @example 1 */
-            total_datas?: number;
-          };
-        },
-        void
-      >({
-        path: `/api/alokasi-gaji`,
-        method: "GET",
-        query: query,
-        secure: true,
-        format: "json",
-        ...params,
-      }),
-
-    /**
-     * No description
-     *
-     * @tags Alokasi Gaji TA
-     * @name AlokasiPostControllerCreate
-     * @summary Buat alokasi gaji TA (Superadmin, Koordinator, Keuangan (Legacy))
-     * @request POST:/api/alokasi-gaji
-     * @secure
-     */
-    alokasiPostControllerCreate: (
-      data: CreateAlokasiDto,
-      params: RequestParams = {},
-    ) =>
-      this.request<
-        StandartResponseCreate & {
-          data?: AlokasiItemDto;
-        },
-        void
-      >({
-        path: `/api/alokasi-gaji`,
-        method: "POST",
-        body: data,
-        secure: true,
-        type: ContentType.Json,
-        format: "json",
-        ...params,
-      }),
-
-    /**
-     * No description
-     *
-     * @tags Alokasi Gaji TA
-     * @name AlokasiPutControllerUpdate
-     * @summary Update alokasi gaji TA (Superadmin, Koordinator, Keuangan (Legacy))
-     * @request PUT:/api/alokasi-gaji/{id}
-     * @secure
-     */
-    alokasiPutControllerUpdate: (
-      id: string,
-      data: UpdateAlokasiDto,
-      params: RequestParams = {},
-    ) =>
-      this.request<
-        StandartResponse & {
-          data?: AlokasiItemDto;
-        },
-        void
-      >({
-        path: `/api/alokasi-gaji/${id}`,
-        method: "PUT",
-        body: data,
-        secure: true,
-        type: ContentType.Json,
-        format: "json",
-        ...params,
-      }),
-
-    /**
-     * No description
-     *
-     * @tags Alokasi Gaji TA
-     * @name AlokasiDeleteControllerCancel
-     * @summary Batalkan alokasi gaji TA (Superadmin, Koordinator, Keuangan (Legacy))
-     * @request DELETE:/api/alokasi-gaji/{id}
-     * @secure
-     */
-    alokasiDeleteControllerCancel: (id: string, params: RequestParams = {}) =>
-      this.request<
-        StandartResponse & {
-          data?: AlokasiItemDto;
-        },
-        void
-      >({
-        path: `/api/alokasi-gaji/${id}`,
-        method: "DELETE",
-        secure: true,
-        format: "json",
-        ...params,
-      }),
-
-    /**
-     * No description
-     *
-     * @tags Alokasi Gaji TA
-     * @name AlokasiRekapGetRekapControllerGetRekap
-     * @summary Rekap alokasi gaji TA bulanan (Superadmin, Koordinator, Keuangan (Legacy))
-     * @request GET:/api/alokasi-gaji/rekap
-     * @secure
-     */
-    alokasiRekapGetRekapControllerGetRekap: (
-      query?: {
-        /**
-         * @min 1
-         * @max 12
-         * @example 1
-         */
-        periode_bulan?: number;
-        /** @example 2026 */
-        periode_tahun?: number;
-        /** Filter unit (termasuk anak unit) */
-        id_unit_kerja?: string;
-      },
-      params: RequestParams = {},
-    ) =>
-      this.request<
-        StandartResponse & {
-          data?: RekapItemDto[];
-        },
-        void
-      >({
-        path: `/api/alokasi-gaji/rekap`,
-        method: "GET",
-        query: query,
-        secure: true,
-        format: "json",
-        ...params,
-      }),
-
-    /**
-     * No description
-     *
-     * @tags Alokasi Gaji TA
-     * @name AlokasiRekapExportRekapControllerExportRekap
-     * @summary Export rekap alokasi gaji TA ke Excel (Superadmin, Koordinator, Keuangan (Legacy))
-     * @request GET:/api/alokasi-gaji/rekap/export
-     * @secure
-     */
-    alokasiRekapExportRekapControllerExportRekap: (
-      query?: {
-        /**
-         * @min 1
-         * @max 12
-         * @example 1
-         */
-        periode_bulan?: number;
-        /** @example 2026 */
-        periode_tahun?: number;
-        /** Filter unit (termasuk anak unit) */
-        id_unit_kerja?: string;
-      },
-      params: RequestParams = {},
-    ) =>
-      this.request<void, any>({
-        path: `/api/alokasi-gaji/rekap/export`,
-        method: "GET",
-        query: query,
-        secure: true,
-        ...params,
-      }),
-  };
   dashboard = {
     /**
      * No description
@@ -4177,25 +4048,6 @@ export class Api<
         secure: true,
         ...params,
       }),
-
-    /**
-     * No description
-     *
-     * @tags Dashboard
-     * @name DashboardGetSkExpiringSoonControllerGetSkExpiringSoon
-     * @summary SK yang masa berlakunya hampir habis (30 hari) (Superadmin, Keuangan (Legacy))
-     * @request GET:/api/dashboard/sk-expiring-soon
-     * @secure
-     */
-    dashboardGetSkExpiringSoonControllerGetSkExpiringSoon: (
-      params: RequestParams = {},
-    ) =>
-      this.request<void, any>({
-        path: `/api/dashboard/sk-expiring-soon`,
-        method: "GET",
-        secure: true,
-        ...params,
-      }),
   };
   users = {
     /**
@@ -4219,6 +4071,14 @@ export class Api<
           | "SUPERADMIN"
           | "KOORDINATOR"
           | "SUBKOOR"
+          | "PILT"
+          | "PILT_PENERIMAAN_SAMPEL"
+          | "PILT_PEMTEK"
+          | "PILT_KASIR"
+          | "PJU_ADMIN"
+          | "LABORATORIUM"
+          | "ANALIS"
+          | "KETUA_KELOMPOK"
           | "KARYAWAN"
           | "KEUANGAN"
           | "KEU_BILLING"
@@ -4327,51 +4187,6 @@ export class Api<
       this.request<void, any>({
         path: `/api/my/profile`,
         method: "GET",
-        secure: true,
-        ...params,
-      }),
-
-    /**
-     * No description
-     *
-     * @tags My Profile
-     * @name MyProfileGetMySkControllerGetMySk
-     * @summary Riwayat SK saya (Superadmin, Koordinator, Subkoordinator, Keuangan (Legacy), Keuangan - Billing, Keuangan - Bendahara, Keuangan - KARWAS, Pimpinan, Satuan Pengawasan Intern (SPI), Karyawan)
-     * @request GET:/api/my/sk
-     * @secure
-     */
-    myProfileGetMySkControllerGetMySk: (params: RequestParams = {}) =>
-      this.request<void, any>({
-        path: `/api/my/sk`,
-        method: "GET",
-        secure: true,
-        ...params,
-      }),
-
-    /**
-     * No description
-     *
-     * @tags My Profile
-     * @name MyProfileGetMyAlokasiControllerGetMyAlokasi
-     * @summary Riwayat alokasi gaji saya (Superadmin, Koordinator, Subkoordinator, Keuangan (Legacy), Keuangan - Billing, Keuangan - Bendahara, Keuangan - KARWAS, Pimpinan, Satuan Pengawasan Intern (SPI), Karyawan)
-     * @request GET:/api/my/alokasi
-     * @secure
-     */
-    myProfileGetMyAlokasiControllerGetMyAlokasi: (
-      query?: {
-        /** Pencarian / filter bebas */
-        query?: string;
-        /** @default 10 */
-        limit?: number;
-        /** @default 1 */
-        page?: number;
-      },
-      params: RequestParams = {},
-    ) =>
-      this.request<void, any>({
-        path: `/api/my/alokasi`,
-        method: "GET",
-        query: query,
         secure: true,
         ...params,
       }),
@@ -5743,13 +5558,396 @@ export class Api<
         ...params,
       }),
   };
+  keuanganPengajuanInvoiceJob = {
+    /**
+     * No description
+     *
+     * @tags Keuangan - Pengajuan Invoice Job
+     * @name InvoiceRequestCreateControllerCreate
+     * @summary Ajukan invoice untuk Job proyek (Superadmin, Koordinator, Subkoordinator)
+     * @request POST:/api/keuangan/pengajuan-invoice
+     * @secure
+     */
+    invoiceRequestCreateControllerCreate: (
+      data: SubmitInvoiceRequestDto,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/keuangan/pengajuan-invoice`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Keuangan - Pengajuan Invoice Job
+     * @name InvoiceRequestListControllerList
+     * @summary Daftar pengajuan invoice Job (Superadmin, Koordinator, Subkoordinator, Keuangan (Legacy), Keuangan - Billing)
+     * @request GET:/api/keuangan/pengajuan-invoice
+     * @secure
+     */
+    invoiceRequestListControllerList: (
+      query?: {
+        /** Pencarian / filter bebas */
+        query?: string;
+        /** @default 10 */
+        limit?: number;
+        /** @default 1 */
+        page?: number;
+        status?: string;
+        /** Batasi daftar pengajuan ke satu proyek. */
+        proyek_id?: string;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/keuangan/pengajuan-invoice`,
+        method: "GET",
+        query: query,
+        secure: true,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Keuangan - Pengajuan Invoice Job
+     * @name InvoiceRequestDetailControllerDetail
+     * @summary Detail pengajuan invoice Job (Superadmin, Koordinator, Subkoordinator, Keuangan (Legacy), Keuangan - Billing)
+     * @request GET:/api/keuangan/pengajuan-invoice/{id}
+     * @secure
+     */
+    invoiceRequestDetailControllerDetail: (
+      id: string,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/keuangan/pengajuan-invoice/${id}`,
+        method: "GET",
+        secure: true,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Keuangan - Pengajuan Invoice Job
+     * @name InvoiceRequestCorrectionControllerCorrection
+     * @summary Kembalikan pengajuan invoice untuk perbaikan (Superadmin, Keuangan (Legacy), Keuangan - Billing)
+     * @request POST:/api/keuangan/pengajuan-invoice/{id}/perbaikan
+     * @secure
+     */
+    invoiceRequestCorrectionControllerCorrection: (
+      id: string,
+      data: InvoiceCorrectionBodyDto,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/keuangan/pengajuan-invoice/${id}/perbaikan`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Keuangan - Pengajuan Invoice Job
+     * @name InvoiceRequestResubmitControllerResubmit
+     * @summary Kirim ulang perbaikan pengajuan invoice Job (Superadmin, Koordinator, Subkoordinator)
+     * @request PUT:/api/keuangan/pengajuan-invoice/{id}/kirim-ulang
+     * @secure
+     */
+    invoiceRequestResubmitControllerResubmit: (
+      id: string,
+      data: SubmitInvoiceRequestDto,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/keuangan/pengajuan-invoice/${id}/kirim-ulang`,
+        method: "PUT",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Keuangan - Pengajuan Invoice Job
+     * @name InvoiceRequestProformaControllerIssueProforma
+     * @summary Terbitkan proforma invoice Job (Superadmin, Keuangan (Legacy), Keuangan - Billing)
+     * @request POST:/api/keuangan/pengajuan-invoice/{id}/proforma
+     * @secure
+     */
+    invoiceRequestProformaControllerIssueProforma: (
+      id: string,
+      data: InvoiceProformaDto,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/keuangan/pengajuan-invoice/${id}/proforma`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Keuangan - Pengajuan Invoice Job
+     * @name InvoiceRequestIssueControllerIssue
+     * @summary Terbitkan invoice resmi dari proforma Job (Superadmin, Keuangan (Legacy), Keuangan - Billing)
+     * @request POST:/api/keuangan/pengajuan-invoice/{id}/terbitkan
+     * @secure
+     */
+    invoiceRequestIssueControllerIssue: (
+      id: string,
+      data: {
+        /** @format date */
+        tanggal_terbit: string;
+        /** @format date */
+        tanggal_jatuh_tempo?: string;
+        status_faktur_pajak: "TERBIT" | "TIDAK_DIPERLUKAN";
+        /** @example "04002600420989765" */
+        nsfp?: string;
+        alasan_faktur_tidak_diperlukan?: string;
+        kode_program?: string;
+        /**
+         * PDF Faktur Pajak, wajib jika status TERBIT
+         * @format binary
+         */
+        file?: File;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/keuangan/pengajuan-invoice/${id}/terbitkan`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.FormData,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Keuangan - Pengajuan Invoice Job
+     * @name InvoiceRequestProjectOptionsControllerOptions
+     * @summary Lihat Job dan termin yang dapat diajukan invoice (Superadmin, Koordinator, Subkoordinator)
+     * @request GET:/api/keuangan/pengajuan-invoice/proyek/{id}/options
+     * @secure
+     */
+    invoiceRequestProjectOptionsControllerOptions: (
+      id: string,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/keuangan/pengajuan-invoice/proyek/${id}/options`,
+        method: "GET",
+        secure: true,
+        ...params,
+      }),
+  };
+  keuanganPengajuanProformaRetail = {
+    /**
+     * No description
+     *
+     * @tags Keuangan - Pengajuan Proforma Retail
+     * @name RetailInvoiceRequestControllerSubmit
+     * @summary PJU Admin mengajukan proforma untuk Retail Job yang sudah selesai teknis (Superadmin, Admin Pembagian Job (PJU))
+     * @request POST:/api/keuangan/pengajuan-invoice-retail/job/{jobId}
+     * @secure
+     */
+    retailInvoiceRequestControllerSubmit: (
+      jobId: string,
+      data: SubmitRetailInvoiceRequestDto,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/keuangan/pengajuan-invoice-retail/job/${jobId}`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Keuangan - Pengajuan Proforma Retail
+     * @name RetailInvoiceRequestControllerList
+     * @summary Antrean pengajuan proforma Retail untuk PJU Admin dan Billing (Superadmin, Admin Pembagian Job (PJU), Keuangan (Legacy), Keuangan - Billing)
+     * @request GET:/api/keuangan/pengajuan-invoice-retail
+     * @secure
+     */
+    retailInvoiceRequestControllerList: (
+      query?: {
+        /** Pencarian / filter bebas */
+        query?: string;
+        /** @default 10 */
+        limit?: number;
+        /** @default 1 */
+        page?: number;
+        status?: string;
+        /** Batasi daftar pengajuan ke satu proyek. */
+        proyek_id?: string;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/keuangan/pengajuan-invoice-retail`,
+        method: "GET",
+        query: query,
+        secure: true,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Keuangan - Pengajuan Proforma Retail
+     * @name RetailInvoiceRequestControllerDetail
+     * @summary Detail pengajuan proforma Retail (Superadmin, Admin Pembagian Job (PJU), Keuangan (Legacy), Keuangan - Billing)
+     * @request GET:/api/keuangan/pengajuan-invoice-retail/{id}
+     * @secure
+     */
+    retailInvoiceRequestControllerDetail: (
+      id: string,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/keuangan/pengajuan-invoice-retail/${id}`,
+        method: "GET",
+        secure: true,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Keuangan - Pengajuan Proforma Retail
+     * @name RetailInvoiceRequestControllerCorrection
+     * @summary Billing mengembalikan pengajuan proforma Retail untuk perbaikan (Superadmin, Keuangan (Legacy), Keuangan - Billing)
+     * @request POST:/api/keuangan/pengajuan-invoice-retail/{id}/perbaikan
+     * @secure
+     */
+    retailInvoiceRequestControllerCorrection: (
+      id: string,
+      data: InvoiceRequestCorrectionDto,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/keuangan/pengajuan-invoice-retail/${id}/perbaikan`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Keuangan - Pengajuan Proforma Retail
+     * @name RetailInvoiceRequestControllerResubmit
+     * @summary PJU Admin mengirim ulang perbaikan pengajuan proforma Retail (Superadmin, Admin Pembagian Job (PJU))
+     * @request POST:/api/keuangan/pengajuan-invoice-retail/{id}/kirim-ulang
+     * @secure
+     */
+    retailInvoiceRequestControllerResubmit: (
+      id: string,
+      data: SubmitRetailInvoiceRequestDto,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/keuangan/pengajuan-invoice-retail/${id}/kirim-ulang`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Keuangan - Pengajuan Proforma Retail
+     * @name RetailInvoiceRequestControllerIssueProforma
+     * @summary Billing menerbitkan proforma Retail (Superadmin, Keuangan (Legacy), Keuangan - Billing)
+     * @request POST:/api/keuangan/pengajuan-invoice-retail/{id}/proforma
+     * @secure
+     */
+    retailInvoiceRequestControllerIssueProforma: (
+      id: string,
+      data: InvoiceProformaDto,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/keuangan/pengajuan-invoice-retail/${id}/proforma`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Keuangan - Pengajuan Proforma Retail
+     * @name RetailInvoiceRequestControllerIssueInvoice
+     * @summary Billing menerbitkan invoice akhir Retail dan merekonsiliasi uang muka (Superadmin, Keuangan (Legacy), Keuangan - Billing)
+     * @request POST:/api/keuangan/pengajuan-invoice-retail/{id}/terbitkan
+     * @secure
+     */
+    retailInvoiceRequestControllerIssueInvoice: (
+      id: string,
+      data: {
+        /** @format date */
+        tanggal_terbit: string;
+        /** @format date */
+        tanggal_jatuh_tempo?: string;
+        status_faktur_pajak: "TERBIT" | "TIDAK_DIPERLUKAN";
+        /** @example "04002600420989765" */
+        nsfp?: string;
+        alasan_faktur_tidak_diperlukan?: string;
+        kode_program?: string;
+        /**
+         * PDF Faktur Pajak, wajib jika status TERBIT
+         * @format binary
+         */
+        file?: File;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/keuangan/pengajuan-invoice-retail/${id}/terbitkan`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.FormData,
+        ...params,
+      }),
+  };
   layananRetailNonRo = {
     /**
      * No description
      *
      * @tags Layanan Retail Non-RO
      * @name RetailUnitsControllerUnits
-     * @summary Daftar unit pelaksana retail (Superadmin, Koordinator, Subkoordinator, Superadmin, Keuangan (Legacy), Keuangan - Billing, Keuangan - Bendahara, Bendahara Pengeluaran, Bendahara Pendapatan, Keuangan - KARWAS)
+     * @summary Daftar unit pelaksana retail (Superadmin, Koordinator, Subkoordinator, PILT / Front Office, Admin Pembagian Job (PJU), Laboratorium, Analis, Ketua Kelompok Pengujian, Pimpinan, Pemtek (PILT), Kasir PILT, Keuangan (Legacy), Keuangan - Billing, Keuangan - Bendahara, Bendahara Pengeluaran, Bendahara Pendapatan, Keuangan - KARWAS)
      * @request GET:/api/retail/units
      * @secure
      */
@@ -5766,7 +5964,7 @@ export class Api<
      *
      * @tags Layanan Retail Non-RO
      * @name RetailListJobsControllerListJobs
-     * @summary Daftar job layanan retail (Superadmin, Koordinator, Subkoordinator, Superadmin, Keuangan (Legacy), Keuangan - Billing, Keuangan - Bendahara, Bendahara Pengeluaran, Bendahara Pendapatan, Keuangan - KARWAS)
+     * @summary Daftar job layanan retail (Superadmin, Koordinator, Subkoordinator, PILT / Front Office, Admin Pembagian Job (PJU), Laboratorium, Analis, Ketua Kelompok Pengujian, Pimpinan, Pemtek (PILT), Kasir PILT, Keuangan (Legacy), Keuangan - Billing, Keuangan - Bendahara, Bendahara Pengeluaran, Bendahara Pendapatan, Keuangan - KARWAS)
      * @request GET:/api/retail/jobs
      * @secure
      */
@@ -5779,6 +5977,22 @@ export class Api<
         /** @default 1 */
         page?: number;
         status?: string;
+        status_validasi_teknis?:
+          | "LEGACY"
+          | "MENUNGGU_PEMTEK"
+          | "MENUNGGU_KETUA_KELOMPOK"
+          | "PERLU_PERBAIKAN"
+          | "DISETUJUI"
+          | "DITOLAK"
+          | "SUBKONTRAK";
+        status_pembayaran_dimuka?:
+          | "TIDAK_BERLAKU"
+          | "BELUM_DIBAYAR"
+          | "SEBAGIAN"
+          | "LUNAS"
+          | "REFUND_DIAJUKAN"
+          | "REFUND_SEBAGIAN"
+          | "REFUND_SELESAI";
         status_invoice?: "DRAFT" | "DITERBITKAN" | "LUNAS" | "DIBATALKAN";
         unit_pelaksana_id?: string;
         /** @example 2026 */
@@ -5799,7 +6013,7 @@ export class Api<
      *
      * @tags Layanan Retail Non-RO
      * @name RetailCreateJobControllerCreateJob
-     * @summary Buat job layanan retail (Superadmin, Koordinator, Subkoordinator)
+     * @summary Inisiasi order layanan retail melalui PILT (Superadmin, PILT / Front Office)
      * @request POST:/api/retail/jobs
      * @secure
      */
@@ -5821,7 +6035,7 @@ export class Api<
      *
      * @tags Layanan Retail Non-RO
      * @name RetailGetJobControllerGetJob
-     * @summary Detail job layanan retail (Superadmin, Koordinator, Subkoordinator, Superadmin, Keuangan (Legacy), Keuangan - Billing, Keuangan - Bendahara, Bendahara Pengeluaran, Bendahara Pendapatan, Keuangan - KARWAS)
+     * @summary Detail job layanan retail (Superadmin, Koordinator, Subkoordinator, PILT / Front Office, Admin Pembagian Job (PJU), Laboratorium, Analis, Ketua Kelompok Pengujian, Pimpinan, Pemtek (PILT), Kasir PILT, Keuangan (Legacy), Keuangan - Billing, Keuangan - Bendahara, Bendahara Pengeluaran, Bendahara Pendapatan, Keuangan - KARWAS)
      * @request GET:/api/retail/jobs/{id}
      * @secure
      */
@@ -5838,7 +6052,7 @@ export class Api<
      *
      * @tags Layanan Retail Non-RO
      * @name RetailUpdateJobControllerUpdateJob
-     * @summary Perbarui job dan status layanan retail (Superadmin, Koordinator, Subkoordinator)
+     * @summary Perbarui job dan status layanan retail (Superadmin, Koordinator, Subkoordinator, PILT / Front Office)
      * @request PATCH:/api/retail/jobs/{id}
      * @secure
      */
@@ -5861,7 +6075,7 @@ export class Api<
      *
      * @tags Layanan Retail Non-RO
      * @name RetailSummaryControllerSummary
-     * @summary Ringkasan tagihan dan penerimaan layanan retail (Superadmin, Koordinator, Subkoordinator, Superadmin, Keuangan (Legacy), Keuangan - Billing, Keuangan - Bendahara, Bendahara Pengeluaran, Bendahara Pendapatan, Keuangan - KARWAS)
+     * @summary Ringkasan tagihan dan penerimaan layanan retail (Superadmin, Koordinator, Subkoordinator, PILT / Front Office, Admin Pembagian Job (PJU), Laboratorium, Analis, Ketua Kelompok Pengujian, Pimpinan, Pemtek (PILT), Kasir PILT, Keuangan (Legacy), Keuangan - Billing, Keuangan - Bendahara, Bendahara Pengeluaran, Bendahara Pendapatan, Keuangan - KARWAS)
      * @request GET:/api/retail/summary
      * @secure
      */
@@ -5878,7 +6092,7 @@ export class Api<
      *
      * @tags Layanan Retail Non-RO
      * @name RetailUploadJobDocumentControllerUploadJobDocument
-     * @summary Unggah dokumen job retail (Superadmin, Koordinator, Subkoordinator)
+     * @summary Unggah dokumen job retail (Superadmin, Koordinator, Subkoordinator, PILT / Front Office)
      * @request POST:/api/retail/jobs/{id}/documents/{jenis}
      * @secure
      */
@@ -5905,7 +6119,7 @@ export class Api<
      *
      * @tags Layanan Retail Non-RO
      * @name RetailRecordLhuHandoverControllerRecordLhuHandover
-     * @summary Catat serah terima LHU layanan retail (Superadmin, Koordinator, Subkoordinator)
+     * @summary Catat serah terima LHU layanan retail (Superadmin, Koordinator, Subkoordinator, PILT / Front Office)
      * @request POST:/api/retail/jobs/{id}/serah-terima-lhu
      * @secure
      */
@@ -5934,8 +6148,94 @@ export class Api<
      * No description
      *
      * @tags Layanan Retail Non-RO
+     * @name RetailRecordLhuHandoverControllerRecordResultHandover
+     * @summary Catat serah terima LHU/LHS layanan retail (Superadmin, Koordinator, Subkoordinator, PILT / Front Office)
+     * @request POST:/api/retail/jobs/{id}/serah-terima-hasil
+     * @secure
+     */
+    retailRecordLhuHandoverControllerRecordResultHandover: (
+      id: string,
+      data: {
+        /** @format binary */
+        file: File;
+        /** @format date */
+        tanggal_serah_terima: string;
+        /** @maxLength 200 */
+        nama_penerima: string;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/retail/jobs/${id}/serah-terima-hasil`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.FormData,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Layanan Retail Non-RO
+     * @name RetailJobEvidenceControllerUpload
+     * @summary Ajukan LHU/LHS retail untuk checkpoint dan verifikasi (Superadmin, Laboratorium)
+     * @request POST:/api/retail/jobs/{jobId}/bukti-hasil
+     * @secure
+     */
+    retailJobEvidenceControllerUpload: (
+      jobId: string,
+      data: {
+        /** @format binary */
+        file: File;
+        /** @maxLength 100 */
+        nomor_laporan: string;
+        /** @format date */
+        tanggal_laporan: string;
+        /** @maxLength 1000 */
+        catatan_pengaju?: string;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/retail/jobs/${jobId}/bukti-hasil`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.FormData,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Layanan Retail Non-RO
+     * @name RetailJobEvidenceControllerReview
+     * @summary Review LHU/LHS retail oleh Ketua Kelompok, Koordinator, atau Pimpinan (Superadmin, Ketua Kelompok Pengujian, Koordinator, Pimpinan)
+     * @request POST:/api/retail/jobs/{jobId}/bukti-hasil/{evidenceId}/verifikasi
+     * @secure
+     */
+    retailJobEvidenceControllerReview: (
+      jobId: string,
+      evidenceId: string,
+      data: ReviewJobEvidenceDto,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/retail/jobs/${jobId}/bukti-hasil/${evidenceId}/verifikasi`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Layanan Retail Non-RO
      * @name RetailListExpensesControllerListExpenses
-     * @summary Daftar pengajuan belanja retail (Superadmin, Koordinator, Subkoordinator, Superadmin, Keuangan (Legacy), Keuangan - Billing, Keuangan - Bendahara, Bendahara Pengeluaran, Bendahara Pendapatan, Keuangan - KARWAS)
+     * @summary Daftar pengajuan belanja retail (Superadmin, Koordinator, Subkoordinator, PILT / Front Office, Admin Pembagian Job (PJU), Laboratorium, Analis, Ketua Kelompok Pengujian, Pimpinan, Pemtek (PILT), Kasir PILT, Keuangan (Legacy), Keuangan - Billing, Keuangan - Bendahara, Bendahara Pengeluaran, Bendahara Pendapatan, Keuangan - KARWAS)
      * @request GET:/api/retail/pengajuan-belanja
      * @secure
      */
@@ -5948,6 +6248,22 @@ export class Api<
         /** @default 1 */
         page?: number;
         status?: string;
+        status_validasi_teknis?:
+          | "LEGACY"
+          | "MENUNGGU_PEMTEK"
+          | "MENUNGGU_KETUA_KELOMPOK"
+          | "PERLU_PERBAIKAN"
+          | "DISETUJUI"
+          | "DITOLAK"
+          | "SUBKONTRAK";
+        status_pembayaran_dimuka?:
+          | "TIDAK_BERLAKU"
+          | "BELUM_DIBAYAR"
+          | "SEBAGIAN"
+          | "LUNAS"
+          | "REFUND_DIAJUKAN"
+          | "REFUND_SEBAGIAN"
+          | "REFUND_SELESAI";
         status_invoice?: "DRAFT" | "DITERBITKAN" | "LUNAS" | "DIBATALKAN";
         unit_pelaksana_id?: string;
         /** @example 2026 */
@@ -5968,7 +6284,7 @@ export class Api<
      *
      * @tags Layanan Retail Non-RO
      * @name RetailCreateExpenseControllerCreateExpense
-     * @summary Ajukan belanja layanan retail (Superadmin, Koordinator, Subkoordinator)
+     * @summary Ajukan belanja layanan retail (Superadmin, Koordinator, Subkoordinator, PILT / Front Office)
      * @request POST:/api/retail/jobs/{id}/pengajuan-belanja
      * @secure
      */
@@ -6014,7 +6330,7 @@ export class Api<
      *
      * @tags Layanan Retail Non-RO
      * @name RetailUploadExpenseDocumentControllerUploadExpenseDocument
-     * @summary Unggah dokumen pengajuan belanja retail (Superadmin, Koordinator, Subkoordinator)
+     * @summary Unggah dokumen pengajuan belanja retail (Superadmin, Koordinator, Subkoordinator, PILT / Front Office)
      * @request POST:/api/retail/pengajuan-belanja/{id}/dokumen
      * @secure
      */
@@ -6040,7 +6356,7 @@ export class Api<
      *
      * @tags Layanan Retail Non-RO
      * @name RetailCancelExpenseControllerCancelExpense
-     * @summary Batalkan pengajuan belanja retail (Superadmin, Koordinator, Subkoordinator)
+     * @summary Batalkan pengajuan belanja retail (Superadmin, Koordinator, Subkoordinator, PILT / Front Office)
      * @request POST:/api/retail/pengajuan-belanja/{id}/batal
      * @secure
      */
@@ -6125,6 +6441,199 @@ export class Api<
     ) =>
       this.request<void, any>({
         path: `/api/retail/pengajuan-belanja/${id}/validasi-kabag`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        ...params,
+      }),
+  };
+  layananRetail = {
+    /**
+     * No description
+     *
+     * @tags Layanan Retail
+     * @name RetailCommercialControllerListTariffs
+     * @summary Lihat master tarif retail aktif (Superadmin, Koordinator, Subkoordinator, PILT / Front Office, Admin Pembagian Job (PJU), Laboratorium, Analis, Ketua Kelompok Pengujian, Pimpinan, Pemtek (PILT), Kasir PILT, Keuangan (Legacy), Keuangan - Billing, Keuangan - Bendahara, Bendahara Pengeluaran, Bendahara Pendapatan, Keuangan - KARWAS)
+     * @request GET:/api/retail/tarif
+     * @secure
+     */
+    retailCommercialControllerListTariffs: (
+      query: {
+        query: string;
+        include_inactive: string;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/retail/tarif`,
+        method: "GET",
+        query: query,
+        secure: true,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Layanan Retail
+     * @name RetailCommercialControllerCreateTariff
+     * @summary Tambah master tarif retail (Superadmin)
+     * @request POST:/api/retail/tarif
+     * @secure
+     */
+    retailCommercialControllerCreateTariff: (
+      data: RetailTariffDto,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/retail/tarif`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Layanan Retail
+     * @name RetailCommercialControllerUpdateTariff
+     * @summary Ubah master tarif retail (Superadmin)
+     * @request PATCH:/api/retail/tarif/{id}
+     * @secure
+     */
+    retailCommercialControllerUpdateTariff: (
+      id: string,
+      data: RetailTariffDto,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/retail/tarif/${id}`,
+        method: "PATCH",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Layanan Retail
+     * @name RetailCommercialControllerSubmitQuote
+     * @summary Pemtek menyusun penawaran retail dari master tarif (Superadmin, Pemtek (PILT))
+     * @request POST:/api/retail/jobs/{id}/penawaran-teknis
+     * @secure
+     */
+    retailCommercialControllerSubmitQuote: (
+      id: string,
+      data: SubmitRetailQuoteDto,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/retail/jobs/${id}/penawaran-teknis`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Layanan Retail
+     * @name RetailCommercialControllerReviewQuote
+     * @summary Ketua Kelompok memvalidasi penawaran retail (Superadmin, Ketua Kelompok Pengujian)
+     * @request POST:/api/retail/jobs/{id}/validasi-teknis
+     * @secure
+     */
+    retailCommercialControllerReviewQuote: (
+      id: string,
+      data: ReviewRetailQuoteDto,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/retail/jobs/${id}/validasi-teknis`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Layanan Retail
+     * @name RetailCommercialControllerRecordAdvance
+     * @summary Kasir PILT mencatat penerimaan uang muka retail non-VA (Superadmin, Kasir PILT)
+     * @request POST:/api/retail/jobs/{id}/pembayaran-dimuka
+     * @secure
+     */
+    retailCommercialControllerRecordAdvance: (
+      id: string,
+      data: {
+        /** @format binary */
+        file: File;
+        /** @format date */
+        tanggal: string;
+        metode: "TRANSFER" | "EDC";
+        nominal_bruto: number;
+        referensi?: string;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/retail/jobs/${id}/pembayaran-dimuka`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.FormData,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Layanan Retail
+     * @name RetailCommercialControllerRequestRefund
+     * @summary Kasir PILT mengajukan refund pembayaran retail (Superadmin, Kasir PILT)
+     * @request POST:/api/retail/pembayaran-dimuka/{id}/refund
+     * @secure
+     */
+    retailCommercialControllerRequestRefund: (
+      id: string,
+      data: RefundRetailAdvanceDto,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/retail/pembayaran-dimuka/${id}/refund`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Layanan Retail
+     * @name RetailCommercialControllerVerifyRefund
+     * @summary Bendahara Penerimaan memvalidasi refund retail (Superadmin, Bendahara Pendapatan)
+     * @request POST:/api/retail/pembayaran-dimuka/{id}/refund/verifikasi
+     * @secure
+     */
+    retailCommercialControllerVerifyRefund: (
+      id: string,
+      data: VerifyRefundRetailAdvanceDto,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/retail/pembayaran-dimuka/${id}/refund/verifikasi`,
         method: "POST",
         body: data,
         secure: true,
@@ -6329,7 +6838,7 @@ export class Api<
      *
      * @tags Master - Klien
      * @name MasterClientFindAllControllerFindAll
-     * @summary Get daftar klien proyek (Superadmin, Koordinator, Subkoordinator, Keuangan (Legacy), Keuangan - Billing, Keuangan - Bendahara, Bendahara Pengeluaran, Bendahara Pendapatan, Keuangan - KARWAS, Pimpinan, Satuan Pengawasan Intern (SPI))
+     * @summary Get daftar klien proyek (Superadmin, PILT / Front Office, Koordinator, Subkoordinator, Keuangan (Legacy), Keuangan - Billing, Keuangan - Bendahara, Bendahara Pengeluaran, Bendahara Pendapatan, Keuangan - KARWAS, Pimpinan, Satuan Pengawasan Intern (SPI))
      * @request GET:/api/master-client
      * @secure
      */
@@ -6353,7 +6862,7 @@ export class Api<
      *
      * @tags Master - Klien
      * @name MasterClientCreateControllerCreate
-     * @summary Tambah klien proyek (Superadmin, Koordinator, Subkoordinator)
+     * @summary Tambah klien proyek (Superadmin, PILT / Front Office, Koordinator, Subkoordinator)
      * @request POST:/api/master-client
      * @secure
      */
@@ -6387,6 +6896,595 @@ export class Api<
       this.request<void, any>({
         path: `/api/master-client/${id}`,
         method: "PUT",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        ...params,
+      }),
+  };
+  pengujian = {
+    /**
+     * No description
+     *
+     * @tags Pengujian
+     * @name PengujianControllerListJobs
+     * @summary Antrean kerja Job Proyek dan Retail (Superadmin, PILT / Front Office, Petugas Penerimaan Sampel (PILT), Admin Pembagian Job (PJU), Laboratorium, Analis, Ketua Kelompok Pengujian, Koordinator, Pimpinan)
+     * @request GET:/api/pengujian/jobs
+     * @secure
+     */
+    pengujianControllerListJobs: (params: RequestParams = {}) =>
+      this.request<void, any>({
+        path: `/api/pengujian/jobs`,
+        method: "GET",
+        secure: true,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Pengujian
+     * @name PengujianControllerListQueue
+     * @summary Antrean Pengujian dengan filter dan pagination (Superadmin, PILT / Front Office, Petugas Penerimaan Sampel (PILT), Admin Pembagian Job (PJU), Laboratorium, Analis, Ketua Kelompok Pengujian, Koordinator, Pimpinan)
+     * @request GET:/api/pengujian/antrean
+     * @secure
+     */
+    pengujianControllerListQueue: (
+      query?: {
+        /** Pencarian / filter bebas */
+        query?: string;
+        /** @default 10 */
+        limit?: number;
+        /** @default 1 */
+        page?: number;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/pengujian/antrean`,
+        method: "GET",
+        query: query,
+        secure: true,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Pengujian
+     * @name PengujianControllerListQueueUnits
+     * @summary Pilihan unit untuk filter antrean Pengujian (Superadmin, PILT / Front Office, Petugas Penerimaan Sampel (PILT), Admin Pembagian Job (PJU), Laboratorium, Analis, Ketua Kelompok Pengujian, Koordinator, Pimpinan)
+     * @request GET:/api/pengujian/unit-filter
+     * @secure
+     */
+    pengujianControllerListQueueUnits: (params: RequestParams = {}) =>
+      this.request<void, any>({
+        path: `/api/pengujian/unit-filter`,
+        method: "GET",
+        secure: true,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Pengujian
+     * @name PengujianControllerGetJobDetail
+     * @summary Detail Job untuk antrean dan tindakan Pengujian (Superadmin, PILT / Front Office, Petugas Penerimaan Sampel (PILT), Admin Pembagian Job (PJU), Laboratorium, Analis, Ketua Kelompok Pengujian, Koordinator, Pimpinan)
+     * @request GET:/api/pengujian/jobs/{source}/{jobId}
+     * @secure
+     */
+    pengujianControllerGetJobDetail: (
+      source: string,
+      jobId: string,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/pengujian/jobs/${source}/${jobId}`,
+        method: "GET",
+        secure: true,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Pengujian
+     * @name PengujianControllerListAnalysts
+     * @summary Daftar Analis untuk pembagian tugas (Superadmin, Admin Pembagian Job (PJU), Laboratorium)
+     * @request GET:/api/pengujian/analis
+     * @secure
+     */
+    pengujianControllerListAnalysts: (params: RequestParams = {}) =>
+      this.request<void, any>({
+        path: `/api/pengujian/analis`,
+        method: "GET",
+        secure: true,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Pengujian
+     * @name PengujianControllerGetPerconto
+     * @summary Detail penerimaan dan distribusi perconto (Superadmin, PILT / Front Office, Petugas Penerimaan Sampel (PILT), Admin Pembagian Job (PJU), Laboratorium, Analis, Ketua Kelompok Pengujian, Koordinator, Pimpinan)
+     * @request GET:/api/pengujian/perconto/{percontoId}
+     * @secure
+     */
+    pengujianControllerGetPerconto: (
+      percontoId: string,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/pengujian/perconto/${percontoId}`,
+        method: "GET",
+        secure: true,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Pengujian
+     * @name PengujianControllerReceivePerconto
+     * @summary Catat perconto baru pada proyek/kontrak atau order Retail (Superadmin, PILT / Front Office, Petugas Penerimaan Sampel (PILT))
+     * @request POST:/api/pengujian/jobs/{source}/{jobId}/perconto
+     * @secure
+     */
+    pengujianControllerReceivePerconto: (
+      source: string,
+      jobId: string,
+      data: TerimaPercontoDto,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/pengujian/jobs/${source}/${jobId}/perconto`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Pengujian
+     * @name PengujianControllerHandoffPercontoToLab
+     * @summary Serahkan perconto dari PJU/Kelompok kepada Laboratorium (Superadmin, Admin Pembagian Job (PJU), Ketua Kelompok Pengujian)
+     * @request POST:/api/pengujian/jobs/{source}/{jobId}/serah-terima-lab
+     * @secure
+     */
+    pengujianControllerHandoffPercontoToLab: (
+      source: string,
+      jobId: string,
+      data: SerahTerimaPercontoLabDto,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/pengujian/jobs/${source}/${jobId}/serah-terima-lab`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Pengujian
+     * @name PengujianControllerSavePercontoPlan
+     * @summary Simpan rencana alokasi perconto untuk Job (Superadmin, Admin Pembagian Job (PJU), Laboratorium)
+     * @request PUT:/api/pengujian/jobs/{source}/{jobId}/rencana-perconto
+     * @secure
+     */
+    pengujianControllerSavePercontoPlan: (
+      source: string,
+      jobId: string,
+      data: SimpanRencanaAlokasiPercontoDto,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/pengujian/jobs/${source}/${jobId}/rencana-perconto`,
+        method: "PUT",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Pengujian
+     * @name PengujianControllerRespondLabHandoff
+     * @summary Konfirmasi atau tolak penerimaan perconto oleh Laboratorium (Superadmin, Laboratorium)
+     * @request POST:/api/pengujian/serah-terima-lab/{handoffId}/respons
+     * @secure
+     */
+    pengujianControllerRespondLabHandoff: (
+      handoffId: string,
+      data: KonfirmasiPercontoLabDto,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/pengujian/serah-terima-lab/${handoffId}/respons`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Pengujian
+     * @name PengujianControllerDistributePerconto
+     * @summary Distribusikan perconto kepada Analis (Superadmin, Laboratorium)
+     * @request POST:/api/pengujian/tugas/{taskId}/distribusi-perconto
+     * @secure
+     */
+    pengujianControllerDistributePerconto: (
+      taskId: string,
+      data: DistribusiPercontoDto,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/pengujian/tugas/${taskId}/distribusi-perconto`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Pengujian
+     * @name PengujianControllerAcknowledgePerconto
+     * @summary Konfirmasi penerimaan perconto oleh Analis (Superadmin, Analis)
+     * @request POST:/api/pengujian/distribusi-perconto/{distributionId}/terima
+     * @secure
+     */
+    pengujianControllerAcknowledgePerconto: (
+      distributionId: string,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/pengujian/distribusi-perconto/${distributionId}/terima`,
+        method: "POST",
+        secure: true,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Pengujian
+     * @name PengujianControllerCreateTask
+     * @summary Bagikan tugas pengujian kepada Analis (Superadmin, Admin Pembagian Job (PJU), Laboratorium)
+     * @request POST:/api/pengujian/jobs/{source}/{jobId}/tugas
+     * @secure
+     */
+    pengujianControllerCreateTask: (
+      source: string,
+      jobId: string,
+      data: BuatTugasPengujianDto,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/pengujian/jobs/${source}/${jobId}/tugas`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Pengujian
+     * @name PengujianControllerWithdrawTask
+     * @summary Tarik penugasan Analis yang belum dimulai (Superadmin, Admin Pembagian Job (PJU), Laboratorium)
+     * @request POST:/api/pengujian/tugas/{taskId}/tarik
+     * @secure
+     */
+    pengujianControllerWithdrawTask: (
+      taskId: string,
+      data: TarikTugasPengujianDto,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/pengujian/tugas/${taskId}/tarik`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Pengujian
+     * @name PengujianControllerSubmitResult
+     * @summary Kirim hasil kerja Analis (Superadmin, Analis)
+     * @request POST:/api/pengujian/tugas/{taskId}/hasil
+     * @secure
+     */
+    pengujianControllerSubmitResult: (
+      taskId: string,
+      data: {
+        /** @maxLength 10000 */
+        hasil: string;
+        /** @min 0.001 */
+        jumlah_dikerjakan: number;
+        /** @maxLength 40 */
+        satuan_dikerjakan: string;
+        /** @format binary */
+        file?: File;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/pengujian/tugas/${taskId}/hasil`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.FormData,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Pengujian
+     * @name PengujianControllerStartTask
+     * @summary Mulai pengerjaan tugas oleh Analis (Superadmin, Analis)
+     * @request POST:/api/pengujian/tugas/{taskId}/mulai
+     * @secure
+     */
+    pengujianControllerStartTask: (
+      taskId: string,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/pengujian/tugas/${taskId}/mulai`,
+        method: "POST",
+        secure: true,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Pengujian
+     * @name PengujianControllerReviewTask
+     * @summary Periksa hasil tugas Analis (Superadmin, Laboratorium)
+     * @request POST:/api/pengujian/tugas/{taskId}/verifikasi
+     * @secure
+     */
+    pengujianControllerReviewTask: (
+      taskId: string,
+      data: ReviewTugasPengujianDto,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/pengujian/tugas/${taskId}/verifikasi`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        ...params,
+      }),
+  };
+  masterReferensiPengujian = {
+    /**
+     * No description
+     *
+     * @tags Master - Referensi Pengujian
+     * @name MasterPengujianControllerFindAll
+     * @summary Lihat master referensi pengujian aktif (Superadmin, PILT / Front Office, Petugas Penerimaan Sampel (PILT), Admin Pembagian Job (PJU), Laboratorium, Ketua Kelompok Pengujian)
+     * @request GET:/api/master-pengujian/referensi
+     * @secure
+     */
+    masterPengujianControllerFindAll: (
+      query: {
+        jenis:
+          | "KELOMPOK"
+          | "LABORATORIUM"
+          | "PERCONTO"
+          | "METODE_UJI"
+          | "TARIF"
+          | "PP_TARIF"
+          | "MAPPING_PENGUJIAN";
+        query?: string;
+        /** @example 2026 */
+        tahun_periode?: number;
+        /** @default false */
+        include_nonaktif?: boolean;
+        /** @default 1 */
+        page?: Object;
+        /**
+         * @max 100
+         * @default 10
+         */
+        limit?: Object;
+        status?: "AKTIF" | "NONAKTIF" | "DRAFT";
+        unit_kerja_id?: string;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/master-pengujian/referensi`,
+        method: "GET",
+        query: query,
+        secure: true,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Master - Referensi Pengujian
+     * @name MasterPengujianControllerCreate
+     * @summary Tambah master referensi pengujian (Superadmin)
+     * @request POST:/api/master-pengujian/referensi
+     * @secure
+     */
+    masterPengujianControllerCreate: (
+      data: MasterPengujianDto,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/master-pengujian/referensi`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Master - Referensi Pengujian
+     * @name MasterPengujianControllerKatalogAnalisis
+     * @summary Menelusuri katalog analisis dan tarif (Superadmin)
+     * @request GET:/api/master-pengujian/katalog-analisis
+     * @secure
+     */
+    masterPengujianControllerKatalogAnalisis: (
+      query?: {
+        /** @example 2026 */
+        tahun_periode?: number;
+        /** @default "AKTIF" */
+        status?: "AKTIF" | "NONAKTIF" | "SEMUA";
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/master-pengujian/katalog-analisis`,
+        method: "GET",
+        query: query,
+        secure: true,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Master - Referensi Pengujian
+     * @name MasterPengujianControllerMapAnalisisRootUnit
+     * @summary Memetakan unit kerja pada kelompok katalog analisis (Superadmin)
+     * @request PUT:/api/master-pengujian/katalog-analisis/pemetaan-unit
+     * @secure
+     */
+    masterPengujianControllerMapAnalisisRootUnit: (
+      data: MapAnalisisRootUnitDto,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/master-pengujian/katalog-analisis/pemetaan-unit`,
+        method: "PUT",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Master - Referensi Pengujian
+     * @name MasterPengujianControllerListPersonel
+     * @summary Melihat personel yang dapat ditetapkan ke kelompok pengujian (Superadmin)
+     * @request GET:/api/master-pengujian/personel
+     * @secure
+     */
+    masterPengujianControllerListPersonel: (
+      query: {
+        query: string;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/master-pengujian/personel`,
+        method: "GET",
+        query: query,
+        secure: true,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Master - Referensi Pengujian
+     * @name MasterPengujianControllerUpdate
+     * @summary Ubah master referensi pengujian (Superadmin)
+     * @request PUT:/api/master-pengujian/referensi/{id}
+     * @secure
+     */
+    masterPengujianControllerUpdate: (
+      id: string,
+      data: MasterPengujianDto,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/master-pengujian/referensi/${id}`,
+        method: "PUT",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Master - Referensi Pengujian
+     * @name MasterPengujianControllerAddMember
+     * @summary Menetapkan ketua atau anggota kelompok pengujian (Superadmin)
+     * @request POST:/api/master-pengujian/kelompok/{id}/anggota
+     * @secure
+     */
+    masterPengujianControllerAddMember: (
+      id: string,
+      data: KelompokAnggotaDto,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/master-pengujian/kelompok/${id}/anggota`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Master - Referensi Pengujian
+     * @name MasterPengujianControllerUpdateMember
+     * @summary Mengubah atau menonaktifkan anggota kelompok pengujian (Superadmin)
+     * @request PATCH:/api/master-pengujian/kelompok/{id}/anggota/{anggotaId}
+     * @secure
+     */
+    masterPengujianControllerUpdateMember: (
+      id: string,
+      anggotaId: string,
+      data: UpdateKelompokAnggotaDto,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/master-pengujian/kelompok/${id}/anggota/${anggotaId}`,
+        method: "PATCH",
         body: data,
         secure: true,
         type: ContentType.Json,

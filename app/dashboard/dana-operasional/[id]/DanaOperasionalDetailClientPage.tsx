@@ -20,7 +20,6 @@ type Detail = DanaOperasionalItemDto &
     unit_koordinator?: { id?: string; nama_unit?: string } | null;
     rekening?: { id?: string; nama_bank?: string; nomor_rekening?: string; nama_rekening?: string } | null;
     transaksi_list?: Row[];
-    alokasi_list?: Row[];
     total_debit?: number;
     total_kredit?: number;
     saldo_ledger?: number;
@@ -60,7 +59,6 @@ export default function DanaOperasionalDetailClientPage({ id }: { id: string }) 
     const rows = (Array.isArray(ledger.list) ? ledger.list : (detail?.transaksi_list ?? [])) as Row[];
     return [...rows].reverse();
   }, [ledger.list, detail?.transaksi_list]);
-  const allocations = detail?.alokasi_list ?? [];
   const totalPlafon = Number(detail?.total_plafon ?? 0);
   const totalDebit = Number(ledger.total_debit ?? detail?.total_debit ?? 0);
   const totalKredit = Number(ledger.total_kredit ?? detail?.total_kredit ?? 0);
@@ -95,31 +93,6 @@ export default function DanaOperasionalDetailClientPage({ id }: { id: string }) 
     ],
     [],
   );
-  const allocationColumns = useMemo(
-    () => [
-      {
-        key: "pegawai",
-        header: "Pegawai",
-        render: (row: Row) => {
-          const pegawai = row.pegawai as Row | null;
-          return text(pegawai?.nama);
-        },
-      },
-      {
-        key: "nip",
-        header: "NIP / NIK",
-        render: (row: Row) => {
-          const pegawai = row.pegawai as Row | null;
-          return text(pegawai?.nip_nik);
-        },
-      },
-      { key: "jumlah", header: "Jumlah Alokasi", className: "text-right", render: (row: Row) => formatRupiah(row.jumlah ?? row.nominal) },
-      { key: "status", header: "Status", render: (row: Row) => text(row.status) },
-      { key: "tanggal", header: "Tanggal", render: (row: Row) => formatDate(text(row.created_at)) },
-    ],
-    [],
-  );
-
   if (detailQuery.isLoading) return <div className="p-6 text-sm text-muted-foreground">Memuat detail dana operasional…</div>;
   if (!detail)
     return (
@@ -232,20 +205,6 @@ export default function DanaOperasionalDetailClientPage({ id }: { id: string }) 
             emptyMessage="Belum ada transaksi pada dana ini."
             searchPlaceholder="Cari transaksi…"
           />}
-        </CardContent>
-      </Card>
-      <Card>
-        <CardContent className="p-5" style={{ padding: 20 }}>
-          <DataTable
-            title="Alokasi Gaji Aktif"
-            columns={allocationColumns}
-            rows={allocations}
-            rowKey={(row, index) => String(row.id ?? index)}
-            pageSize={10}
-            rowsPerPageOptions={[10, 25, 50]}
-            emptyMessage="Belum ada alokasi gaji aktif."
-            searchPlaceholder="Cari pegawai…"
-          />
         </CardContent>
       </Card>
     </section>

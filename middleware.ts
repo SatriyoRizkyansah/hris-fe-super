@@ -14,8 +14,6 @@ const roleAccess: Record<string, string[]> = {
   "/dashboard/dana-operasional": ["superadmin", "koordinator", "keuangan", "keu_bendahara", "keu_karwas"],
   "/dashboard/rekening": ["superadmin", "keuangan", "keu_bendahara", "keu_bendahara_pendapatan"],
   "/dashboard/mak": ["superadmin", "keuangan"],
-  "/dashboard/sk": ["superadmin", "koordinator"],
-  "/dashboard/alokasi-gaji": ["superadmin", "koordinator", "keuangan"],
   "/dashboard/rekonsiliasi-bank": ["superadmin", "keuangan", "keu_bendahara", "keu_bendahara_pendapatan"],
   "/dashboard/buku-kas": ["superadmin", "keu_bendahara_pengeluaran"],
   "/dashboard/pengguna": ["superadmin"],

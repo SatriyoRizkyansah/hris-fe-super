@@ -103,6 +103,7 @@ export default function MasterPengujianPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [memberGroup, setMemberGroup] = useState<Row | null>(null);
   const [memberId, setMemberId] = useState("");
+  const [memberSearch, setMemberSearch] = useState("");
   const [memberRole, setMemberRole] = useState("ANGGOTA");
   const [draft, setDraft] = useState<Draft>(blankDraft());
   const [error, setError] = useState("");
@@ -157,7 +158,7 @@ export default function MasterPengujianPage() {
     queryFn: async () => requestHrisApi("/api/master-pengujian/referensi?jenis=TARIF&page=1&limit=100"),
   });
   const ppQuery = use_query({ tag: "masterPengujian", method: "pp-options", params: kind, enabled: admin && kind === "TARIF", queryFn: async () => requestHrisApi("/api/master-pengujian/referensi?jenis=PP_TARIF&page=1&limit=100") });
-  const peopleQuery = use_query({ tag: "masterPengujian", method: "user-options", params: memberGroup?.id || "none", enabled: admin && Boolean(memberGroup), queryFn: async () => requestHrisApi("/api/users?status=AKTIF&limit=500") });
+  const peopleQuery = use_query({ tag: "masterPengujian", method: "personel-options", params: memberGroup?.id || "none", enabled: admin && Boolean(memberGroup), queryFn: async () => requestHrisApi("/api/master-pengujian/personel") });
   const records = useMemo(() => rowsOf(list.data), [list.data]);
   const pagination = paginationOf(list.data);
   const activeMemberGroup = records.find((row) => row.id === memberGroup?.id) ?? memberGroup;
@@ -168,6 +169,7 @@ export default function MasterPengujianPage() {
   const tariffs = rowsOf(tariffsQuery.data);
   const ppRows = rowsOf(ppQuery.data);
   const people = rowsOf(peopleQuery.data);
+  const filteredPeople = people.filter((person) => `${person.nama} ${person.kode_personel || ""} ${person.nip_nik || ""} ${person.unit_kerja?.kode_unit || ""} ${person.unit_kerja?.nama_unit || ""}`.toLocaleLowerCase("id-ID").includes(memberSearch.trim().toLocaleLowerCase("id-ID")));
 
   function openForm(row?: Row) {
     const value = blankDraft();
@@ -237,9 +239,10 @@ export default function MasterPengujianPage() {
     setBusy("member");
     setError("");
     try {
-      await requestHrisApi("/api/master-pengujian/kelompok/" + memberGroup.id + "/anggota", { method: "POST", body: JSON.stringify({ user_id: memberId, peran: memberRole }) });
+      await requestHrisApi("/api/master-pengujian/kelompok/" + memberGroup.id + "/anggota", { method: "POST", body: JSON.stringify({ pegawai_id: memberId, peran: memberRole }) });
       setMemberGroup(null);
       setMemberId("");
+      setMemberSearch("");
       await list.refetch();
     } catch (cause) {
       setError(apiErrorMessage(cause));
@@ -802,7 +805,7 @@ export default function MasterPengujianPage() {
         open={Boolean(memberGroup)}
         onClose={() => setMemberGroup(null)}
         title={"Anggota · " + (activeMemberGroup?.nama || "Kelompok Pengujian")}
-        description="Tetapkan ketua atau anggota yang bertugas pada kelompok ini."
+        description="Pilih personel untuk ditetapkan sebagai ketua atau anggota. Penetapan ini tidak membuat akun login aplikasi."
         size="lg"
         bodyClassName="space-y-4"
         footer={
@@ -817,17 +820,18 @@ export default function MasterPengujianPage() {
         }
       >
         <div className="grid gap-3 sm:grid-cols-[1fr_10rem]">
-          <label className="grid gap-1 text-sm">
-            Pengguna aktif
+          <div className="grid gap-1.5 text-sm">
+            <label htmlFor="kelompok-personel-search">Cari personel aktif</label>
+            <Input id="kelompok-personel-search" className="h-9" value={memberSearch} onChange={(event) => setMemberSearch(event.target.value)} placeholder="Nama, kode, atau unit kerja" />
             <select className="h-10 rounded-md border bg-background px-3" value={memberId} onChange={(event) => setMemberId(event.target.value)}>
-              <option value="">Pilih pengguna</option>
-              {people.map((person) => (
+              <option value="">Pilih personel</option>
+              {filteredPeople.map((person) => (
                 <option key={person.id} value={person.id}>
-                  {person.nama} · {person.role}
+                  {person.nama} · {person.kode_personel || person.nip_nik || "Tanpa kode"}{person.unit_kerja?.kode_unit ? ` · ${person.unit_kerja.kode_unit}` : ""}
                 </option>
               ))}
             </select>
-          </label>
+          </div>
           <label className="grid gap-1 text-sm">
             Peran
             <select className="h-10 rounded-md border bg-background px-3" value={memberRole} onChange={(event) => setMemberRole(event.target.value)}>
@@ -840,9 +844,9 @@ export default function MasterPengujianPage() {
           {(activeMemberGroup?.anggota ?? []).map((member: Row) => (
             <div key={member.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
               <div>
-                <p className="font-medium">{member.user?.nama || "Pengguna"}</p>
+                <p className="font-medium">{member.pegawai?.nama || member.user?.nama || "Pegawai"}</p>
                 <p className="text-xs text-muted-foreground">
-                  {member.peran} · {member.status_aktif}
+                  {member.peran} · {member.status_aktif} · {member.pegawai?.unit_kerja?.nama_unit || member.pegawai?.kode_personel || member.user?.email || "Akun aplikasi"}
                 </p>
               </div>
               {member.status_aktif === "AKTIF" && (
@@ -872,7 +876,8 @@ export default function MasterPengujianPage() {
           ))}
           {(activeMemberGroup?.anggota ?? []).length === 0 && <p className="p-3 text-sm text-muted-foreground">Belum ada anggota yang tercatat.</p>}
         </div>
-        {peopleQuery.isLoading && <p className="text-sm text-muted-foreground">Memuat daftar pengguna aktif...</p>}
+        {peopleQuery.isLoading && <p className="text-sm text-muted-foreground">Memuat direktori personel aktif...</p>}
+        {!peopleQuery.isLoading && filteredPeople.length === 0 && <p className="text-sm text-muted-foreground">Tidak ada personel aktif yang sesuai dengan pencarian.</p>}
       </Modal>
     </section>
   );

@@ -18,7 +18,6 @@ import {
   Wallet,
   Landmark,
   FileText,
-  Banknote,
   BookOpen,
   ChartNoAxesCombined,
   Settings,
@@ -51,9 +50,6 @@ const sections = [
     items: [
       { href: "/dashboard/pegawai", label: "Pegawai", icon: UsersRound, roles: coordinators },
       { href: "/dashboard/unit-kerja", label: "Unit Kerja", icon: Building2, roles: coordinators },
-      { href: "/dashboard/sk", label: "Surat Keputusan", icon: FileText, roles: ["superadmin", "koordinator", "keuangan"] },
-      { href: "/dashboard/alokasi-gaji", label: "Alokasi Gaji", icon: Banknote, roles: ["superadmin", "koordinator", "keuangan"] },
-      { href: "/dashboard/alokasi-gaji/rekap", label: "Rekap Alokasi", icon: ChartNoAxesCombined, roles: ["superadmin", "koordinator", "keuangan"] },
       { href: "/dashboard/pengguna", label: "Pengguna", icon: UserCog, roles: ["superadmin"] },
     ],
   },
@@ -164,8 +160,6 @@ const allowedPath: Record<string, string[]> = {
   "/dashboard/dana-operasional": ["superadmin", "keuangan", "keu_bendahara", "keu_karwas"],
   "/dashboard/rekening": ["superadmin", "keuangan", "keu_bendahara", "keu_bendahara_pendapatan"],
   "/dashboard/mak": ["superadmin", "keuangan"],
-  "/dashboard/sk": ["superadmin", "koordinator", "keuangan"],
-  "/dashboard/alokasi-gaji": ["superadmin", "koordinator", "keuangan"],
   "/dashboard/rekonsiliasi-bank": ["superadmin", "keuangan", "keu_bendahara", "keu_bendahara_pendapatan"],
   "/dashboard/buku-kas": ["superadmin", "keu_bendahara_pengeluaran"],
   "/dashboard/pengguna": ["superadmin"],
@@ -323,7 +317,7 @@ export default function Sidebar({ collapsed, open, onToggle, role = "", accesses
                         ? "Penerimaan Invoice"
                         : label;
                     const hasMoreSpecificActiveRoute = visibleItems.some((item) => item.href !== href && item.href.startsWith(`${href}/`) && (pathname === item.href || pathname.startsWith(`${item.href}/`)));
-                    const active = (activePengujianDetailHref === href || (href === "/dashboard" || href === "/dashboard/karwas" || href === "/dashboard/alokasi-gaji" || href === "/dashboard/pengujian" ? pathname === href : pathname === href || pathname.startsWith(`${href}/`))) && !hasMoreSpecificActiveRoute;
+                    const active = (activePengujianDetailHref === href || (href === "/dashboard" || href === "/dashboard/karwas" || href === "/dashboard/pengujian" ? pathname === href : pathname === href || pathname.startsWith(`${href}/`))) && !hasMoreSpecificActiveRoute;
                     return (
                       <li key={href}>
                         <Link

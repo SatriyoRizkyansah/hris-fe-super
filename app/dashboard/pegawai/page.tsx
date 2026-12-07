@@ -24,7 +24,7 @@ export default function PegawaiPage() {
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<any>(null);
   const [formOpen, setFormOpen] = useState(false);
-  const [form, setForm] = useState({ nip_nik: "", nama: "", tipe_pegawai: "TA", ta_kategori: "BIASA", jabatan: "", email: "", telepon: "", tanggal_mulai: "" });
+  const [form, setForm] = useState({ kode_personel: "", nip_nik: "", nama: "", tipe_pegawai: "", ta_kategori: "BIASA", jabatan: "", email: "", telepon: "", tanggal_mulai: "", unit_kerja_id: "", fungsi: "", kode_fungsi: "", nama_laboratorium: "", status_kepegawaian: "" });
   const currentUser = useCurrentUser();
   const role = currentUser.data?.role?.toLowerCase() ?? "";
   useEffect(() => setMounted(true), []);
@@ -39,9 +39,19 @@ export default function PegawaiPage() {
       return browserApi.masterPegawai.pegawaiGetGetDataControllerGetData(p) as any;
     },
   });
+  const unitLookup = use_query({
+    tag: "masterUnitKerja",
+    method: "unitKerjaGetGetDataControllerGetData",
+    params: { page: 1, limit: 500 } as any,
+    queryFn: async (p) => {
+      setBrowserToken();
+      return browserApi.masterUnitKerja.unitKerjaGetGetDataControllerGetData(p) as any;
+    },
+  });
   const payload: any = unwrap(list.data);
   const rows: any[] = payload?.data ?? [];
   const pagination = payload?.pagination ?? {};
+  const units: any[] = unwrap(unitLookup.data)?.data ?? [];
   const refreshKey = apiQueryKeys.resource("masterPegawai");
   const create = use_mutation({
     tag: "masterPegawai",
@@ -85,20 +95,35 @@ export default function PegawaiPage() {
   const openEdit = (row: any) => {
     setSelected(row);
     setForm({
+      kode_personel: row.kode_personel ?? "",
       nip_nik: row.nip_nik ?? "",
       nama: row.nama ?? "",
-      tipe_pegawai: row.tipe_pegawai ?? "TA",
+      tipe_pegawai: row.tipe_pegawai ?? "",
       ta_kategori: row.ta_kategori ?? "BIASA",
       jabatan: row.jabatan ?? "",
       email: row.email ?? "",
       telepon: row.telepon ?? "",
       tanggal_mulai: row.tanggal_mulai?.slice(0, 10) ?? "",
+      unit_kerja_id: row.unit_kerja?.id ?? row.unit_kerja_id ?? "",
+      fungsi: row.fungsi ?? "",
+      kode_fungsi: row.kode_fungsi ?? "",
+      nama_laboratorium: row.nama_laboratorium ?? "",
+      status_kepegawaian: row.status_kepegawaian ?? "",
     });
     setFormOpen(true);
   };
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    const data = { ...form, tanggal_mulai: form.tanggal_mulai || undefined } as any;
+    const data: any = {
+      ...form,
+      tipe_pegawai: form.tipe_pegawai || null,
+      tanggal_mulai: form.tanggal_mulai || null,
+      unit_kerja_id: form.unit_kerja_id || null,
+      fungsi: form.fungsi || null,
+      kode_fungsi: form.kode_fungsi || null,
+      nama_laboratorium: form.nama_laboratorium || null,
+      status_kepegawaian: form.status_kepegawaian || null,
+    };
     selected ? update.mutate({ id: String(selected.id), data }) : create.mutate(data);
   };
 
@@ -109,13 +134,13 @@ export default function PegawaiPage() {
           <h1 id="pegawai-title" className="text-2xl font-bold">
             Data Pegawai
           </h1>
-          <p className="mt-1 text-sm text-muted-foreground">Kelola data pegawai LEMIGAS.</p>
+              <p className="mt-1 text-sm text-muted-foreground">Satu direktori personel untuk akun aplikasi dan pelaksana pengujian. Data lab atau fungsi boleh kosong bila tidak tersedia.</p>
         </div>
         {canEdit && (
           <Button
             onClick={() => {
               setSelected(null);
-              setForm({ nip_nik: "", nama: "", tipe_pegawai: "TA", ta_kategori: "BIASA", jabatan: "", email: "", telepon: "", tanggal_mulai: "" });
+              setForm({ kode_personel: "", nip_nik: "", nama: "", tipe_pegawai: "", ta_kategori: "BIASA", jabatan: "", email: "", telepon: "", tanggal_mulai: "", unit_kerja_id: "", fungsi: "", kode_fungsi: "", nama_laboratorium: "", status_kepegawaian: "" });
               setFormOpen(true);
             }}
           >
@@ -135,11 +160,12 @@ export default function PegawaiPage() {
           ) : (
             <DataTable
               columns={[
+                { key: "kode_personel", header: "Kode personel", render: (r: any) => r.kode_personel ?? "—" },
                 { key: "nip_nik", header: "NIP/NIK", render: (r: any) => r.nip_nik ?? "—" },
                 { key: "nama", header: "Nama", render: (r: any) => <span className="font-medium">{r.nama}</span> },
-                { key: "tipe_pegawai", header: "Tipe", render: (r: any) => r.tipe_pegawai },
-                { key: "jabatan", header: "Jabatan", render: (r: any) => r.jabatan ?? "—" },
-                { key: "nama_unit_kerja", header: "Unit kerja", render: (r: any) => r.nama_unit_kerja ?? "—" },
+                { key: "unit_kerja", header: "Unit kerja", render: (r: any) => r.unit_kerja?.nama_unit ?? "—" },
+                { key: "fungsi", header: "Fungsi", render: (r: any) => r.fungsi ?? "—" },
+                { key: "nama_laboratorium", header: "Laboratorium", render: (r: any) => r.nama_laboratorium ?? "—" },
                 { key: "status_aktif", header: "Status", render: (r: any) => r.status_aktif },
                 {
                   key: "actions",
@@ -198,27 +224,45 @@ export default function PegawaiPage() {
       </Card>
       {formOpen && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4" role="presentation">
-          <form onSubmit={submit} aria-label={selected ? "Edit pegawai" : "Tambah pegawai"} className="max-h-[90vh] w-full max-w-xl space-y-4 overflow-auto rounded-xl bg-background p-6 shadow-xl">
+          <form onSubmit={submit} aria-label={selected ? "Edit pegawai" : "Tambah pegawai"} className="max-h-[90vh] w-full max-w-3xl space-y-4 overflow-auto rounded-xl bg-background p-6 shadow-xl">
             <h2 className="text-lg font-semibold">{selected ? "Edit Pegawai" : "Tambah Pegawai"}</h2>
             <div className="grid gap-3 sm:grid-cols-2">
               {(
                 [
+                  ["kode_personel", "Kode personel JLT"],
                   ["nip_nik", "NIP/NIK"],
                   ["nama", "Nama"],
                   ["jabatan", "Jabatan"],
                   ["email", "Email"],
                   ["telepon", "Telepon"],
                   ["tanggal_mulai", "Tanggal mulai"],
+                  ["fungsi", "Fungsi"],
+                  ["kode_fungsi", "Kode fungsi"],
+                  ["nama_laboratorium", "Laboratorium"],
+                  ["status_kepegawaian", "Status kepegawaian"],
                 ] as const
               ).map(([key, label]) => (
                 <label key={key} className="space-y-1 text-sm">
                   {label}
-                  <Input type={key === "tanggal_mulai" ? "date" : "text"} required={key === "nama"} value={(form as any)[key]} onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))} />
+                  <Input
+                    type={key === "tanggal_mulai" ? "date" : "text"}
+                    required={key === "nama" || (key === "nip_nik" && !form.kode_personel) || (key === "kode_personel" && !form.nip_nik)}
+                    value={(form as any)[key]}
+                    onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))}
+                  />
                 </label>
               ))}
               <label className="space-y-1 text-sm">
+                Unit kerja
+                <select className="h-10 w-full rounded-md border bg-background px-3" value={form.unit_kerja_id} onChange={(e) => setForm((f) => ({ ...f, unit_kerja_id: e.target.value }))}>
+                  <option value="">Tidak ditetapkan</option>
+                  {units.map((unit) => <option key={unit.id} value={unit.id}>{unit.kode_unit} · {unit.nama_unit}</option>)}
+                </select>
+              </label>
+              <label className="space-y-1 text-sm">
                 Tipe pegawai
                 <select className="h-10 w-full rounded-md border bg-background px-3" value={form.tipe_pegawai} onChange={(e) => setForm((f) => ({ ...f, tipe_pegawai: e.target.value }))}>
+                  <option value="">Belum diklasifikasikan</option>
                   {["PNS", "ASN", "OUTSOURCING", "TA"].map((x) => (
                     <option key={x}>{x}</option>
                   ))}
@@ -261,6 +305,11 @@ export default function PegawaiPage() {
             <p className="mt-2">
               <b>Tipe:</b> {unwrap(detail.data)?.tipe_pegawai ?? selected.tipe_pegawai}
             </p>
+            <p className="mt-2"><b>Kode personel:</b> {unwrap(detail.data)?.kode_personel ?? selected.kode_personel ?? "—"}</p>
+            <p className="mt-2"><b>Unit kerja:</b> {unwrap(detail.data)?.unit_kerja?.nama_unit ?? selected.unit_kerja?.nama_unit ?? "—"}</p>
+            <p className="mt-2"><b>Fungsi:</b> {unwrap(detail.data)?.fungsi ?? selected.fungsi ?? "—"} {unwrap(detail.data)?.kode_fungsi ?? selected.kode_fungsi ?? ""}</p>
+            <p className="mt-2"><b>Laboratorium:</b> {unwrap(detail.data)?.nama_laboratorium ?? selected.nama_laboratorium ?? "—"}</p>
+            <p className="mt-2"><b>Status kepegawaian:</b> {unwrap(detail.data)?.status_kepegawaian ?? selected.status_kepegawaian ?? "—"}</p>
             <p className="mt-2">
               <b>Status:</b> {unwrap(detail.data)?.status_aktif ?? selected.status_aktif}
             </p>

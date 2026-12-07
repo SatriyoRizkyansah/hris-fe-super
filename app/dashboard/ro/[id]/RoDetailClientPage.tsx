@@ -44,7 +44,6 @@ export default function RoDetailClientPage({ id }: { id: string }) {
   }, []);
   const canManage = identity.role === "superadmin" || identity.role === "koordinator";
   const canCreateRequest = ["superadmin", "koordinator", "subkoor"].includes(identity.role ?? "");
-  const [tab, setTab] = useState<"ledger" | "alokasi">("ledger");
   const [spendRequestOpen, setSpendRequestOpen] = useState(false);
   const [spendRequest, setSpendRequest] = useState<SpendRequestForm>(emptySpendRequest);
   const [spendRequestError, setSpendRequestError] = useState("");
@@ -113,7 +112,6 @@ export default function RoDetailClientPage({ id }: { id: string }) {
     if (dateOrder !== 0) return dateOrder;
     return String(left.row_type ?? "TRANSAKSI").localeCompare(String(right.row_type ?? "TRANSAKSI"));
   });
-  const allocations = Array.isArray((ro as unknown as AnyRow)?.alokasi_list) ? ((ro as unknown as AnyRow).alokasi_list as AnyRow[]) : [];
   const refresh = async () => Promise.all([detail.refetch(), ledger.refetch()]);
   const update = use_mutation({
     tag: "masterRo",
@@ -459,30 +457,22 @@ export default function RoDetailClientPage({ id }: { id: string }) {
         </section>
       )}
       <section className="overflow-hidden rounded-2xl border border-border bg-background shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/40 pr-3">
-          <div className="flex">
-            <button className={`px-4 py-3 text-sm font-medium ${tab === "ledger" ? "border-b-2 border-primary" : "text-muted-foreground"}`} onClick={() => setTab("ledger")}>
-              Arus Kas & Pengajuan ({cashAndRequestRows.length})
-            </button>
-            <button className={`px-4 py-3 text-sm font-medium ${tab === "alokasi" ? "border-b-2 border-primary" : "text-muted-foreground"}`} onClick={() => setTab("alokasi")}>
-              Alokasi Gaji ({allocations.length})
-            </button>
-          </div>
-          {tab === "ledger" && canCreateRequest && ro.id_proyek && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/40 px-4 py-3">
+          <p className="text-sm font-medium">Arus Kas & Pengajuan ({cashAndRequestRows.length})</p>
+          {canCreateRequest && ro.id_proyek && (
             <Button size="sm" onClick={openSpendRequest}>
               <Plus size={16} /> Ajukan Belanja
             </Button>
           )}
         </div>
         <div className="p-5">
-          {tab === "ledger" ? (
-            <DataTable
-              title="Riwayat Arus Kas & Pengajuan Belanja RO"
-              rows={cashAndRequestRows}
-              rowKey={(row, index) => String(row.id ?? index)}
-              emptyMessage="Belum ada transaksi ledger atau pengajuan belanja berjalan."
-              searchPlaceholder="Cari tanggal, kegiatan, atau kuitansi..."
-              columns={[
+          <DataTable
+            title="Riwayat Arus Kas & Pengajuan Belanja RO"
+            rows={cashAndRequestRows}
+            rowKey={(row, index) => String(row.id ?? index)}
+            emptyMessage="Belum ada transaksi ledger atau pengajuan belanja berjalan."
+            searchPlaceholder="Cari tanggal, kegiatan, atau kuitansi..."
+            columns={[
                 { key: "tanggal", header: "Tanggal", render: (row) => formatDate(row.tanggal) },
                 {
                   key: "nama_kegiatan",
@@ -548,22 +538,8 @@ export default function RoDetailClientPage({ id }: { id: string }) {
                     );
                   },
                 },
-              ]}
-            />
-          ) : (
-            <DataTable
-              title="Daftar Alokasi Gaji"
-              rows={allocations}
-              rowKey={(row, index) => String(row.id ?? index)}
-              emptyMessage="Belum ada alokasi gaji."
-              searchPlaceholder="Cari pegawai atau status..."
-              columns={[
-                { key: "pegawai", header: "Pegawai", render: (row) => String(row.nama_pegawai ?? (row.pegawai as AnyRow | undefined)?.nama ?? "—") },
-                { key: "status", header: "Status", render: (row) => String(row.status ?? "—") },
-                { key: "nominal", header: "Nilai", className: "text-right tabular-nums", render: (row) => formatRupiah(row.nominal ?? row.nilai) },
-              ]}
-            />
-          )}
+            ]}
+          />
         </div>
       </section>
       {identity.role === "superadmin" && ro.status_ro === "AKTIF" && !ro.parent_ro_id && (
