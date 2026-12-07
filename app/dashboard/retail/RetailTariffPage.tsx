@@ -12,7 +12,6 @@ import { Modal } from "@/components/modal/Modal";
 import { DataTable } from "@/components/table";
 import { EmptyData } from "@/components/loading/EmptyData";
 import { StatusBadge } from "@/components/common/StatusBadge";
-import { SatuanSelect } from "@/lib/pengujian/satuan";
 import { useCurrentUser } from "@/lib/api/hooks";
 import { use_query } from "@/lib/api/use_query";
 import { use_mutation } from "@/lib/api/use_mutation";
@@ -21,8 +20,8 @@ import { apiErrorMessage, requestHrisApi } from "@/lib/hris/api";
 import { formatRupiah } from "@/lib/hris/format";
 
 type Row = Record<string, any>;
-type Form = { id?: string; kode: string; nama_layanan: string; kategori: string; parameter_uji: string; metode_uji: string; satuan: string; tarif: string; status_aktif: boolean };
-const blank = (): Form => ({ kode: "", nama_layanan: "", kategori: "", parameter_uji: "", metode_uji: "", satuan: "Sampel", tarif: "", status_aktif: true });
+type Form = { id?: string; kode: string; nama_layanan: string; kategori: string; parameter_uji: string; metode_uji: string; satuan: string; tarif: string; harga_min: string; harga_max: string; tahun_periode: string; status_aktif: boolean };
+const blank = (): Form => ({ kode: "", nama_layanan: "", kategori: "", parameter_uji: "", metode_uji: "", satuan: "Sampel", tarif: "", harga_min: "", harga_max: "", tahun_periode: String(new Date().getFullYear()), status_aktif: true });
 
 function rowsOf(value: unknown): Row[] {
   let current: any = value;
@@ -64,6 +63,9 @@ export default function RetailTariffPage() {
         metode_uji: value.metode_uji.trim() || undefined,
         satuan: value.satuan,
         tarif: Number(value.tarif),
+        harga_min: value.harga_min ? Number(value.harga_min) : undefined,
+        harga_max: value.harga_max ? Number(value.harga_max) : undefined,
+        tahun_periode: value.tahun_periode ? Number(value.tahun_periode) : undefined,
         status_aktif: value.status_aktif,
       }),
     }),
@@ -77,7 +79,8 @@ export default function RetailTariffPage() {
       id: String(row.id), kode: String(row.kode ?? ""), nama_layanan: String(row.nama_layanan ?? ""),
       kategori: String(row.kategori ?? ""), parameter_uji: String(row.parameter_uji ?? ""),
       metode_uji: String(row.metode_uji ?? ""), satuan: String(row.satuan ?? "Sampel"),
-      tarif: String(row.tarif ?? ""), status_aktif: row.status_aktif !== false,
+      tarif: String(row.tarif ?? ""), harga_min: String(row.harga_min ?? ""), harga_max: String(row.harga_max ?? ""),
+      tahun_periode: String(row.tahun_periode ?? new Date().getFullYear()), status_aktif: row.status_aktif !== false,
     } : blank());
     setOpen(true);
   }
@@ -90,6 +93,12 @@ export default function RetailTariffPage() {
     const amount = Number(form.tarif);
     if (!Number.isSafeInteger(amount) || amount <= 0) {
       setError("Tarif harus berupa bilangan bulat positif.");
+      return;
+    }
+    const minimum = form.harga_min ? Number(form.harga_min) : amount;
+    const maximum = form.harga_max ? Number(form.harga_max) : amount;
+    if (!Number.isSafeInteger(minimum) || !Number.isSafeInteger(maximum) || minimum < 0 || minimum > maximum) {
+      setError("Rentang harga tidak valid. Harga minimum harus kurang dari atau sama dengan maksimum.");
       return;
     }
     try { setError(""); await save.mutateAsync(form); } catch (cause) { setError(apiErrorMessage(cause)); }
@@ -121,7 +130,7 @@ export default function RetailTariffPage() {
         columns={[
           { key: "code", header: "KODE / LAYANAN", className: "min-w-[18rem]", render: (row: Row) => <div><p className="font-semibold">{row.kode} · {row.nama_layanan}</p><p className="mt-1 text-xs text-muted-foreground">{row.kategori || "Tanpa kategori"}{row.parameter_uji ? ` · ${row.parameter_uji}` : ""}</p></div> },
           { key: "method", header: "METODE / SATUAN", render: (row: Row) => <div><p>{row.metode_uji || "—"}</p><p className="mt-1 text-xs text-muted-foreground">Per {row.satuan}</p></div> },
-          { key: "price", header: "TARIF", className: "whitespace-nowrap", render: (row: Row) => formatRupiah(row.tarif) },
+          { key: "price", header: "TARIF / PERIODE", className: "whitespace-nowrap", render: (row: Row) => <div><p>{row.harga_min != null && row.harga_max != null && Number(row.harga_min) !== Number(row.harga_max) ? `${formatRupiah(row.harga_min)} – ${formatRupiah(row.harga_max)}` : formatRupiah(row.tarif)}</p><p className="mt-1 text-xs text-muted-foreground">{row.tahun_periode ?? "Tanpa periode"}</p></div> },
           { key: "status", header: "STATUS", render: (row: Row) => <StatusBadge status={row.status_aktif ? "ok" : "neutral"}>{row.status_aktif ? "Aktif" : "Nonaktif"}</StatusBadge> },
           { key: "action", header: "AKSI", render: (row: Row) => <Button size="sm" variant="outline" onClick={() => edit(row)}>Ubah</Button> },
         ]}
@@ -134,8 +143,11 @@ export default function RetailTariffPage() {
         <label className="grid gap-1 text-sm">Kategori<Input maxLength={100} value={form.kategori} onChange={(event) => setForm((current) => ({ ...current, kategori: event.target.value }))} /></label>
         <label className="grid gap-1 text-sm">Parameter uji<Input maxLength={300} value={form.parameter_uji} onChange={(event) => setForm((current) => ({ ...current, parameter_uji: event.target.value }))} /></label>
         <label className="grid gap-1 text-sm">Metode uji<Input maxLength={200} value={form.metode_uji} onChange={(event) => setForm((current) => ({ ...current, metode_uji: event.target.value }))} /></label>
-        <label className="grid gap-1 text-sm">Satuan<SatuanSelect allowPackage className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={form.satuan} onChange={(satuan) => setForm((current) => ({ ...current, satuan }))} /></label>
-        <label className="grid gap-1 text-sm">Tarif per satuan *<MoneyInput value={form.tarif} onValueChange={(tarif) => setForm((current) => ({ ...current, tarif }))} /></label>
+        <label className="grid gap-1 text-sm">Satuan layanan<Input maxLength={40} value={form.satuan} onChange={(event) => setForm((current) => ({ ...current, satuan: event.target.value }))} placeholder="Contoh: Per Permohonan" /></label>
+        <label className="grid gap-1 text-sm">Tarif acuan *<MoneyInput value={form.tarif} onValueChange={(tarif) => setForm((current) => ({ ...current, tarif }))} /></label>
+        <label className="grid gap-1 text-sm">Harga minimum (opsional)<MoneyInput value={form.harga_min} onValueChange={(harga_min) => setForm((current) => ({ ...current, harga_min }))} /></label>
+        <label className="grid gap-1 text-sm">Harga maksimum (opsional)<MoneyInput value={form.harga_max} onValueChange={(harga_max) => setForm((current) => ({ ...current, harga_max }))} /></label>
+        <label className="grid gap-1 text-sm">Periode tarif<Input type="number" min={2000} value={form.tahun_periode} onChange={(event) => setForm((current) => ({ ...current, tahun_periode: event.target.value }))} /></label>
         <label className="flex items-center gap-2 self-end pb-2 text-sm"><input type="checkbox" checked={form.status_aktif} onChange={(event) => setForm((current) => ({ ...current, status_aktif: event.target.checked }))} /> Tarif aktif untuk penawaran baru</label>
       </div>
       {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}

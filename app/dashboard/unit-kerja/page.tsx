@@ -17,11 +17,12 @@ const unwrap = (value: any) => value?.data ?? value;
 export default function UnitKerjaPage() {
   const [search, setSearch] = useState("");
   const [type, setType] = useState("");
+  const [period, setPeriod] = useState("");
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<any>(null);
   const [formOpen, setFormOpen] = useState(false);
-  const [form, setForm] = useState({ kode_unit: "", nama_unit: "", tipe_unit: "KOORDINATOR", id_parent_unit: "", id_kepala_unit: "", deskripsi: "" });
-  const params = useMemo(() => ({ query: search || undefined, page, limit: 10, tipe_unit: type || undefined }) as any, [search, page, type]);
+  const [form, setForm] = useState({ kode_unit: "", nama_unit: "", tipe_unit: "KOORDINATOR", tahun_periode: String(new Date().getFullYear()), program_nama: "BU", id_parent_unit: "", id_kepala_unit: "", deskripsi: "" });
+  const params = useMemo(() => ({ query: search || undefined, page, limit: 10, tipe_unit: type || undefined, tahun_periode: period ? Number(period) : undefined }) as any, [search, page, type, period]);
   const list = use_query({
     tag: "masterUnitKerja",
     method: "unitKerjaGetGetDataControllerGetData",
@@ -84,18 +85,18 @@ export default function UnitKerjaPage() {
   const pagination = payload.pagination ?? {};
   const lookupPayload: any = unwrap(unitLookup.data) ?? {};
   const unitNames = new Map<string, any>((lookupPayload.data ?? []).map((unit: any) => [String(unit.id), unit]));
-  const units = rows.filter((row: any) => row.tipe_unit === "KOORDINATOR" && row.id !== selected?.id);
+  const units = (lookupPayload.data ?? []).filter((row: any) => row.tipe_unit === "KOORDINATOR" && row.id !== selected?.id && (!form.tahun_periode || row.tahun_periode == null || String(row.tahun_periode) === form.tahun_periode));
   const employees = unwrap(people.data)?.data ?? [];
   const openEdit = (row: any) => {
     setSelected(row);
-    setForm({ kode_unit: row.kode_unit ?? "", nama_unit: row.nama_unit ?? "", tipe_unit: row.tipe_unit ?? "KOORDINATOR", id_parent_unit: row.parent_unit_id ?? "", id_kepala_unit: row.id_kepala_unit ?? "", deskripsi: row.deskripsi ?? "" });
+    setForm({ kode_unit: row.kode_unit ?? "", nama_unit: row.nama_unit ?? "", tipe_unit: row.tipe_unit ?? "KOORDINATOR", tahun_periode: row.tahun_periode ? String(row.tahun_periode) : "", program_nama: row.program_nama ?? "BU", id_parent_unit: row.parent_unit_id ?? "", id_kepala_unit: row.id_kepala_unit ?? "", deskripsi: row.deskripsi ?? "" });
     setFormOpen(true);
   };
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    const data: any = { nama_unit: form.nama_unit, tipe_unit: form.tipe_unit, id_parent_unit: form.id_parent_unit || undefined, id_kepala_unit: form.id_kepala_unit || undefined, deskripsi: form.deskripsi || undefined };
+    const data: any = { nama_unit: form.nama_unit, tipe_unit: form.tipe_unit, ...(selected?.tahun_periode != null ? { program_nama: form.program_nama || undefined } : {}), id_parent_unit: form.id_parent_unit || undefined, id_kepala_unit: form.id_kepala_unit || undefined, deskripsi: form.deskripsi || undefined };
     if (selected) update.mutate({ id: String(selected.id), data });
-    else create.mutate({ ...data, kode_unit: form.kode_unit });
+    else create.mutate({ ...data, kode_unit: form.kode_unit, tahun_periode: form.tahun_periode ? Number(form.tahun_periode) : undefined });
   };
 
   return (
@@ -110,7 +111,7 @@ export default function UnitKerjaPage() {
         <Button
           onClick={() => {
             setSelected(null);
-            setForm({ kode_unit: "", nama_unit: "", tipe_unit: "KOORDINATOR", id_parent_unit: "", id_kepala_unit: "", deskripsi: "" });
+            setForm({ kode_unit: "", nama_unit: "", tipe_unit: "KOORDINATOR", tahun_periode: String(new Date().getFullYear()), program_nama: "BU", id_parent_unit: "", id_kepala_unit: "", deskripsi: "" });
             setFormOpen(true);
           }}
         >
@@ -131,10 +132,23 @@ export default function UnitKerjaPage() {
               }
             />
           ) : (
+            <>
+            <div className="flex flex-wrap items-end gap-3">
+              <label className="grid gap-1 text-sm">
+                Periode organisasi
+                <select className="h-10 min-w-48 rounded-md border bg-background px-3" value={period} onChange={(e) => { setPeriod(e.target.value); setPage(1); }}>
+                  <option value="">Semua periode dan unit lama</option>
+                  {Array.from({ length: 6 }, (_, index) => new Date().getFullYear() - 1 + index).map((year) => <option key={year} value={String(year)}>{year}</option>)}
+                </select>
+              </label>
+              <span className="pb-2 text-xs text-muted-foreground">Versi periode baru dibuat sebagai baris baru agar histori dan transaksi lama tetap terjaga.</span>
+            </div>
             <DataTable
               columns={[
                 { key: "kode_unit", header: "Kode", render: (row: any) => row.kode_unit },
                 { key: "kode_dpm", header: "Kode DPM", render: (row: any) => row.kode_dpm || "—" },
+                { key: "tahun_periode", header: "Periode", render: (row: any) => row.tahun_periode ?? "Unit lama" },
+                { key: "program_nama", header: "Program Nama", render: (row: any) => row.program_nama ?? "—" },
                 {
                   key: "nama_koordinator",
                   header: "Nama Koordinator",
@@ -158,7 +172,7 @@ export default function UnitKerjaPage() {
                       <span className="text-muted-foreground">—</span>
                     ),
                 },
-                { key: "tipe_unit", header: "Tipe", render: (row: any) => row.tipe_unit },
+                { key: "tipe_unit", header: "Tipe internal", render: (row: any) => row.tipe_unit },
                 { key: "kepala_unit_nama", header: "Kepala Unit", render: (row: any) => row.kepala_unit_nama ?? "—" },
                 { key: "jumlah_pegawai_aktif", header: "Pegawai Aktif", render: (row: any) => row.jumlah_pegawai_aktif ?? 0 },
                 { key: "status_aktif", header: "Status", render: (row: any) => row.status_aktif },
@@ -212,6 +226,7 @@ export default function UnitKerjaPage() {
               pagination={{ page, pageSize: 10, total: pagination.total_datas ?? rows.length, totalPages: pagination.total_pages ?? 1, onPageChange: setPage, onPageSizeChange: () => undefined }}
               emptyMessage="Tidak ada data unit kerja."
             />
+            </>
           )}
         </CardContent>
       </Card>
@@ -225,6 +240,19 @@ export default function UnitKerjaPage() {
                 <Input required value={form.kode_unit} onChange={(e) => setForm((f) => ({ ...f, kode_unit: e.target.value }))} />
               </label>
             )}
+            {!selected && (
+              <label className="block space-y-1 text-sm">
+                Periode versi
+                <Input type="number" min={2000} max={2200} required value={form.tahun_periode} onChange={(e) => setForm((f) => ({ ...f, tahun_periode: e.target.value }))} />
+                <span className="text-xs text-muted-foreground">Gunakan periode baru saat struktur organisasi berubah. Unit lama tetap tersimpan untuk histori.</span>
+              </label>
+            )}
+            <label className="block space-y-1 text-sm">
+              Program Nama
+              <select className="h-10 w-full rounded-md border bg-background px-3" value={form.program_nama} onChange={(e) => setForm((f) => ({ ...f, program_nama: e.target.value }))}>
+                <option value="BU">BU</option>
+              </select>
+            </label>
             <label className="block space-y-1 text-sm">
               Nama Unit
               <Input required value={form.nama_unit} onChange={(e) => setForm((f) => ({ ...f, nama_unit: e.target.value }))} />

@@ -14,8 +14,8 @@ import { requestHrisApi, uploadHrisFile, apiErrorMessage } from "@/lib/hris/api"
 import { formatRupiah } from "@/lib/hris/format";
 
 type Row = Record<string, any>;
-type QuoteLine = { tarif_retail_id: string; jumlah: string; catatan: string };
-const blankLine = (): QuoteLine => ({ tarif_retail_id: "", jumlah: "1", catatan: "" });
+type QuoteLine = { tarif_retail_id: string; tarif_disepakati: string; jumlah: string; catatan: string };
+const blankLine = (): QuoteLine => ({ tarif_retail_id: "", tarif_disepakati: "", jumlah: "1", catatan: "" });
 const today = () => {
   const value = new Date();
   return new Date(value.getTime() - value.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
@@ -43,7 +43,7 @@ function roleStatus(value: unknown) {
 export function RetailCommercialWorkflow({ job, role, onChanged }: { job: Row; role: string; onChanged: () => Promise<unknown> }) {
   const [lines, setLines] = useState<QuoteLine[]>(() => {
     const existing = Array.isArray(job.rincian_layanan) ? job.rincian_layanan : [];
-    return existing.length ? existing.map((line: Row) => ({ tarif_retail_id: String(line.tarif_retail_id ?? ""), jumlah: String(line.jumlah ?? 1), catatan: String(line.catatan ?? "") })) : [blankLine()];
+    return existing.length ? existing.map((line: Row) => ({ tarif_retail_id: String(line.tarif_retail_id ?? ""), tarif_disepakati: String(line.tarif ?? ""), jumlah: String(line.jumlah ?? 1), catatan: String(line.catatan ?? "") })) : [blankLine()];
   });
   const [reviewNote, setReviewNote] = useState("");
   const [advanceDate, setAdvanceDate] = useState(today());
@@ -88,12 +88,13 @@ export function RetailCommercialWorkflow({ job, role, onChanged }: { job: Row; r
   const tariffOptions = useMemo(() => tariffs.map((tariff) => ({
     value: String(tariff.id),
     label: `${tariff.kode} · ${tariff.nama_layanan}`,
-    badges: [`${formatRupiah(tariff.tarif)}/${tariff.satuan}`],
+    badges: [`${Number(tariff.harga_min ?? tariff.tarif) !== Number(tariff.harga_max ?? tariff.tarif) ? `${formatRupiah(tariff.harga_min ?? tariff.tarif)}–${formatRupiah(tariff.harga_max ?? tariff.tarif)}` : formatRupiah(tariff.tarif)}/${tariff.satuan}`],
   })), [tariffs]);
   const quoteTotal = lines.reduce((sum, line) => {
     const tariff = tariffs.find((item) => String(item.id) === line.tarif_retail_id);
     const quantity = Number(line.jumlah);
-    return sum + (tariff && Number.isSafeInteger(quantity) && quantity > 0 ? money(tariff.tarif) * quantity : 0);
+    const unitPrice = Number(line.tarif_disepakati || tariff?.tarif || 0);
+    return sum + (tariff && Number.isSafeInteger(quantity) && quantity > 0 && Number.isSafeInteger(unitPrice) ? unitPrice * quantity : 0);
   }, 0);
 
   async function run(action: () => Promise<unknown>): Promise<boolean> {
@@ -105,13 +106,17 @@ export function RetailCommercialWorkflow({ job, role, onChanged }: { job: Row; r
   }
 
   async function submitQuote() {
-    if (!lines.length || lines.some((line) => !line.tarif_retail_id || !Number.isSafeInteger(Number(line.jumlah)) || Number(line.jumlah) < 1)) {
+    if (!lines.length || lines.some((line) => {
+      const tariff = tariffs.find((item) => String(item.id) === line.tarif_retail_id);
+      const ranged = tariff && Number(tariff.harga_min ?? tariff.tarif) !== Number(tariff.harga_max ?? tariff.tarif);
+      return !line.tarif_retail_id || !Number.isSafeInteger(Number(line.jumlah)) || Number(line.jumlah) < 1 || (ranged && !Number.isSafeInteger(Number(line.tarif_disepakati)));
+    })) {
       setError("Pilih tarif dan jumlah untuk setiap rincian.");
       return;
     }
     await run(() => requestHrisApi(`/api/retail/jobs/${job.id}/penawaran-teknis`, {
       method: "POST",
-      body: JSON.stringify({ rincian: lines.map((line) => ({ tarif_retail_id: line.tarif_retail_id, jumlah: Number(line.jumlah), catatan: line.catatan.trim() || undefined })) }),
+      body: JSON.stringify({ rincian: lines.map((line) => ({ tarif_retail_id: line.tarif_retail_id, jumlah: Number(line.jumlah), ...(line.tarif_disepakati ? { tarif_disepakati: Number(line.tarif_disepakati) } : {}), catatan: line.catatan.trim() || undefined })) }),
     }));
   }
 
@@ -134,7 +139,7 @@ export function RetailCommercialWorkflow({ job, role, onChanged }: { job: Row; r
     const saved = await run(() => uploadHrisFile(`/api/retail/jobs/${job.id}/pembayaran-dimuka`, advanceFile, {
       tanggal: advanceDate,
       metode: advanceMethod,
-      nominal_bruto: Number(advanceAmount),
+      nominal_bruto: String(Number(advanceAmount)),
       ...(advanceReference.trim() ? { referensi: advanceReference.trim() } : {}),
     }));
     if (saved) { setAdvanceAmount(""); setAdvanceReference(""); setAdvanceFile(null); }
@@ -185,12 +190,21 @@ export function RetailCommercialWorkflow({ job, role, onChanged }: { job: Row; r
         <div><h3 className="font-semibold">Susun penawaran teknis</h3><p className="mt-1 text-sm text-muted-foreground">Setiap baris memilih tarif aktif. Total dihitung dari tarif × jumlah, dan harus kurang dari Rp50 juta sebelum pajak.</p><p className="mt-1 text-xs text-muted-foreground">{job.ada_sampel ? "Nomor perconto PC dibuat saat PILT mencatat sampel; tidak perlu diisi di penawaran tarif." : "Untuk layanan tanpa sampel, pilih tarif dengan satuan layanan seperti Paket."}</p></div>
         {hasDummyTariffs && <Alert className="border-amber-300 bg-amber-50 text-amber-950"><AlertDescription>Daftar ini berisi tarif DUMMY-DEV untuk uji coba. Jangan kirim penawaran dummy untuk transaksi riil.</AlertDescription></Alert>}
         {tariffsQuery.isError ? <Alert variant="destructive"><AlertDescription>Master tarif belum dapat dimuat. Coba muat ulang atau periksa akses API.</AlertDescription></Alert> : tariffs.length === 0 ? <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">Master tarif belum berisi data. Pemtek belum dapat mengirim penawaran sampai tarif resmi dimuat{isSuperadmin ? <>. <Link className="font-semibold underline" href="/dashboard/retail/tarif">Buka master tarif</Link></> : "."}</div> : <>
-          <div className="space-y-3">{lines.map((line, index) => <div key={index} className="grid min-w-0 gap-3 rounded-lg border bg-background p-3 sm:grid-cols-[minmax(0,1fr)_8rem_auto]">
-            <label className="grid min-w-0 gap-1 text-xs">Tarif layanan *<FilterCombobox options={[{ value: "", label: "Pilih tarif layanan" }, ...tariffOptions]} value={line.tarif_retail_id} onValueChange={(value) => setLines((current) => current.map((item, row) => row === index ? { ...item, tarif_retail_id: value } : item))} label="Tarif layanan" /></label>
+          <div className="space-y-3">{lines.map((line, index) => {
+            const selectedTariff = tariffs.find((item) => String(item.id) === line.tarif_retail_id);
+            const priceMin = Number(selectedTariff?.harga_min ?? selectedTariff?.tarif ?? 0);
+            const priceMax = Number(selectedTariff?.harga_max ?? selectedTariff?.tarif ?? 0);
+            const hasPriceRange = Boolean(selectedTariff && priceMin !== priceMax);
+            return <div key={index} className="grid min-w-0 gap-3 rounded-lg border bg-background p-3 sm:grid-cols-[minmax(0,1fr)_9rem_8rem_auto]">
+            <label className="grid min-w-0 gap-1 text-xs">Tarif layanan *<FilterCombobox options={[{ value: "", label: "Pilih tarif layanan" }, ...tariffOptions]} value={line.tarif_retail_id} onValueChange={(value) => {
+              const tariff = tariffs.find((item) => String(item.id) === value);
+              setLines((current) => current.map((item, row) => row === index ? { ...item, tarif_retail_id: value, tarif_disepakati: tariff ? String(tariff.tarif ?? "") : "" } : item));
+            }} label="Tarif layanan" />{selectedTariff && <span className="text-[11px] text-muted-foreground">{selectedTariff.path_layanan || selectedTariff.kategori || ""}{hasPriceRange ? ` · Rentang ${formatRupiah(priceMin)}–${formatRupiah(priceMax)} per ${selectedTariff.satuan}` : ` · ${formatRupiah(selectedTariff.tarif)} per ${selectedTariff.satuan}`}</span>}</label>
             <label className="grid min-w-0 gap-1 text-xs">Jumlah *<Input className="w-full min-w-0" type="number" min="1" step="1" value={line.jumlah} onChange={(event) => setLines((current) => current.map((item, row) => row === index ? { ...item, jumlah: event.target.value } : item))} /></label>
+            {hasPriceRange && <label className="grid min-w-0 gap-1 text-xs">Tarif disepakati *<Input className="w-full min-w-0" inputMode="numeric" value={line.tarif_disepakati} onChange={(event) => setLines((current) => current.map((item, row) => row === index ? { ...item, tarif_disepakati: event.target.value.replace(/\D/g, "") } : item))} placeholder={`${priceMin}–${priceMax}`} /><span className="text-[11px] text-muted-foreground">Harus dalam rentang master</span></label>}
             <Button type="button" variant="ghost" size="icon" className="self-end" aria-label="Hapus rincian tarif" disabled={lines.length <= 1} onClick={() => setLines((current) => current.filter((_, row) => row !== index))}><Trash2 size={16} /></Button>
-            <label className="grid min-w-0 gap-1 text-xs sm:col-span-3">Catatan layanan<textarea className="min-h-14 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm" value={line.catatan} onChange={(event) => setLines((current) => current.map((item, row) => row === index ? { ...item, catatan: event.target.value } : item))} /></label>
-          </div>)}</div>
+            <label className="grid min-w-0 gap-1 text-xs sm:col-span-4">Catatan layanan<textarea className="min-h-14 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm" value={line.catatan} onChange={(event) => setLines((current) => current.map((item, row) => row === index ? { ...item, catatan: event.target.value } : item))} /></label>
+          </div>})}</div>
           <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3"><Button type="button" variant="outline" size="sm" onClick={() => setLines((current) => [...current, blankLine()])}><Plus size={14} /> Tambah rincian</Button><div className="text-right text-sm"><p className="text-muted-foreground">Total sebelum pajak</p><p className="text-lg font-semibold">{formatRupiah(quoteTotal)}</p></div></div>
           <div className="flex justify-end"><Button disabled={busy || tariffsQuery.isLoading || quoteTotal <= 0 || quoteTotal >= 50_000_000} onClick={submitQuote}>{busy ? <LoaderCircle className="animate-spin" size={16} /> : <Send size={15} />} Kirim ke Ketua Kelompok</Button></div>
         </>}

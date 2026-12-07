@@ -28,6 +28,7 @@ import {
   ExternalLink,
   HandCoins,
   PackageCheck,
+  FlaskConical,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/legacy-button";
@@ -71,6 +72,7 @@ const sections = [
       { href: "/dashboard/proyek", label: "Proyek", icon: BriefcaseBusiness, roles: ["superadmin", "pilt", "koordinator", "subkoor", "keuangan", "keu_billing", "keu_karwas", "pimpinan", "laboratorium", "ketua_kelompok"] },
       { href: "/dashboard/client", label: "Client", icon: UsersRound, roles: clientReaders },
       { href: "/dashboard/retail", label: "Proyek Retail", icon: ClipboardCheck, roles: ["superadmin", "pilt", "pilt_pemtek", "pilt_kasir", "ketua_kelompok", "laboratorium", "analis", "pju_admin", "koordinator", "subkoor", "keuangan", "keu_billing", "keu_bendahara", "keu_bendahara_pendapatan", "keu_karwas"] },
+      { href: "/dashboard/master-pengujian", label: "Master Referensi Pengujian", icon: FlaskConical, roles: ["superadmin"] },
       { href: "/dashboard/karwas/perpanjangan-proyek", label: "Perpanjangan SK Proyek", icon: FileClock, roles: ["superadmin", "keu_karwas"] },
       { href: "/dashboard/ro", label: "RO", icon: ClipboardCheck, roles: ["superadmin", "koordinator", "subkoor", "keuangan", "keu_karwas"] },
       { href: "/dashboard/proyek/revisi-ro", label: "Revisi RO Berjalan", icon: FileClock, roles: ["superadmin", "koordinator", "subkoor", "pimpinan"] },
@@ -147,6 +149,7 @@ const allowedPath: Record<string, string[]> = {
   "/dashboard/pengujian/laboratorium/laporan": ["superadmin", "laboratorium"],
   "/dashboard/pengujian/verifikasi": ["superadmin", "ketua_kelompok", "koordinator", "pimpinan"],
   "/dashboard/client": clientReaders,
+  "/dashboard/master-pengujian": ["superadmin"],
   "/dashboard/termin": ["superadmin", "keuangan", "keu_billing"],
   "/dashboard/invoice": ["superadmin", "keuangan", "keu_billing", "keu_bendahara", "keu_bendahara_pendapatan", "pimpinan", "spi"],
   "/dashboard/retail": ["superadmin", "pilt", "pilt_pemtek", "pilt_kasir", "ketua_kelompok", "laboratorium", "analis", "pju_admin", "koordinator", "subkoor", "keuangan", "keu_billing", "keu_bendahara", "keu_bendahara_pendapatan", "keu_karwas"],

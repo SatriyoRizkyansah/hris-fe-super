@@ -73,6 +73,7 @@ type RetailBillingRow = {
   id: string;
   nomor_job: string;
   nama_pelanggan: string;
+  mengikuti_flow_jlt?: boolean;
   ada_sampel?: boolean;
   nomor_lhu?: string | null;
   tanggal_lhu?: string | null;
@@ -82,6 +83,7 @@ type RetailBillingRow = {
   tahun_fiscal?: number;
   unit_pelaksana_id?: string;
   unit_pelaksana?: { nama_unit?: string } | null;
+  pengajuan_invoice_list?: InvoiceRequestSummary[];
 };
 type RetailUnitRow = { id: string; kode_unit: string; nama_unit: string };
 type TerminQueueQuery = { query?: string; status?: string; tahun_fiscal?: number; page: number; limit: number };

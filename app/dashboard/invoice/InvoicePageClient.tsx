@@ -2245,7 +2245,7 @@ export default function InvoicePageClient() {
                                 <span className="ml-2 text-xs font-normal text-muted-foreground">{advance.metode === "EDC" ? "EDC" : "Transfer bank"}</span>
                               </p>
                               <p className="mt-1 text-xs text-muted-foreground">{date(advance.tanggal)} · dicatat {String(advance.pencatat?.nama ?? "Kasir PILT")}{advance.referensi ? ` · ${String(advance.referensi)}` : ""}</p>
-                              {advance.path_bukti && <a className="mt-1 inline-block text-xs font-medium text-primary underline" href={fileUrl(String(advance.path_bukti))} target="_blank" rel="noreferrer">Buka bukti penerimaan</a>}
+                              {advance.path_bukti && <a className="mt-1 inline-block text-xs font-medium text-primary underline" href={uploadedFileUrl(String(advance.path_bukti))} target="_blank" rel="noreferrer">Buka bukti penerimaan</a>}
                             </div>
                             <div className="text-right tabular-nums">
                               <p className="font-semibold">Bruto {formatRupiah(advance.nominal_bruto)}</p>

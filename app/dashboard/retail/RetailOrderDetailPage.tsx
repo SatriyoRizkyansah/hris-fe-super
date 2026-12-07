@@ -374,7 +374,7 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
 
       {isJltFlow ? <RetailCommercialWorkflow job={job} role={role} onChanged={() => detail.refetch()} /> : null}
       <RetailJobEvidenceWorkflow job={job} onChanged={() => detail.refetch()} />
-      {isJltFlow ? <RetailInvoiceRequestWorkflow job={job} role={role} onChanged={() => detail.refetch()} /> : null}
+      {isJltFlow ? <RetailInvoiceRequestWorkflow job={job} role={role} onChanged={async () => { await detail.refetch(); }} /> : null}
 
       {isJltFlow && <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border bg-background p-5 shadow-sm sm:p-6">
         <div className="min-w-0">

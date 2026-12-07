@@ -19,12 +19,18 @@ type ClientRow = {
   nama: string;
   npwp?: string | null;
   alamat?: string | null;
+  tipe_pelanggan?: string | null;
+  alamat_npwp?: string | null;
+  alamat_penagihan?: string | null;
+  contact_person?: string | null;
+  telepon?: string | null;
+  fax?: string | null;
   status_aktif: "AKTIF" | "NONAKTIF";
 };
-type ClientForm = { nama: string; npwp: string; alamat: string };
+type ClientForm = { nama: string; npwp: string; alamat: string; tipe_pelanggan: string; alamat_npwp: string; alamat_penagihan: string; contact_person: string; telepon: string; fax: string };
 type UpdateVariables = { id: string; body: Partial<ClientForm> & { status_aktif?: boolean } };
 
-const blankForm = (): ClientForm => ({ nama: "", npwp: "", alamat: "" });
+const blankForm = (): ClientForm => ({ nama: "", npwp: "", alamat: "", tipe_pelanggan: "", alamat_npwp: "", alamat_penagihan: "", contact_person: "", telepon: "", fax: "" });
 const listKey = ["api", "masterClient"] as const;
 
 export default function ClientMasterPage() {
@@ -52,7 +58,7 @@ export default function ClientMasterPage() {
       setBrowserToken();
       const response = await requestHrisApi("/api/master-client", {
         method: "POST",
-        body: JSON.stringify({ nama: body.nama.trim(), npwp: body.npwp.trim() || undefined, alamat: body.alamat.trim() || undefined }),
+        body: JSON.stringify({ ...body, nama: body.nama.trim(), npwp: body.npwp.trim() || undefined, alamat: body.alamat.trim() || undefined, tipe_pelanggan: body.tipe_pelanggan || undefined, alamat_npwp: body.alamat_npwp.trim() || undefined, alamat_penagihan: body.alamat_penagihan.trim() || undefined, contact_person: body.contact_person.trim() || undefined, telepon: body.telepon.trim() || undefined, fax: body.fax.trim() || undefined }),
       });
       const client = bodyData<ClientRow>(response);
       if (!client?.id) throw new Error("Data klien tidak diterima dari server.");
@@ -117,7 +123,7 @@ export default function ClientMasterPage() {
 
   function openEdit(client: ClientRow) {
     setSelected(client);
-    setForm({ nama: client.nama, npwp: client.npwp ?? "", alamat: client.alamat ?? "" });
+    setForm({ nama: client.nama, npwp: client.npwp ?? "", alamat: client.alamat ?? "", tipe_pelanggan: client.tipe_pelanggan ?? "", alamat_npwp: client.alamat_npwp ?? "", alamat_penagihan: client.alamat_penagihan ?? client.alamat ?? "", contact_person: client.contact_person ?? "", telepon: client.telepon ?? "", fax: client.fax ?? "" });
     setFormError("");
     setOpen(true);
   }
@@ -130,7 +136,7 @@ export default function ClientMasterPage() {
     }
     setFormError("");
     if (selected) {
-      update.mutate({ id: selected.id, body: { nama: form.nama.trim(), npwp: form.npwp.trim(), alamat: form.alamat.trim() } });
+      update.mutate({ id: selected.id, body: { ...form, nama: form.nama.trim(), npwp: form.npwp.trim(), alamat: form.alamat.trim(), alamat_npwp: form.alamat_npwp.trim(), alamat_penagihan: form.alamat_penagihan.trim(), contact_person: form.contact_person.trim(), telepon: form.telepon.trim(), fax: form.fax.trim() } });
     } else {
       create.mutate(form);
     }
@@ -224,9 +230,33 @@ export default function ClientMasterPage() {
             <Input maxLength={40} value={form.npwp} onChange={(event) => setForm((current) => ({ ...current, npwp: event.target.value }))} />
           </label>
           <label className="grid gap-1.5 text-sm font-medium">
-            <span>Alamat</span>
+            <span>Tipe Klien</span>
+            <select className="h-10 rounded-md border border-input bg-background px-3 text-sm font-normal" value={form.tipe_pelanggan} onChange={(event) => setForm((current) => ({ ...current, tipe_pelanggan: event.target.value }))}>
+              <option value="">Belum ditentukan</option>
+              <option value="PERORANGAN">Perorangan</option>
+              <option value="PERUSAHAAN_LUAR_NEGERI">Perusahaan luar negeri</option>
+              <option value="PERUSAHAAN_DALAM_NEGERI">Perusahaan dalam negeri</option>
+              <option value="INSTANSI_PEMERINTAHAN_KESDM">Instansi pemerintah KESDM</option>
+              <option value="INSTANSI_PEMERINTAHAN_LUAR_KESDM">Instansi pemerintah luar KESDM</option>
+            </select>
+          </label>
+          <label className="grid gap-1.5 text-sm font-medium">
+            <span>Alamat utama</span>
             <textarea rows={3} maxLength={500} value={form.alamat} onChange={(event) => setForm((current) => ({ ...current, alamat: event.target.value }))} className="min-h-24 w-full rounded-md border border-input bg-background px-3 py-2 text-sm font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring/40" />
           </label>
+          <label className="grid gap-1.5 text-sm font-medium">
+            <span>Alamat NPWP</span>
+            <textarea rows={2} maxLength={500} value={form.alamat_npwp} onChange={(event) => setForm((current) => ({ ...current, alamat_npwp: event.target.value }))} className="min-h-20 w-full rounded-md border border-input bg-background px-3 py-2 text-sm font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring/40" />
+          </label>
+          <label className="grid gap-1.5 text-sm font-medium">
+            <span>Alamat penagihan</span>
+            <textarea rows={2} maxLength={500} value={form.alamat_penagihan} onChange={(event) => setForm((current) => ({ ...current, alamat_penagihan: event.target.value }))} className="min-h-20 w-full rounded-md border border-input bg-background px-3 py-2 text-sm font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring/40" />
+          </label>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <label className="grid gap-1.5 text-sm font-medium"><span>Contact person</span><Input maxLength={200} value={form.contact_person} onChange={(event) => setForm((current) => ({ ...current, contact_person: event.target.value }))} /></label>
+            <label className="grid gap-1.5 text-sm font-medium"><span>Telepon</span><Input maxLength={50} value={form.telepon} onChange={(event) => setForm((current) => ({ ...current, telepon: event.target.value }))} /></label>
+            <label className="grid gap-1.5 text-sm font-medium"><span>Fax</span><Input maxLength={50} value={form.fax} onChange={(event) => setForm((current) => ({ ...current, fax: event.target.value }))} /></label>
+          </div>
           {formError || create.isError || update.isError ? (
             <Alert variant="destructive"><AlertDescription>{formError || apiErrorMessage(selected ? update.error : create.error, "Data klien gagal disimpan.")}</AlertDescription></Alert>
           ) : null}

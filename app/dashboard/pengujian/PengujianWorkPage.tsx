@@ -38,7 +38,7 @@ type Job = {
   parent_label?: string | null;
   perconto_list?: AnyRow[];
   related_jobs?: Job[];
-  unit?: { nama_unit?: string; kode_unit?: string } | null;
+  unit?: { id?: string; nama_unit?: string; kode_unit?: string } | null;
   ada_sampel: boolean | null;
   jenis_bukti_hasil: "LHU" | "LHS" | null;
   status_pelaksanaan: string;
@@ -1141,9 +1141,16 @@ function JobCard({
   const [taskName, setTaskName] = useState(job.nama_job || job.nama_pelanggan || "");
   const [parameter, setParameter] = useState("");
   const [method, setMethod] = useState("");
+  const [methodId, setMethodId] = useState("");
   const [analisId, setAnalisId] = useState("");
   const [reportDate, setReportDate] = useState(dateToday());
   const [reportFile, setReportFile] = useState<File | null>(null);
+  const methodQuery = useQuery({
+    queryKey: ["master-pengujian", "METODE_UJI", job.unit?.kode_unit ?? ""],
+    enabled: view === "pembagian" && job.ada_sampel === true,
+    queryFn: async () => requestHrisApi(`/api/master-pengujian/referensi?jenis=METODE_UJI&tahun_periode=${new Date().getFullYear()}&page=1&limit=100`),
+  });
+  const methods = rowsOf(methodQuery.data);
   const allTasks: AnyRow[] = job.proses?.tugas ?? [];
   const tasks = focusTaskId ? allTasks.filter((task) => task.id === focusTaskId) : allTasks;
   const latest = job.laporan_terakhir;
@@ -1170,6 +1177,7 @@ function JobCard({
             nama_tugas: taskName,
             parameter_uji: parameter,
             metode_uji: method,
+            ...(methodId && methodId !== "__manual__" ? { metode_uji_id: methodId } : {}),
             analis_id: analisId,
           }),
         }),
@@ -1177,6 +1185,7 @@ function JobCard({
     );
     setParameter("");
     setMethod("");
+    setMethodId("");
   }
 
   async function submitReport(event: FormEvent) {
@@ -1282,7 +1291,22 @@ function JobCard({
               </label>
               <label className="grid gap-1 text-sm">
                 Metode uji
-                <Input value={method} onChange={(event) => setMethod(event.target.value)} maxLength={200} className="h-10" />
+                {methods.length > 0 ? (
+                  <>
+                    <select value={methodId} onChange={(event) => {
+                      const value = event.target.value;
+                      setMethodId(value);
+                      setMethod(value === "__manual__" ? "" : methods.find((item) => String(item.id) === value)?.nama ?? "");
+                    }} className={selectControlClass}>
+                      <option value="">Pilih dari master atau isi manual</option>
+                      {methods.map((item) => <option key={item.id} value={item.id}>{item.kode ? `${item.kode} · ` : ""}{item.nama}</option>)}
+                      <option value="__manual__">Metode lain (manual)</option>
+                    </select>
+                    {(methodId === "__manual__" || !methodId) && <Input value={method} onChange={(event) => setMethod(event.target.value)} maxLength={200} className="h-10" placeholder="Nama metode uji" />}
+                  </>
+                ) : (
+                  <Input value={method} onChange={(event) => { setMethod(event.target.value); setMethodId(""); }} maxLength={200} className="h-10" placeholder={methodQuery.isLoading ? "Memuat master metode..." : "Nama metode uji (manual)"} />
+                )}
               </label>
               <p className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900 md:col-span-2 xl:col-span-2">
                 Jumlah perconto untuk LHU diatur pada rencana dan serah-terima perconto. Analis mengisi jumlah yang benar-benar dikerjakan setelah menerima perconto.
@@ -1393,6 +1417,13 @@ function JobCard({
 function SampleIntakeCard({ group, busy, execute, compact = false }: { group: Job[]; busy: string; execute: (key: string, action: () => Promise<unknown>, message: string) => Promise<void>; compact?: boolean }) {
   const parent = group[0];
   const receiveTarget = group.find((job) => Boolean(job.ada_sampel) && isInTechnicalStage(job) && !jobIsTerminal(job));
+  const catalogQuery = useQuery({
+    queryKey: ["master-pengujian", "perconto", new Date().getFullYear()],
+    queryFn: async () => requestHrisApi(`/api/master-pengujian/referensi?jenis=PERCONTO&tahun_periode=${new Date().getFullYear()}&page=1&limit=100`),
+    staleTime: 60_000,
+  });
+  const masterCatalog = rowsOf(catalogQuery.data);
+  const [masterPercontoId, setMasterPercontoId] = useState("");
   const [sifat, setSifat] = useState("");
   const [jumlah, setJumlah] = useState("1");
   const [satuan, setSatuan] = useState("Sampel");
@@ -1414,6 +1445,7 @@ function SampleIntakeCard({ group, busy, execute, compact = false }: { group: Jo
         requestHrisApi(`/api/pengujian/jobs/${(receiveTarget ?? parent).sumber}/${(receiveTarget ?? parent).id}/perconto`, {
           method: "POST",
           body: JSON.stringify({
+            master_perconto_id: masterPercontoId || undefined,
             sifat_perconto: sifat,
             jumlah: Number(jumlah),
             satuan,
@@ -1423,6 +1455,7 @@ function SampleIntakeCard({ group, busy, execute, compact = false }: { group: Jo
         }),
       "Perconto diterima dan ID/QR dibuat.",
     );
+    setMasterPercontoId("");
     setSifat("");
     setJumlah("1");
     setSatuan("Sampel");
@@ -1468,10 +1501,26 @@ function SampleIntakeCard({ group, busy, execute, compact = false }: { group: Jo
           <p className="mt-1 text-sm text-muted-foreground">Satu proyek/order dapat memiliki beberapa perconto. Setiap catatan memperoleh ID dan QR sendiri.</p>
         </div>
         <label className="grid content-start gap-1 text-sm">
-          Jenis / sifat perconto *
-          <Input required maxLength={200} value={sifat} onChange={(event) => setSifat(event.target.value)} className="h-10" placeholder="Contoh: minyak mentah" />
-          <span className="text-xs leading-5 text-muted-foreground">Tulis jenis sampel sesuai label atau permohonan, misalnya minyak mentah, air, atau gas.</span>
+          Katalog jenis perconto
+          <select value={masterPercontoId} onChange={(event) => {
+            const id = event.target.value;
+            setMasterPercontoId(id);
+            const selectedMaster = masterCatalog.find((row) => row.id === id);
+            setSifat(selectedMaster?.nama ?? "");
+          }} className={selectControlClass} disabled={masterCatalog.length === 0}>
+            <option value="">{masterCatalog.length ? "Pilih katalog atau isi manual" : "Belum ada master aktif"}</option>
+            {masterCatalog.map((row) => <option key={row.id} value={row.id}>{row.kode} · {row.nama}</option>)}
+          </select>
+          {masterCatalog.length === 0 && <span className="text-xs leading-5 text-muted-foreground">Belum ada katalog aktif. Sementara catat jenis perconto secara manual.</span>}
         </label>
+        {!masterPercontoId ? <label className="grid content-start gap-1 text-sm">
+          Jenis / sifat perconto *
+          <Input required maxLength={500} value={sifat} onChange={(event) => setSifat(event.target.value)} className="h-10" placeholder="Contoh: minyak mentah" />
+          <span className="text-xs leading-5 text-muted-foreground">Tulis sesuai label atau permohonan bila jenis belum ada di katalog.</span>
+        </label> : <div className="grid content-start gap-1 text-sm">
+          <span>Jenis perconto terpilih</span>
+          <div className="flex h-10 items-center rounded-md border bg-muted/30 px-3 font-medium">{sifat}</div>
+        </div>}
         <label className="grid content-start gap-1 text-sm">
           Jumlah diterima *
           <Input required type="number" min="0.001" step="0.001" value={jumlah} onChange={(event) => setJumlah(event.target.value)} className="h-10" />
@@ -1940,8 +1989,15 @@ function PercontoAllocationPlan({ job, busy, execute, readOnly = false }: { job:
 
 function PjuLabHandoff({ job, busy, execute, readOnly = false }: { job: Job; busy: string; execute: (key: string, action: () => Promise<unknown>, message: string) => Promise<void>; readOnly?: boolean }) {
   const [sampleId, setSampleId] = useState("");
+  const [laboratoryId, setLaboratoryId] = useState("");
   const [quantity, setQuantity] = useState("1");
   const [note, setNote] = useState("");
+  const laboratoriesQuery = useQuery({
+    queryKey: ["master-pengujian", "laboratorium", new Date().getFullYear(), job.unit?.id],
+    queryFn: async () => requestHrisApi(`/api/master-pengujian/referensi?jenis=LABORATORIUM&tahun_periode=${new Date().getFullYear()}&page=1&limit=100`),
+    staleTime: 60_000,
+  });
+  const laboratories = rowsOf(laboratoriesQuery.data).filter((lab) => !lab.unit_kerja_id || lab.unit_kerja_id === job.unit?.id);
   const samples = job.perconto_list ?? [];
   const handoffs: AnyRow[] = job.proses?.serah_terima_lab_list ?? [];
   const processId = job.proses?.id;
@@ -1962,12 +2018,14 @@ function PjuLabHandoff({ job, busy, execute, readOnly = false }: { job: Job; bus
           method: "POST",
           body: JSON.stringify({
             perconto_id: sampleId,
+            laboratorium_id: laboratoryId || undefined,
             jumlah_dikirim: Number(quantity),
             catatan: note,
           }),
         }),
       "Perconto masuk ke antrean penerimaan Laboratorium.",
     );
+    setLaboratoryId("");
     setNote("");
   }
 
@@ -1985,7 +2043,10 @@ function PjuLabHandoff({ job, busy, execute, readOnly = false }: { job: Job; bus
                 <strong>{row.perconto?.nomor_perconto}</strong> · {row.jumlah_dikirim} {row.satuan} diserahkan
                 {row.jumlah_diterima != null && ` · ${row.jumlah_diterima} ${row.satuan} diterima Lab`}
               </span>
-              <StatusBadge status={row.status} />
+              <div className="flex items-center gap-2">
+                {row.laboratorium?.nama && <span className="text-xs text-muted-foreground">Tujuan: {row.laboratorium.nama}</span>}
+                <StatusBadge status={row.status} />
+              </div>
             </div>
           ))}
         </div>
@@ -1994,7 +2055,7 @@ function PjuLabHandoff({ job, busy, execute, readOnly = false }: { job: Job; bus
         <p className="mt-3 rounded-lg bg-white p-3 text-sm text-muted-foreground">
           Simpan rencana alokasi perconto terlebih dahulu. <Link className="font-medium text-primary underline" href={jobDetailHref(job, "pembagian")}>Buka tahap Pembagian Tugas</Link>. Rencana belum mencatat barang diserahkan.
         </p>
-      ) : readOnly ? <p className="mt-3 rounded-lg bg-white p-3 text-sm text-muted-foreground">Job sudah melewati tahap serah-terima aktif. Riwayat di atas tetap tersedia.</p> : <form onSubmit={handoff} className="mt-3 grid gap-3 rounded-lg border bg-white p-3 md:grid-cols-2 xl:grid-cols-[minmax(0,1.5fr)_minmax(9rem,1fr)_minmax(10rem,1fr)_auto] xl:items-end">
+      ) : readOnly ? <p className="mt-3 rounded-lg bg-white p-3 text-sm text-muted-foreground">Job sudah melewati tahap serah-terima aktif. Riwayat di atas tetap tersedia.</p> : <form onSubmit={handoff} className="mt-3 grid gap-3 rounded-lg border bg-white p-3 md:grid-cols-2 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1.2fr)_minmax(8rem,0.8fr)_minmax(9rem,1fr)_auto] xl:items-end">
         <label className="grid gap-1 text-sm">
           Perconto *
           <select required value={sampleId} onChange={(event) => {
@@ -2013,6 +2074,13 @@ function PjuLabHandoff({ job, busy, execute, readOnly = false }: { job: Job; bus
             })}
           </select>
         </label>
+        {laboratories.length > 0 ? <label className="grid gap-1 text-sm">
+          Laboratorium tujuan *
+          <select required value={laboratoryId} onChange={(event) => setLaboratoryId(event.target.value)} className={selectControlClass}>
+            <option value="">Pilih laboratorium</option>
+            {laboratories.map((lab) => <option key={lab.id} value={lab.id}>{lab.kode} · {lab.nama}</option>)}
+          </select>
+        </label> : <p className="self-center text-xs text-muted-foreground">Belum ada master laboratorium aktif untuk periode ini; serah-terima mengikuti alur lama.</p>}
         <label className="grid gap-1 text-sm">
           Jumlah diserahkan *
           <Input required type="number" min="0.001" step="0.001" max={selectedAvailable} value={quantity} onChange={(event) => setQuantity(event.target.value)} className="h-10" />
@@ -2021,7 +2089,7 @@ function PjuLabHandoff({ job, busy, execute, readOnly = false }: { job: Job; bus
           Catatan
           <Input maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} className="h-10" />
         </label>
-        <Button type="submit" className="w-full xl:w-auto" disabled={!sampleId || !selectedAvailable || Number(quantity) > Number(selectedAvailable) || busy === `serah-lab:${job.id}`}>
+        <Button type="submit" className="w-full xl:w-auto" disabled={!sampleId || (laboratories.length > 0 && !laboratoryId) || !selectedAvailable || Number(quantity) > Number(selectedAvailable) || busy === `serah-lab:${job.id}`}>
           <PackageCheck className="mr-2 h-4 w-4" /> Serahkan ke Lab
         </Button>
       </form>}
