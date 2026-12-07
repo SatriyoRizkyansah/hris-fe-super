@@ -349,9 +349,22 @@ export default function MasterPengujianPage() {
     filterable: false,
     render: (row: Row) => (
       <div className="flex justify-end gap-1">
-        <Button size="sm" variant="outline" className="h-8 px-2.5" onClick={() => openForm(row)}>Ubah</Button>
-        {kind === "KELOMPOK" && <Button size="icon-sm" variant="outline" aria-label="Kelola anggota" title="Kelola anggota" onClick={() => setMemberGroup(row)}><UsersRound size={14} /></Button>}
-        <Button size="icon-sm" variant="outline" aria-label={isActive(kind, row) ? "Nonaktifkan" : "Aktifkan"} title={isActive(kind, row) ? "Nonaktifkan" : "Aktifkan"} disabled={busy === String(row.id)} onClick={() => void changeStatus(row)}>
+        <Button size="sm" variant="outline" className="h-8 px-2.5" onClick={() => openForm(row)}>
+          Ubah
+        </Button>
+        {kind === "KELOMPOK" && (
+          <Button size="icon-sm" variant="outline" aria-label="Kelola anggota" title="Kelola anggota" onClick={() => setMemberGroup(row)}>
+            <UsersRound size={14} />
+          </Button>
+        )}
+        <Button
+          size="icon-sm"
+          variant="outline"
+          aria-label={isActive(kind, row) ? "Nonaktifkan" : "Aktifkan"}
+          title={isActive(kind, row) ? "Nonaktifkan" : "Aktifkan"}
+          disabled={busy === String(row.id)}
+          onClick={() => void changeStatus(row)}
+        >
           {isActive(kind, row) ? <Power size={14} /> : <Check size={14} />}
         </Button>
       </div>
@@ -362,22 +375,139 @@ export default function MasterPengujianPage() {
       key,
       header,
       className: "min-w-56 max-w-[28rem]",
-      render: (row: Row) => <div className="min-w-0"><p className="line-clamp-2 font-medium text-foreground" title={String(row[key] ?? "")}>{row[key] || "—"}</p>{sub?.(row) && <p className="mt-0.5 line-clamp-1 text-xs text-muted-foreground" title={sub(row)}>{sub(row)}</p>}</div>,
+      render: (row: Row) => (
+        <div className="min-w-0">
+          <p className="line-clamp-2 font-medium text-foreground" title={String(row[key] ?? "")}>
+            {row[key] || "—"}
+          </p>
+          {sub?.(row) && (
+            <p className="mt-0.5 line-clamp-1 text-xs text-muted-foreground" title={sub(row)}>
+              {sub(row)}
+            </p>
+          )}
+        </div>
+      ),
     });
     const unit = {
       key: "unit",
       header: "Unit kerja",
       className: "min-w-56 max-w-72",
-      render: (row: Row) => <div className="min-w-0"><p className="truncate font-medium">{row.unit_kerja?.kode_unit || "—"}</p><p className="line-clamp-1 text-xs text-muted-foreground" title={row.unit_kerja?.nama_unit || "Unit belum dipetakan"}>{row.unit_kerja?.nama_unit || "Unit belum dipetakan"}</p></div>,
+      render: (row: Row) => (
+        <div className="min-w-0">
+          <p className="truncate font-medium">{row.unit_kerja?.kode_unit || "—"}</p>
+          <p className="line-clamp-1 text-xs text-muted-foreground" title={row.unit_kerja?.nama_unit || "Unit belum dipetakan"}>
+            {row.unit_kerja?.nama_unit || "Unit belum dipetakan"}
+          </p>
+        </div>
+      ),
     };
     switch (kind) {
-      case "KELOMPOK": return [codeColumn("Kode kelompok"), name("nama", "Kelompok pengujian", (row) => `${row.anggota?.filter((member: Row) => member.status_aktif === "AKTIF").length ?? 0} anggota aktif`), unit, periodColumn, statusColumn, actionsColumn];
-      case "LABORATORIUM": return [codeColumn("Kode lab"), name("nama", "Laboratorium"), { key: "kelompok", header: "Kelompok / unit kerja", className: "min-w-56 max-w-72", render: (row: Row) => <div><p className="line-clamp-1 font-medium">{row.kelompok?.nama || "Belum dipetakan"}</p><p className="line-clamp-1 text-xs text-muted-foreground">{row.unit_kerja?.nama_unit || "Unit belum dipetakan"}</p></div> }, periodColumn, statusColumn, actionsColumn];
-      case "PERCONTO": return [codeColumn("Kode perconto"), name("nama", "Produk / alat yang diuji", (row) => row.sifat || "Sifat belum diisi"), { key: "jenis", header: "Jenis", className: "w-28", render: (row: Row) => row.jenis === "ALAT" ? "Alat" : "Perconto" }, statusColumn, actionsColumn];
-      case "METODE_UJI": return [name("nama", "Nama analisa"), name("deskripsi", "Metode uji"), { key: "satuan", header: "Satuan", className: "w-28", render: (row: Row) => row.satuan || "—" }, statusColumn, actionsColumn];
-      case "TARIF": return [codeColumn("Kode tarif"), name("nama_layanan", "Nama layanan", (row) => row.path_layanan || ""), unit, { key: "tarif", header: "Kisaran tarif", className: "w-44 whitespace-nowrap", render: (row: Row) => <span className="tabular-nums">Rp {Number(row.harga_min ?? row.tarif ?? 0).toLocaleString("id-ID")}{row.harga_max != null && Number(row.harga_max) !== Number(row.harga_min) ? ` – Rp ${Number(row.harga_max).toLocaleString("id-ID")}` : ""}</span> }, periodColumn, statusColumn, actionsColumn];
-      case "PP_TARIF": return [codeColumn("Kode dasar tarif"), name("nama", "Nama layanan", (row) => [row.dokumen, row.satuan].filter(Boolean).join(" · ")), { key: "tarif", header: "Kisaran tarif", className: "w-44 whitespace-nowrap", render: (row: Row) => row.tarif_min == null ? "Belum ditetapkan" : <span className="tabular-nums">Rp {Number(row.tarif_min).toLocaleString("id-ID")}{row.tarif_max != null && Number(row.tarif_max) !== Number(row.tarif_min) ? ` – Rp ${Number(row.tarif_max).toLocaleString("id-ID")}` : ""}</span> }, periodColumn, statusColumn, actionsColumn];
-      case "MAPPING_PENGUJIAN": return [name("bidang", "Bidang"), name("nama_pengujian", "Nama pengujian"), { key: "rincian", header: "Kelompok, layanan, produk, dan metode", className: "min-w-[24rem] max-w-[36rem]", render: (row: Row) => <div className="space-y-0.5 text-xs text-muted-foreground"><p className="line-clamp-1" title={row.kelompok_layanan || ""}><b className="font-medium text-foreground">Kelompok:</b> {row.kelompok_layanan || "—"}</p><p className="line-clamp-1" title={row.jasa_laboratorium || ""}><b className="font-medium text-foreground">Layanan:</b> {row.jasa_laboratorium || "—"}</p><p className="line-clamp-1" title={row.bahan_produk || ""}><b className="font-medium text-foreground">Produk:</b> {row.bahan_produk || "—"} <span className="px-1">·</span><b className="font-medium text-foreground">Metode:</b> {row.metode || "—"}</p></div> }, statusColumn, actionsColumn];
+      case "KELOMPOK":
+        return [
+          codeColumn("Kode kelompok"),
+          name("nama", "Kelompok pengujian", (row) => `${row.anggota?.filter((member: Row) => member.status_aktif === "AKTIF").length ?? 0} anggota aktif`),
+          unit,
+          periodColumn,
+          statusColumn,
+          actionsColumn,
+        ];
+      case "LABORATORIUM":
+        return [
+          codeColumn("Kode lab"),
+          name("nama", "Laboratorium"),
+          {
+            key: "kelompok",
+            header: "Kelompok / unit kerja",
+            className: "min-w-56 max-w-72",
+            render: (row: Row) => (
+              <div>
+                <p className="line-clamp-1 font-medium">{row.kelompok?.nama || "Belum dipetakan"}</p>
+                <p className="line-clamp-1 text-xs text-muted-foreground">{row.unit_kerja?.nama_unit || "Unit belum dipetakan"}</p>
+              </div>
+            ),
+          },
+          periodColumn,
+          statusColumn,
+          actionsColumn,
+        ];
+      case "PERCONTO":
+        return [
+          codeColumn("Kode perconto"),
+          name("nama", "Produk / alat yang diuji", (row) => row.sifat || "Sifat belum diisi"),
+          { key: "jenis", header: "Jenis", className: "w-28", render: (row: Row) => (row.jenis === "ALAT" ? "Alat" : "Perconto") },
+          statusColumn,
+          actionsColumn,
+        ];
+      case "METODE_UJI":
+        return [name("nama", "Nama analisa"), name("deskripsi", "Metode uji"), { key: "satuan", header: "Satuan", className: "w-28", render: (row: Row) => row.satuan || "—" }, statusColumn, actionsColumn];
+      case "TARIF":
+        return [
+          codeColumn("Kode tarif"),
+          name("nama_layanan", "Nama layanan", (row) => row.path_layanan || ""),
+          unit,
+          {
+            key: "tarif",
+            header: "Kisaran tarif",
+            className: "w-44 whitespace-nowrap",
+            render: (row: Row) => (
+              <span className="tabular-nums">
+                Rp {Number(row.harga_min ?? row.tarif ?? 0).toLocaleString("id-ID")}
+                {row.harga_max != null && Number(row.harga_max) !== Number(row.harga_min) ? ` – Rp ${Number(row.harga_max).toLocaleString("id-ID")}` : ""}
+              </span>
+            ),
+          },
+          periodColumn,
+          statusColumn,
+          actionsColumn,
+        ];
+      case "PP_TARIF":
+        return [
+          codeColumn("Kode dasar tarif"),
+          name("nama", "Nama layanan", (row) => [row.dokumen, row.satuan].filter(Boolean).join(" · ")),
+          {
+            key: "tarif",
+            header: "Kisaran tarif",
+            className: "w-44 whitespace-nowrap",
+            render: (row: Row) =>
+              row.tarif_min == null ? (
+                "Belum ditetapkan"
+              ) : (
+                <span className="tabular-nums">
+                  Rp {Number(row.tarif_min).toLocaleString("id-ID")}
+                  {row.tarif_max != null && Number(row.tarif_max) !== Number(row.tarif_min) ? ` – Rp ${Number(row.tarif_max).toLocaleString("id-ID")}` : ""}
+                </span>
+              ),
+          },
+          periodColumn,
+          statusColumn,
+          actionsColumn,
+        ];
+      case "MAPPING_PENGUJIAN":
+        return [
+          name("bidang", "Bidang"),
+          name("nama_pengujian", "Nama pengujian"),
+          {
+            key: "rincian",
+            header: "Kelompok, layanan, produk, dan metode",
+            className: "min-w-[24rem] max-w-[36rem]",
+            render: (row: Row) => (
+              <div className="space-y-0.5 text-xs text-muted-foreground">
+                <p className="line-clamp-1" title={row.kelompok_layanan || ""}>
+                  <b className="font-medium text-foreground">Kelompok:</b> {row.kelompok_layanan || "—"}
+                </p>
+                <p className="line-clamp-1" title={row.jasa_laboratorium || ""}>
+                  <b className="font-medium text-foreground">Layanan:</b> {row.jasa_laboratorium || "—"}
+                </p>
+                <p className="line-clamp-1" title={row.bahan_produk || ""}>
+                  <b className="font-medium text-foreground">Produk:</b> {row.bahan_produk || "—"} <span className="px-1">·</span>
+                  <b className="font-medium text-foreground">Metode:</b> {row.metode || "—"}
+                </p>
+              </div>
+            ),
+          },
+          statusColumn,
+          actionsColumn,
+        ];
     }
   })();
 
@@ -402,25 +532,26 @@ export default function MasterPengujianPage() {
           </div>
           <div className="-mx-1 overflow-x-auto px-1 pb-1">
             <div className="flex w-max min-w-full gap-1.5">
-            {kinds.map((item) => (
-              <button
-                type="button"
-                key={item.value}
-                onClick={() => {
-                  setKind(item.value);
-                  setError("");
-                  setPage(1);
-                  setStatus("AKTIF");
-                  setUnitId("");
-                }}
-                aria-pressed={kind === item.value}
-                className={
-                  "whitespace-nowrap rounded-lg border px-3 py-2 text-xs font-medium transition-colors " + (kind === item.value ? "border-slate-900 bg-slate-900 text-white shadow-sm" : "border-border bg-white text-foreground hover:bg-muted")
-                }
-              >
-                {item.label}
-              </button>
-            ))}
+              {kinds.map((item) => (
+                <button
+                  type="button"
+                  key={item.value}
+                  onClick={() => {
+                    setKind(item.value);
+                    setError("");
+                    setPage(1);
+                    setStatus("AKTIF");
+                    setUnitId("");
+                  }}
+                  aria-pressed={kind === item.value}
+                  className={
+                    "whitespace-nowrap rounded-lg border px-3 py-2 text-xs font-medium transition-colors " +
+                    (kind === item.value ? "border-slate-900 bg-slate-900 text-white shadow-sm" : "border-border bg-white text-foreground hover:bg-muted")
+                  }
+                >
+                  {item.label}
+                </button>
+              ))}
             </div>
           </div>
         </CardContent>
@@ -646,7 +777,9 @@ export default function MasterPengujianPage() {
               {textArea("bahan_produk", "Bahan / produk", true)}
               {textArea("metode", "Metode", true)}
               <details className="sm:col-span-2 rounded-lg border px-3 py-2">
-                <summary className="cursor-pointer text-sm font-medium">Relasi ke master lain <span className="font-normal text-muted-foreground">(opsional)</span></summary>
+                <summary className="cursor-pointer text-sm font-medium">
+                  Relasi ke master lain <span className="font-normal text-muted-foreground">(opsional)</span>
+                </summary>
                 <div className="mt-3 grid gap-3 sm:grid-cols-2">
                   {relation("unit_kerja_id", "Unit kerja", units, (row) => row.kode_unit + " · " + row.nama_unit)}
                   {relation("kelompok_id", "Kelompok pengujian", groups, (row) => row.kode + " · " + row.nama)}
