@@ -716,7 +716,7 @@ export default function MasterPengujianPage() {
       >
         <div className="grid gap-3 sm:grid-cols-2">
           {["KELOMPOK", "LABORATORIUM", "PERCONTO", "METODE_UJI", "TARIF", "PP_TARIF"].includes(kind) && field("kode", "Kode", "text")}
-          {kind === "MAPPING_PENGUJIAN" ? field("nama_pengujian", "Nama pengujian", "text") : field("nama", kind === "TARIF" ? "Nama layanan" : kind === "PP_TARIF" ? "Nama dasar tarif" : "Nama", "text")}
+          {kind === "MAPPING_PENGUJIAN" ? field("nama_pengujian", "Nama pengujian", "text") : field("nama", kind === "TARIF" ? "Nama layanan" : kind === "PP_TARIF" ? "Nama dasar tarif" : kind === "METODE_UJI" ? "Nama analisa" : "Nama", "text")}
           {["KELOMPOK", "LABORATORIUM", "PERCONTO", "METODE_UJI", "TARIF", "MAPPING_PENGUJIAN"].includes(kind) && field("tahun_periode", "Periode", "number")}
           {kind === "KELOMPOK" && (
             <>
@@ -744,7 +744,7 @@ export default function MasterPengujianPage() {
           )}
           {kind === "METODE_UJI" && (
             <>
-              {field("deskripsi", "Analisis / deskripsi", "text", true)}
+              {field("deskripsi", "Metode uji", "text")}
               {field("satuan", "Satuan")}
             </>
           )}

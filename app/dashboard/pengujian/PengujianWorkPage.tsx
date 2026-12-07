@@ -1146,9 +1146,16 @@ function JobCard({
   const [reportDate, setReportDate] = useState(dateToday());
   const [reportFile, setReportFile] = useState<File | null>(null);
   const methodQuery = useQuery({
-    queryKey: ["master-pengujian", "METODE_UJI", job.unit?.kode_unit ?? ""],
+    queryKey: ["master-pengujian", "METODE_UJI", "AKTIF"],
     enabled: view === "pembagian" && job.ada_sampel === true,
-    queryFn: async () => requestHrisApi(`/api/master-pengujian/referensi?jenis=METODE_UJI&tahun_periode=${new Date().getFullYear()}&page=1&limit=100`),
+    queryFn: async () => {
+      const first = await requestHrisApi("/api/master-pengujian/referensi?jenis=METODE_UJI&status=AKTIF&page=1&limit=100");
+      const totalPages = Number(paginationOf(first).total_pages ?? 1);
+      const remaining = await Promise.all(Array.from({ length: Math.max(0, totalPages - 1) }, (_, index) =>
+        requestHrisApi(`/api/master-pengujian/referensi?jenis=METODE_UJI&status=AKTIF&page=${index + 2}&limit=100`),
+      ));
+      return [...rowsOf(first), ...remaining.flatMap(rowsOf)];
+    },
   });
   const methods = rowsOf(methodQuery.data);
   const allTasks: AnyRow[] = job.proses?.tugas ?? [];
@@ -1296,13 +1303,15 @@ function JobCard({
                     <select value={methodId} onChange={(event) => {
                       const value = event.target.value;
                       setMethodId(value);
-                      setMethod(value === "__manual__" ? "" : methods.find((item) => String(item.id) === value)?.nama ?? "");
+                      const selected = methods.find((item) => String(item.id) === value);
+                      setParameter(value === "__manual__" ? "" : selected?.nama ?? "");
+                      setMethod(value === "__manual__" ? "" : selected?.deskripsi ?? "");
                     }} className={selectControlClass}>
-                      <option value="">Pilih dari master atau isi manual</option>
-                      {methods.map((item) => <option key={item.id} value={item.id}>{item.kode ? `${item.kode} · ` : ""}{item.nama}</option>)}
+                      <option value="">Pilih analisa/metode dari master atau isi manual</option>
+      {methods.map((item) => <option key={item.id} value={item.id}>{item.nama}{item.deskripsi ? ` · ${item.deskripsi}` : ""}{item.satuan ? ` · ${item.satuan}` : ""}{item.tahun_periode ? ` · ${item.tahun_periode}` : ""}</option>)}
                       <option value="__manual__">Metode lain (manual)</option>
                     </select>
-                    {(methodId === "__manual__" || !methodId) && <Input value={method} onChange={(event) => setMethod(event.target.value)} maxLength={200} className="h-10" placeholder="Nama metode uji" />}
+                    {(methodId === "__manual__" || !methodId) && <Input value={method} onChange={(event) => setMethod(event.target.value)} maxLength={200} className="h-10" placeholder="Metode uji" />}
                   </>
                 ) : (
                   <Input value={method} onChange={(event) => { setMethod(event.target.value); setMethodId(""); }} maxLength={200} className="h-10" placeholder={methodQuery.isLoading ? "Memuat master metode..." : "Nama metode uji (manual)"} />
