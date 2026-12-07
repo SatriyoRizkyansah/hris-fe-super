@@ -341,7 +341,7 @@ export default function RetailClientPage() {
         <p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted-foreground">Kelola order pengujian dengan sampel (LHU) maupun tanpa sampel (LHS) sampai invoice lunas.</p>
       </div>
       <div className="flex flex-wrap gap-2">
-        {canManageTariffs && <Button variant="outline" render={<Link href="/dashboard/retail/tarif" />}><Settings2 size={16} /> Master Tarif</Button>}
+        {canManageTariffs && <Button variant="outline" render={<Link href="/dashboard/katalog-analisis" />}><Settings2 size={16} /> Katalog & Tarif</Button>}
         {canCreateOrder && <Button onClick={openOrderForm}><Plus size={16} /> Inisiasi Order</Button>}
       </div>
     </header>

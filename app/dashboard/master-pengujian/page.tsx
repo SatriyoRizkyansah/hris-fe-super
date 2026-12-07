@@ -1,11 +1,13 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { Check, Plus, Power, RefreshCw, RotateCcw, Save, Search, UsersRound } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { MoneyInput } from "@/components/ui/money-input";
 import { Modal, ModalSection } from "@/components/modal/Modal";
 import { EmptyData } from "@/components/loading/EmptyData";
 import { StatusBadge } from "@/components/common/StatusBadge";
@@ -272,6 +274,12 @@ export default function MasterPengujianPage() {
       <Input type={type} value={String(draft[name] ?? "")} onChange={(event) => setDraft((current) => ({ ...current, [name]: event.target.value }))} />
     </label>
   );
+  const moneyField = (name: string, label: string, wide = false) => (
+    <label key={name} className={"grid min-w-0 gap-1 text-sm" + (wide ? " sm:col-span-2" : "")}>
+      {label}
+      <MoneyInput value={String(draft[name] ?? "")} onValueChange={(value) => setDraft((current) => ({ ...current, [name]: value }))} />
+    </label>
+  );
   const textArea = (name: string, label: string, wide = false) => (
     <label key={name} className={"grid min-w-0 gap-1 text-sm" + (wide ? " sm:col-span-2" : "")}>
       {label}
@@ -519,9 +527,15 @@ export default function MasterPengujianPage() {
           <h1 className="mt-1 text-2xl font-bold">Master Referensi Pengujian</h1>
           <p className="mt-2 max-w-3xl text-sm text-muted-foreground">Kelola referensi organisasi dan layanan yang dipakai pada pengujian, perconto, dan Retail.</p>
         </div>
-        <Button onClick={() => openForm()}>
-          <Plus size={16} /> Tambah {itemLabel}
-        </Button>
+        {kind === "TARIF" ? (
+          <Link href="/dashboard/katalog-analisis" className="inline-flex h-9 items-center gap-2 rounded-md bg-slate-900 px-3 text-sm font-medium text-white transition hover:bg-slate-800">
+            <Plus size={15} /> Kelola layanan dan tarif
+          </Link>
+        ) : (
+          <Button onClick={() => openForm()}>
+            <Plus size={16} /> Tambah {itemLabel}
+          </Button>
+        )}
       </header>
 
       <Card>
@@ -556,6 +570,14 @@ export default function MasterPengujianPage() {
           </div>
         </CardContent>
       </Card>
+
+      {kind === "TARIF" && (
+        <Alert>
+          <AlertDescription>
+            Gunakan tabel ini untuk mencari atau mengoreksi data tarif. Untuk menambah layanan, menyusun kelompok, atau membuat tarif periode baru, buka <Link href="/dashboard/katalog-analisis" className="font-semibold text-slate-900 underline underline-offset-2">Katalog Analisis</Link> agar relasi layanan tetap terjaga.
+          </AlertDescription>
+        </Alert>
+      )}
 
       <Card>
         <CardContent className="space-y-4 !p-4 sm:!p-5">
@@ -744,7 +766,9 @@ export default function MasterPengujianPage() {
               <ModalSection title="Identitas referensi" description="Informasi utama yang tampil pada daftar master." className="p-4">
                 <div className="grid gap-3 sm:grid-cols-2">
                   {["KELOMPOK", "LABORATORIUM", "PERCONTO", "METODE_UJI", "TARIF", "PP_TARIF"].includes(kind) && field("kode", "Kode *")}
-                  {field("nama", kind === "TARIF" ? "Nama layanan *" : kind === "PP_TARIF" ? "Nama dasar tarif *" : kind === "METODE_UJI" ? "Nama analisa *" : "Nama *", "text", kind === "PP_TARIF")}
+                  {kind === "TARIF" ? (
+                    <div className="grid gap-1.5 text-sm sm:col-span-2"><span>Layanan katalog</span><p className="rounded-md border bg-muted/30 px-3 py-2 text-muted-foreground">Ubah nama dan kelompok layanan melalui Katalog Analisis agar semua tarif periode mengikuti layanan yang sama.</p></div>
+                  ) : field("nama", kind === "PP_TARIF" ? "Nama dasar tarif *" : kind === "METODE_UJI" ? "Nama analisa *" : "Nama *", "text", kind === "PP_TARIF")}
                   {["KELOMPOK", "LABORATORIUM", "PERCONTO", "METODE_UJI", "TARIF"].includes(kind) && field("tahun_periode", "Periode", "number")}
                 </div>
               </ModalSection>
@@ -754,10 +778,10 @@ export default function MasterPengujianPage() {
               {kind === "PERCONTO" && <ModalSection title="Karakter perconto" description="Isi sifat dan jenis bahan atau alat yang dicatat." className="p-4"><div className="grid gap-3 sm:grid-cols-2">{field("sifat", "Sifat / karakter", "text", true)}<label className="grid gap-1 text-sm">Jenis<FilterCombobox options={[{ value: "PERCONTO", label: "Perconto" }, { value: "ALAT", label: "Alat" }]} value={String(draft.jenis_perconto)} onValueChange={(value) => setDraft((current) => ({ ...current, jenis_perconto: value }))} label="Jenis perconto" /></label></div></ModalSection>}
               {kind === "METODE_UJI" && <ModalSection title="Detail metode" description="Nama analisa menjadi pilihan utama; lengkapi metode dan satuannya bila diketahui." className="p-4"><div className="grid gap-3 sm:grid-cols-2">{field("deskripsi", "Metode uji", "text", true)}{field("satuan", "Satuan")}</div></ModalSection>}
               {kind === "TARIF" && <>
-                <ModalSection title="Struktur layanan" description="Gunakan kategori dan jalur hierarki untuk membantu pengguna menemukan layanan." className="p-4"><div className="grid gap-3 sm:grid-cols-2">{field("kategori", "Kategori")}{field("path_layanan", "Jalur layanan", "text", true)}{field("parameter_uji", "Parameter uji")}{field("metode_uji", "Metode uji (teks)")}{field("satuan", "Satuan")}</div></ModalSection>
-                <ModalSection title="Tarif dan pemetaan" description="Atur nilai tarif serta relasi referensi yang tersedia." className="p-4"><div className="grid gap-3 sm:grid-cols-2">{field("tarif", "Tarif acuan", "number")}{field("harga_min", "Harga minimum", "number")}{field("harga_max", "Harga maksimum", "number")}{relation("metode_uji_id", "Metode uji master", methods, (row) => (row.kode ? row.kode + " · " : "") + row.nama)}{relation("pp_tarif_id", "Dasar tarif / PP", ppRows, (row) => (row.kode || "PP") + " · " + row.nama)}{relation("unit_kerja_id", "Unit kerja", units, (row) => row.kode_unit + " · " + row.nama_unit)}</div></ModalSection>
+                <ModalSection title="Detail tarif" description="Struktur dan nama layanan dikelola dari Katalog Analisis; di sini Anda dapat mengoreksi data periode tarif." className="p-4"><div className="grid gap-3 sm:grid-cols-2">{field("parameter_uji", "Parameter uji")}{field("metode_uji", "Metode uji (teks)")}{field("satuan", "Satuan")}</div></ModalSection>
+                <ModalSection title="Tarif dan pemetaan" description="Atur tarif dalam format Rupiah serta hubungkan dengan referensi yang tersedia." className="p-4"><div className="grid gap-3 sm:grid-cols-2">{moneyField("tarif", "Tarif acuan")}{moneyField("harga_min", "Harga minimum")}{moneyField("harga_max", "Harga maksimum")}{relation("metode_uji_id", "Metode uji master", methods, (row) => (row.kode ? row.kode + " · " : "") + row.nama)}{relation("pp_tarif_id", "Dasar tarif / PP", ppRows, (row) => (row.kode || "PP") + " · " + row.nama)}{relation("unit_kerja_id", "Unit kerja", units, (row) => row.kode_unit + " · " + row.nama_unit)}</div></ModalSection>
               </>}
-              {kind === "PP_TARIF" && <ModalSection title="Dasar dan rentang tarif" description="Catat dokumen hukum, masa berlaku, dan rentang nilai yang mengacu padanya." className="p-4"><div className="grid gap-3 sm:grid-cols-2">{field("dokumen", "Dokumen dasar tarif", "text", true)}{field("tahun_berlaku", "Tahun berlaku", "number")}{field("satuan", "Satuan")}{field("harga_min", "Tarif minimum", "number")}{field("harga_max", "Tarif maksimum", "number")}</div></ModalSection>}
+              {kind === "PP_TARIF" && <ModalSection title="Dasar dan rentang tarif" description="Catat dokumen hukum, masa berlaku, dan rentang nilai yang mengacu padanya." className="p-4"><div className="grid gap-3 sm:grid-cols-2">{field("dokumen", "Dokumen dasar tarif", "text", true)}{field("tahun_berlaku", "Tahun berlaku", "number")}{field("satuan", "Satuan")}{moneyField("harga_min", "Tarif minimum")}{moneyField("harga_max", "Tarif maksimum")}</div></ModalSection>}
             </>
           )}
 
