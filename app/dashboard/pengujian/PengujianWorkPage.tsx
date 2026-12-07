@@ -9,6 +9,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent } from "@/components/ui/card";
 import { DocumentUploadField } from "@/components/common/DocumentUploadField";
+import { FilterCombobox } from "@/components/ui/filter-combobox";
 import { Input } from "@/components/ui/input";
 import { DataTable } from "@/components/table/DataTable";
 import { apiErrorMessage, requestHrisApi, uploadHrisFile } from "@/lib/hris/api";
@@ -38,7 +39,7 @@ type Job = {
   parent_label?: string | null;
   perconto_list?: AnyRow[];
   related_jobs?: Job[];
-  unit?: { id?: string; nama_unit?: string; kode_unit?: string } | null;
+  unit?: { id?: string; nama_unit?: string; kode_unit?: string; program_nama?: string | null } | null;
   ada_sampel: boolean | null;
   jenis_bukti_hasil: "LHU" | "LHS" | null;
   status_pelaksanaan: string;
@@ -66,9 +67,10 @@ const textareaControlClass = "min-h-20 w-full min-w-0 rounded-md border border-i
 function reportNumberPreview(job: Job) {
   const jenisLaporan = job.ada_sampel === true ? "LHU" : job.ada_sampel === false ? "LHS" : null;
   const unitCode = job.unit?.kode_unit?.trim();
+  const programCode = job.unit?.program_nama?.trim() || "UNKNOWN";
   const jobNumber = job.nomor_job?.trim();
   if (job.sumber === "RETAIL" || !jenisLaporan || !unitCode || !jobNumber) return null;
-  return `${jenisLaporan}/UNKNOWN/JOB/${unitCode.replace(/\//g, "-")}/${jobNumber.replace(/\//g, "-")}`;
+  return `${jenisLaporan}/${programCode.replace(/\//g, "-")}/JOB/${unitCode.replace(/\//g, "-")}/${jobNumber.replace(/\//g, "-")}`;
 }
 
 function rowsOf(value: unknown): AnyRow[] {
@@ -1158,6 +1160,17 @@ function JobCard({
     },
   });
   const methods = rowsOf(methodQuery.data);
+  const methodOptions = [
+    { value: "", label: "Pilih dari master atau isi manual" },
+    ...methods.map((item) => ({
+      value: String(item.id),
+      label: String(item.nama ?? "Metode tanpa nama"),
+      badges: [item.deskripsi, item.satuan, item.tahun_periode ? `Periode ${item.tahun_periode}` : null]
+        .filter((value): value is string | number => value !== null && value !== undefined && String(value).trim() !== "")
+        .map(String),
+    })),
+    { value: "__manual__", label: "Isi metode secara manual", badges: ["Manual"] },
+  ];
   const allTasks: AnyRow[] = job.proses?.tugas ?? [];
   const tasks = focusTaskId ? allTasks.filter((task) => task.id === focusTaskId) : allTasks;
   const latest = job.laporan_terakhir;
@@ -1167,9 +1180,9 @@ function JobCard({
   const reportNumberHint = latest?.status === "PERLU_REVISI"
     ? "Nomor yang sama dipertahankan untuk versi revisi laporan ini."
     : reportNumber
-      ? "Nomor proyek mengikuti susunan JLT. Kode program sementara UNKNOWN karena pemetaan kode program belum tersedia pada Job Keuangan."
+      ? "Kode program mengikuti data pada unit kerja. Jika belum tersedia, nomor memakai UNKNOWN."
       : job.sumber === "RETAIL"
-        ? "Urutan nomor yyyyMM dibuat otomatis saat laporan diajukan. Kode program sementara UNKNOWN."
+        ? "Urutan nomor dibuat otomatis saat laporan diajukan. Kode program mengikuti unit kerja, atau UNKNOWN jika belum tersedia."
         : "Nomor otomatis memerlukan kode unit dan nomor Job yang sudah ditetapkan.";
   const canMutateJob = isInTechnicalStage(job) && !jobIsTerminal(job);
 
@@ -1300,17 +1313,17 @@ function JobCard({
                 Metode uji
                 {methods.length > 0 ? (
                   <>
-                    <select value={methodId} onChange={(event) => {
-                      const value = event.target.value;
+                    <FilterCombobox
+                      options={methodOptions}
+                      value={methodId}
+                      onValueChange={(value) => {
                       setMethodId(value);
                       const selected = methods.find((item) => String(item.id) === value);
                       setParameter(value === "__manual__" ? "" : selected?.nama ?? "");
                       setMethod(value === "__manual__" ? "" : selected?.deskripsi ?? "");
-                    }} className={selectControlClass}>
-                      <option value="">Pilih analisa/metode dari master atau isi manual</option>
-      {methods.map((item) => <option key={item.id} value={item.id}>{item.nama}{item.deskripsi ? ` · ${item.deskripsi}` : ""}{item.satuan ? ` · ${item.satuan}` : ""}{item.tahun_periode ? ` · ${item.tahun_periode}` : ""}</option>)}
-                      <option value="__manual__">Metode lain (manual)</option>
-                    </select>
+                      }}
+                      label="Pilih analisa/metode uji"
+                    />
                     {(methodId === "__manual__" || !methodId) && <Input value={method} onChange={(event) => setMethod(event.target.value)} maxLength={200} className="h-10" placeholder="Metode uji" />}
                   </>
                 ) : (
