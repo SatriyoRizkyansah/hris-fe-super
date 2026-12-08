@@ -27,13 +27,14 @@ import { formatRupiah } from "@/lib/hris/format";
 import type { CreatePengajuanBelanjaDto } from "@/lib/api/generated/api-generated";
 
 type Row = Record<string, any>;
-type Form = { ro_id: string; nama_kegiatan: string; no_kuitansi: string; tanggal: string; jumlah: string; keterangan: string; jenis: "BELANJA_LANGSUNG" | "PANJAR_PERJALANAN" };
+type Form = { ro_id: string; permintaan_pbj_id: string; nama_kegiatan: string; no_kuitansi: string; tanggal: string; jumlah: string; keterangan: string; jenis: "BELANJA_LANGSUNG" | "PANJAR_PERJALANAN" };
 type ProjectRow = { id: string; no_kontrak?: string; nama_proyek?: string; tahun_fiscal?: number };
 type PaymentForm = { nomor_pembayaran?: string; tanggal_bayar: string; catatan?: string; dana_sumber_id?: string };
 type ReviewPengajuanBelanjaDto = { disetujui: boolean; catatan?: string };
 type BayarPengajuanBelanjaDto = { nomor_pembayaran?: string; tanggal_bayar: string; catatan?: string; dana_sumber_id: string };
 const today = () => new Date().toISOString().slice(0, 10);
-const blankForm = (): Form => ({ ro_id: "", nama_kegiatan: "", no_kuitansi: "", tanggal: today(), jumlah: "", keterangan: "", jenis: "BELANJA_LANGSUNG" });
+const NO_PBJ_REFERENCE = "__tanpa_referensi_pbj__";
+const blankForm = (): Form => ({ ro_id: "", permintaan_pbj_id: "", nama_kegiatan: "", no_kuitansi: "", tanggal: today(), jumlah: "", keterangan: "", jenis: "BELANJA_LANGSUNG" });
 const blankPayment = (): PaymentForm => ({ nomor_pembayaran: "", tanggal_bayar: today(), catatan: "" });
 function listRows(value: unknown): Row[] {
   let current: any = value;
@@ -74,6 +75,13 @@ const statusLabels: Record<string, string> = {
   DISETUJUI_KABAG: "Menunggu Bendahara Pengeluaran",
   DITOLAK_KABAG: "Ditolak Kabag",
   DIBAYAR: "Dibayar Bendahara Pengeluaran",
+  DIBATALKAN: "Dibatalkan",
+};
+const pbjStatusLabels: Record<string, string> = {
+  TERCATAT: "Kebutuhan tercatat",
+  PROSES_PENGADAAN: "Proses pengadaan",
+  SPK_TERSEDIA: "SPK tersedia",
+  SELESAI: "Selesai",
   DIBATALKAN: "Dibatalkan",
 };
 const statusTone = (status?: string): "ok" | "warn" | "danger" | "neutral" => {
@@ -140,6 +148,8 @@ export default function PengajuanBelanjaPageClient() {
   const [reviewing, setReviewing] = useState<Row | null>(null);
   const [paying, setPaying] = useState<Row | null>(null);
   const [form, setForm] = useState<Form>(blankForm);
+  const [pbjOptions, setPbjOptions] = useState<Row[]>([]);
+  const [pbjOptionsLoading, setPbjOptionsLoading] = useState(false);
   const [payment, setPayment] = useState<PaymentForm>(blankPayment);
   const [paymentFile, setPaymentFile] = useState<File | null>(null);
   const [paymentWallets, setPaymentWallets] = useState<Row[]>([]);
@@ -167,6 +177,24 @@ export default function PengajuanBelanjaPageClient() {
   const [unitPelaksanaFilter, setUnitPelaksanaFilter] = useState("__all");
   const user = useCurrentUser();
   useEffect(() => setMounted(true), []);
+  useEffect(() => {
+    if (!open || form.jenis !== "BELANJA_LANGSUNG" || !form.ro_id) {
+      setPbjOptions([]);
+      return;
+    }
+    let active = true;
+    setPbjOptionsLoading(true);
+    const params = new URLSearchParams({ ro_id: form.ro_id, limit: "100", page: "1" });
+    requestHrisApi(`/api/pbj?${params.toString()}`)
+      .then((response) => {
+        if (active) setPbjOptions(listRows(response).filter((item) => item.status !== "DIBATALKAN"));
+      })
+      .catch((cause) => {
+        if (active) setError(apiErrorMessage(cause, "Daftar PBJ pada RO belum dapat dimuat."));
+      })
+      .finally(() => { if (active) setPbjOptionsLoading(false); });
+    return () => { active = false; };
+  }, [form.jenis, form.ro_id, open]);
   useEffect(() => {
     const requestId = new URLSearchParams(window.location.search).get("pengajuan_id");
     if (!requestId) return;
@@ -516,6 +544,18 @@ export default function PengajuanBelanjaPageClient() {
   }));
   const selectedProject = projects.find((project) => String(project.id) === selectedProjectId);
   const selectedRo = ros.find((ro) => String(ro.id) === form.ro_id);
+  const selectedPbj = pbjOptions.find((item) => String(item.id) === form.permintaan_pbj_id);
+  const pbjComboboxOptions = useMemo(() => [
+    { value: NO_PBJ_REFERENCE, label: "Tanpa referensi PBJ", badges: ["Belanja berjalan / belum dicatat di PBJ"] },
+    ...pbjOptions.map((item) => ({
+      value: String(item.id),
+      label: `${item.nomor_internal ?? "PBJ"} · ${item.nama_kebutuhan ?? "Kebutuhan tanpa nama"}`,
+      badges: [
+        pbjStatusLabels[String(item.status)] ?? String(item.status ?? "Status belum dicatat"),
+        item.nomor_spk ? `SPK ${item.nomor_spk}` : `Estimasi ${formatRupiah(item.nilai_estimasi ?? 0)} · SPK belum dicatat`,
+      ],
+    })),
+  ], [pbjOptions]);
   const retailDetailJob = (retailDetailRequest?.retail_job ?? {}) as Row;
   const retailDetailDocuments = retailDetailRequest
     ? [
@@ -528,7 +568,7 @@ export default function PengajuanBelanjaPageClient() {
       ]
     : [];
   const hasRetailDetailDocuments = retailDetailDocuments.some((document) => typeof document.path === "string" && document.path.length > 0);
-  const createMutation = use_mutation<unknown, Error, CreatePengajuanBelanjaDto & { jenis?: string }>({
+  const createMutation = use_mutation<unknown, Error, CreatePengajuanBelanjaDto & { jenis?: string; permintaan_pbj_id?: string }>({
     tag: "keuanganPengajuanBelanja",
     method: "pengajuanBelanjaCreateControllerCreate",
     invalidateKeys: [apiQueryKeys.resource("keuanganPengajuanBelanja")],
@@ -790,6 +830,7 @@ export default function PengajuanBelanjaPageClient() {
         tanggal: form.tanggal,
         jumlah: Number(form.jumlah),
         jenis: form.jenis,
+        permintaan_pbj_id: form.jenis === "BELANJA_LANGSUNG" ? form.permintaan_pbj_id || undefined : undefined,
         keterangan: form.keterangan.trim() || undefined,
       });
     } catch (cause) {
@@ -910,7 +951,7 @@ export default function PengajuanBelanjaPageClient() {
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold">Pengajuan Belanja</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Pantau pengajuan belanja proyek dan layanan retail dalam satu daftar, dengan sumber dana dan konteks masing-masing.</p>
+          <p className="mt-1 text-sm text-muted-foreground">Pantau pengajuan belanja dan pencairan (SLIP Keuangan) proyek maupun layanan retail. Referensi PBJ/PPB/SPK tampil bila ditautkan.</p>
         </div>
         {canCreate && (
           <Button
@@ -921,12 +962,12 @@ export default function PengajuanBelanjaPageClient() {
               setOpen(true);
             }}
           >
-            <Plus size={18} /> Ajukan Belanja
+            <Plus size={18} /> Ajukan Pencairan
           </Button>
         )}
       </header>
       <WorkflowDiagram
-        title="Alur Pengajuan Belanja"
+        title="Alur Pengajuan Belanja / Pencairan"
         description="Pilih tahap untuk memahami proses dan penanggung jawab, atau gunakan tombol untuk membuka antrean terkait."
         stages={purchaseWorkflowStages}
         actions={purchaseWorkflowActions}
@@ -1053,6 +1094,7 @@ export default function PengajuanBelanjaPageClient() {
                           </span>
                           <span className="mt-0.5 block text-xs text-muted-foreground">
                             {row.ro.kode_ro} · {row.ro.nama_ro} · {row.ro.unit_koordinator?.nama_unit ?? "—"}
+                            {row.permintaan_pbj?.nomor_internal ? <span className="mt-0.5 block text-xs text-primary">PBJ {row.permintaan_pbj.nomor_internal} · {row.permintaan_pbj.nama_kebutuhan}</span> : null}
                           </span>
                         </div>
                       ) : (
@@ -1245,9 +1287,9 @@ export default function PengajuanBelanjaPageClient() {
       <Modal
         open={open}
         onClose={() => setOpen(false)}
-        title="Ajukan Belanja"
-        description="Pengajuan akan menunggu pemeriksaan KARWAS."
-        size="md"
+        title="Ajukan Pencairan / Belanja"
+        description="SLIP mencatat permintaan pencairan. Pengajuan akan mengikuti pemeriksaan dan pembayaran Keuangan."
+        size="lg"
         bodyClassName="space-y-4"
         footer={
           <>
@@ -1260,120 +1302,85 @@ export default function PengajuanBelanjaPageClient() {
           </>
         }
       >
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="sm:col-span-2">
-            <label className="mb-1 block text-sm font-medium">Jenis pengajuan</label>
+        <div className="space-y-4">
+          <div className="rounded-lg border border-sky-200 bg-sky-50/70 px-4 py-3 text-sm">
+            <p className="font-semibold text-sky-950">PBJ dan SLIP punya fungsi berbeda</p>
+            <p className="mt-1 leading-relaxed text-sky-900">PBJ mencatat kebutuhan dan proses pengadaan. SLIP mengajukan pencairan uang. Untuk kebutuhan baru, catat PBJ lebih dulu; buat SLIP saat pencairan diperlukan. Pengeluaran yang sudah berjalan tetap dapat diajukan tanpa referensi PBJ.</p>
+          </div>
+
+          <section className="space-y-3 rounded-xl border bg-card p-4">
+            <div>
+              <h3 className="text-sm font-semibold">1. Pilih jenis pengajuan</h3>
+              <p className="mt-1 text-xs text-muted-foreground">Belanja langsung dipakai untuk pembayaran kebutuhan. Panjar perjalanan tetap memiliki pertanggungjawaban tersendiri.</p>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {([
+                { value: "BELANJA_LANGSUNG", title: "Belanja langsung", description: "Pengajuan pencairan untuk kebutuhan barang/jasa." },
+                { value: "PANJAR_PERJALANAN", title: "Panjar perjalanan", description: "Dana perjalanan yang nanti dipertanggungjawabkan." },
+              ] as const).map((option) => (
+                <button key={option.value} type="button" aria-pressed={form.jenis === option.value} onClick={() => { field("jenis", option.value); field("permintaan_pbj_id", ""); }} className={`rounded-lg border px-3 py-3 text-left transition-colors ${form.jenis === option.value ? "border-slate-900 bg-slate-900 text-white shadow-sm" : "border-border bg-background hover:bg-muted/40"}`}>
+                  <span className="block text-sm font-semibold">{option.title}</span>
+                  <span className={`mt-1 block text-xs leading-relaxed ${form.jenis === option.value ? "text-slate-200" : "text-muted-foreground"}`}>{option.description}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+
+          <section className="space-y-3 rounded-xl border bg-card p-4">
+            <div>
+              <h3 className="text-sm font-semibold">2. Pilih sumber anggaran</h3>
+              <p className="mt-1 text-xs text-muted-foreground">Pilih proyek dan RO yang menanggung pencairan ini.</p>
+            </div>
+            <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+              <label className="grid min-w-0 gap-1 text-sm">Proyek *
+                <FilterCombobox options={projectOptions} value={selectedProjectId} onValueChange={(value) => { setSelectedProjectId(value === "__all" ? "" : value); field("ro_id", ""); field("permintaan_pbj_id", ""); }} label="Cari nama atau nomor kontrak proyek" />
+              </label>
+              <label className="grid min-w-0 gap-1 text-sm">RO *
+                <FilterCombobox options={roOptions} value={form.ro_id} onValueChange={(value) => { field("ro_id", value); field("permintaan_pbj_id", ""); }} label={selectedProjectId ? "Cari RO, Job, atau MAK" : "Pilih proyek terlebih dahulu"} />
+              </label>
+            </div>
+            {projectsQuery.isLoading && <p className="text-xs text-muted-foreground">Memuat daftar proyek…</p>}
+            {projectsQuery.isError && <EmptyData className="min-h-0 border-0 p-3 [&_.empty-pyramid]:hidden" label="Daftar proyek belum dapat dimuat." action={<Button type="button" variant="outline" size="sm" onClick={() => void projectsQuery.refetch()}>Coba lagi</Button>} />}
+            {selectedProject && <div className="rounded-lg border bg-muted/20 px-3 py-2"><p className="text-xs font-medium text-muted-foreground">Proyek terpilih</p><p className="mt-0.5 text-sm font-semibold">{selectedProject.no_kontrak} · {selectedProject.nama_proyek}</p><p className="text-xs text-muted-foreground">Tahun fiskal {selectedProject.tahun_fiscal ?? "—"}</p></div>}
+            {selectedProjectId && selectedRo && <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 px-3 py-2"><p className="text-xs font-medium text-emerald-800">RO terpilih · {String(selectedRo.nama_ro ?? "RO")}</p><p className="mt-0.5 text-xs text-emerald-900">{[roAccountingReference(selectedRo), `Sisa saldo ${formatRupiah(selectedRo.sisa_saldo ?? selectedRo.total_plafon)}`].filter(Boolean).join(" · ")}</p></div>}
+            {rosQuery.isLoading && <p className="text-xs text-muted-foreground">Memuat daftar RO…</p>}
+            {rosQuery.isError && <EmptyData className="min-h-0 border-0 p-3 [&_.empty-pyramid]:hidden" label="Daftar RO belum dapat dimuat." action={<Button type="button" variant="outline" size="sm" onClick={() => void rosQuery.refetch()}>Coba lagi</Button>} />}
+            {selectedProjectId && !rosQuery.isLoading && !rosQuery.isError && !ros.length && <p className="text-xs text-amber-700">Belum ada RO pada proyek ini.</p>}
+          </section>
+
+          {form.jenis === "BELANJA_LANGSUNG" && form.ro_id && <section className="space-y-3 rounded-xl border border-violet-200 bg-violet-50/30 p-4">
+            <div>
+              <h3 className="text-sm font-semibold">3. Tautkan ke PBJ jika sudah ada <span className="font-normal text-muted-foreground">(opsional)</span></h3>
+              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">Pilih PBJ yang sudah dicatat pada RO ini. Jika belum ada PBJ atau ini pengeluaran yang sedang berjalan, pilih “Tanpa referensi PBJ”; pencairan tetap mengikuti approval SLIP seperti biasa.</p>
+            </div>
             <FilterCombobox
-              label="Jenis pengajuan"
-              value={form.jenis}
-              onValueChange={(value) => field("jenis", value as Form["jenis"])}
-              options={[
-                { value: "BELANJA_LANGSUNG", label: "Belanja langsung" },
-                { value: "PANJAR_PERJALANAN", label: "Panjar perjalanan" },
-              ]}
+              options={pbjComboboxOptions}
+              value={form.permintaan_pbj_id || NO_PBJ_REFERENCE}
+              onValueChange={(value) => {
+                const nextPbjId = value === NO_PBJ_REFERENCE ? "" : value;
+                const nextPbj = pbjOptions.find((item) => String(item.id) === nextPbjId);
+                setForm((current) => ({ ...current, permintaan_pbj_id: nextPbjId, nama_kegiatan: current.nama_kegiatan || nextPbj?.nama_kebutuhan || "" }));
+              }}
+              label={pbjOptionsLoading ? "Memuat PBJ pada RO…" : "Pilih referensi PBJ"}
             />
-            {form.jenis === "PANJAR_PERJALANAN" && (
-              <p className="mt-1 text-xs text-muted-foreground">Bendahara memilih kamar sumber saat mencairkan. Setelah perjalanan, pemohon melaporkan realisasi dan KARWAS memeriksa sebelum pengembalian diterima Bendahara.</p>
-            )}
-          </div>
-          <div className="space-y-3 sm:col-span-2">
-            <Card className="border-primary/20 bg-primary/[0.02]">
-              <CardContent className="space-y-3 p-4">
-                <div>
-                  <h3 className="text-sm font-semibold">1. Pilih Proyek</h3>
-                  <p className="mt-1 text-xs text-muted-foreground">Cari proyek yang memiliki RO untuk pengajuan belanja ini.</p>
-                </div>
-                <FilterCombobox
-                  options={projectOptions}
-                  value={selectedProjectId}
-                  onValueChange={(value) => {
-                    setSelectedProjectId(value === "__all" ? "" : value);
-                    field("ro_id", "");
-                  }}
-                  label="Proyek"
-                />
-                {selectedProject && (
-                  <div className="rounded-lg border border-primary/15 bg-background px-3 py-2.5">
-                    <p className="text-xs font-medium text-muted-foreground">Proyek terpilih</p>
-                    <p className="mt-0.5 font-semibold">{selectedProject.nama_proyek}</p>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      {selectedProject.no_kontrak} · Tahun fiskal {selectedProject.tahun_fiscal ?? "—"}
-                    </p>
-                  </div>
-                )}
-                {projectsQuery.isLoading && <p className="text-xs text-muted-foreground">Memuat daftar proyek…</p>}
-                {projectsQuery.isError && (
-                  <EmptyData
-                    className="min-h-0 border-0 p-3 [&_.empty-pyramid]:hidden"
-                    label="Daftar proyek belum dapat dimuat."
-                    action={
-                      <Button type="button" variant="outline" size="sm" onClick={() => void projectsQuery.refetch()}>
-                        Coba lagi
-                      </Button>
-                    }
-                  />
-                )}
-              </CardContent>
-            </Card>
-            {selectedProjectId && (
-              <Card className="animate-in fade-in slide-in-from-top-1 duration-200">
-                <CardContent className="space-y-3 p-4">
-                  <div>
-                    <h3 className="text-sm font-semibold">
-                      2. Pilih RO <span className="text-destructive">*</span>
-                    </h3>
-                    <p className="mt-1 text-xs text-muted-foreground">Pilih RO yang akan menjadi sumber dana pengajuan.</p>
-                  </div>
-                  <FilterCombobox options={roOptions} value={form.ro_id} onValueChange={(value) => field("ro_id", value)} label="RO" />
-                  {selectedRo && (
-                    <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 px-3 py-2.5">
-                      <p className="text-xs font-medium text-emerald-800">RO terpilih</p>
-                      <p className="mt-0.5 font-semibold text-emerald-950">{String(selectedRo.nama_ro ?? "RO")}</p>
-                      <p className="mt-0.5 text-xs text-emerald-800">{[roAccountingReference(selectedRo), `Sisa saldo ${formatRupiah(selectedRo.sisa_saldo ?? selectedRo.total_plafon)}`].filter(Boolean).join(" · ")}</p>
-                    </div>
-                  )}
-                  {rosQuery.isLoading && <p className="text-xs text-muted-foreground">Memuat daftar RO…</p>}
-                  {rosQuery.isError && (
-                    <EmptyData
-                      className="min-h-0 border-0 p-3 [&_.empty-pyramid]:hidden"
-                      label="Daftar RO belum dapat dimuat."
-                      action={
-                        <Button type="button" variant="outline" size="sm" onClick={() => void rosQuery.refetch()}>
-                          Coba lagi
-                        </Button>
-                      }
-                    />
-                  )}
-                  {!rosQuery.isLoading && !rosQuery.isError && !ros.length && <p className="text-xs text-amber-700">Belum ada RO pada proyek ini.</p>}
-                </CardContent>
-              </Card>
-            )}
-          </div>
-          <label className="grid gap-1 text-sm sm:col-span-2">
-            Nama kegiatan *<Input maxLength={200} value={form.nama_kegiatan} onChange={(event) => field("nama_kegiatan", event.target.value)} />
-          </label>
-          <label className="grid gap-1 text-sm">
-            Tanggal *<Input type="date" value={form.tanggal} onChange={(event) => field("tanggal", event.target.value)} />
-          </label>
-          <label className="grid gap-1 text-sm">
-            Jumlah *<MoneyInput value={form.jumlah} onValueChange={(value) => field("jumlah", value)} />
-          </label>
-          {/* Panjar perjalanan tidak memakai nomor kuitansi, jadi field ini disembunyikan. */}
-          {form.jenis === "BELANJA_LANGSUNG" && (
-            <label className="grid gap-1 text-sm sm:col-span-2">
-              Nomor kuitansi
-              <Input maxLength={100} value={form.no_kuitansi} onChange={(event) => field("no_kuitansi", event.target.value)} />
-            </label>
-          )}
-          <label className="grid gap-1 text-sm sm:col-span-2">
-            Keterangan
-            <textarea className="min-h-20 rounded-md border border-input bg-background px-3 py-2 text-sm" maxLength={500} value={form.keterangan} onChange={(event) => field("keterangan", event.target.value)} />
-          </label>
-          {error && (
-            <Alert variant="destructive" className="sm:col-span-2">
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
-          )}
+            {selectedPbj ? <div className="rounded-lg border border-violet-200 bg-white px-3 py-2.5"><p className="text-xs font-medium text-violet-800">PBJ tertaut</p><p className="mt-0.5 text-sm font-semibold">{selectedPbj.nomor_internal} · {selectedPbj.nama_kebutuhan}</p><p className="mt-0.5 text-xs text-muted-foreground">{pbjStatusLabels[String(selectedPbj.status)] ?? selectedPbj.status ?? "Status belum dicatat"}{selectedPbj.nomor_spk ? ` · SPK ${selectedPbj.nomor_spk}` : " · SPK belum dicatat"}{selectedPbj.nilai_estimasi != null ? ` · Estimasi ${formatRupiah(selectedPbj.nilai_estimasi)}` : ""}</p><p className="mt-1 text-xs text-muted-foreground">Tautan ini hanya menghubungkan catatan PBJ dengan SLIP; tidak membuat reservasi anggaran kedua.</p></div> : form.permintaan_pbj_id === "" && !pbjOptionsLoading ? <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-900">Tanpa referensi PBJ. Cocok untuk pengeluaran yang sudah berjalan atau kebutuhan yang memang tidak dicatat melalui PBJ.</p> : null}
+          </section>}
+
+          <section className="space-y-3 rounded-xl border bg-card p-4">
+            <div>
+              <h3 className="text-sm font-semibold">{form.jenis === "BELANJA_LANGSUNG" && form.ro_id ? "4. Rincian pencairan" : "3. Rincian pencairan"}</h3>
+              <p className="mt-1 text-xs text-muted-foreground">Isi nilai yang diminta sekarang. Persetujuan dan pencatatan pembayaran dilakukan pada tahap berikutnya.</p>
+            </div>
+            <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+              <label className="grid min-w-0 gap-1 text-sm sm:col-span-2">Nama kegiatan *<Input maxLength={200} value={form.nama_kegiatan} onChange={(event) => field("nama_kegiatan", event.target.value)} placeholder="Ringkasan tujuan pencairan" /></label>
+              <label className="grid min-w-0 gap-1 text-sm">Tanggal *<Input type="date" value={form.tanggal} onChange={(event) => field("tanggal", event.target.value)} /></label>
+              <label className="grid min-w-0 gap-1 text-sm">Jumlah *<MoneyInput value={form.jumlah} onValueChange={(value) => field("jumlah", value)} /></label>
+              {form.jenis === "BELANJA_LANGSUNG" && <label className="grid min-w-0 gap-1 text-sm sm:col-span-2">Nomor kuitansi <Input maxLength={100} value={form.no_kuitansi} onChange={(event) => field("no_kuitansi", event.target.value)} placeholder="Isi bila kuitansi sudah tersedia" /></label>}
+              <label className="grid min-w-0 gap-1 text-sm sm:col-span-2">Keterangan<textarea className="min-h-20 rounded-md border border-input bg-background px-3 py-2 text-sm" maxLength={500} value={form.keterangan} onChange={(event) => field("keterangan", event.target.value)} placeholder="Catatan pendukung (opsional)" /></label>
+            </div>
+          </section>
+          {form.jenis === "PANJAR_PERJALANAN" && <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-900">Panjar tidak menggunakan referensi PBJ. Setelah perjalanan, pemohon menyampaikan pertanggungjawaban dan pengembalian bila ada.</p>}
+          {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
         </div>
       </Modal>
       <PurchaseRequestReviewModal

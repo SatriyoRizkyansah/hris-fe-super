@@ -143,6 +143,20 @@ export function PurchaseRequestDetailModals(props: Props) {
               </div>
             </ModalSection>
 
+            {detailRequest.jenis !== "PANJAR_PERJALANAN" && detailRequest.permintaan_pbj && (
+              <ModalSection title="Referensi PBJ / PPB / SPK" description="Referensi pengadaan ditautkan ke pencairan ini. Persetujuan pencairan tetap mengikuti alur Keuangan.">
+                <ModalDetailGrid>
+                  <ModalDetailItem label="Nomor PBJ internal" value={detailRequest.permintaan_pbj.nomor_internal} />
+                  <ModalDetailItem label="Nama kebutuhan" value={detailRequest.permintaan_pbj.nama_kebutuhan} />
+                  <ModalDetailItem label="Nomor PPB / PPJ" value={detailRequest.permintaan_pbj.nomor_ppb_ppj || "Belum dicatat"} />
+                  <ModalDetailItem label="SPK / Perikatan" value={detailRequest.permintaan_pbj.nomor_spk ? `${detailRequest.permintaan_pbj.nomor_spk} · ${formatRupiah(detailRequest.permintaan_pbj.nilai_spk ?? 0)}` : "Belum dicatat"} />
+                </ModalDetailGrid>
+                <Link href="/dashboard/pbj" className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
+                  Buka daftar PBJ <ArrowUpRight size={14} />
+                </Link>
+              </ModalSection>
+            )}
+
             <ModalSection title="Progress pengajuan" description="Checklist tahapan dari pengajuan sampai pembayaran oleh Bendahara.">
               <ol className="space-y-0">
                 {detailSteps.map((step, index) => {

@@ -23,6 +23,7 @@ import {
   Settings,
   UserCog,
   ClipboardCheck,
+  ClipboardList,
   FileClock,
   ExternalLink,
   HandCoins,
@@ -73,8 +74,6 @@ const sections = [
       { href: "/dashboard/karwas/perpanjangan-proyek", label: "Perpanjangan SK Proyek", icon: FileClock, roles: ["superadmin", "keu_karwas"] },
       { href: "/dashboard/ro", label: "RO", icon: ClipboardCheck, roles: ["superadmin", "koordinator", "subkoor", "keuangan", "keu_karwas"] },
       { href: "/dashboard/proyek/revisi-ro", label: "Revisi RO Berjalan", icon: FileClock, roles: ["superadmin", "koordinator", "subkoor", "pimpinan"] },
-      { href: "/dashboard/pengajuan-belanja", label: "Pengajuan Belanja", icon: Wallet, roles: ["superadmin", "koordinator", "subkoor", "keu_bendahara", "keu_karwas", "pimpinan", "spi"] },
-      { href: "/dashboard/panjar", label: "Panjar Perjalanan", icon: HandCoins, roles: ["superadmin", "koordinator", "subkoor", "keu_karwas", "keu_bendahara_pengeluaran", "pimpinan", "spi"] },
     ],
   },
   {
@@ -94,8 +93,9 @@ const sections = [
   {
     title: "Keuangan",
     items: [
-      { href: "/dashboard/pengajuan-belanja", label: "Pengajuan Belanja", icon: Wallet, roles: ["keu_bendahara_pengeluaran"] },
-      { href: "/dashboard/panjar", label: "Panjar Perjalanan", icon: HandCoins, roles: ["keu_bendahara_pengeluaran"] },
+      { href: "/dashboard/pbj", label: "Permintaan PBJ", icon: ClipboardList, roles: ["superadmin", "koordinator", "subkoor", "keuangan", "keu_bendahara", "keu_bendahara_pengeluaran", "keu_karwas", "pimpinan", "spi"] },
+      { href: "/dashboard/pengajuan-belanja", label: "Pengajuan Belanja / SLIP", icon: Wallet, roles: ["superadmin", "koordinator", "subkoor", "keu_bendahara", "keu_bendahara_pengeluaran", "keu_karwas", "pimpinan", "spi"] },
+      { href: "/dashboard/panjar", label: "Panjar Perjalanan", icon: HandCoins, roles: ["superadmin", "koordinator", "subkoor", "keu_karwas", "keu_bendahara_pengeluaran", "pimpinan", "spi"] },
       { href: "/dashboard/buku-kas", label: "Pembukuan (Buku Kas)", icon: BookOpen, roles: ["superadmin", "keu_bendahara_pengeluaran"] },
       { href: "/dashboard/termin", label: "Penagihan", icon: ClipboardCheck, roles: billing },
       { href: "/dashboard/invoice", label: "Invoice", icon: FileText, roles: [...billing, "keu_bendahara", "keu_bendahara_pendapatan", "pimpinan", "spi"] },
@@ -152,6 +152,7 @@ const allowedPath: Record<string, string[]> = {
   "/dashboard/invoice": ["superadmin", "keuangan", "keu_billing", "keu_bendahara", "keu_bendahara_pendapatan", "pimpinan", "spi"],
   "/dashboard/retail": ["superadmin", "pilt", "pilt_pemtek", "pilt_kasir", "ketua_kelompok", "laboratorium", "analis", "pju_admin", "koordinator", "subkoor", "keuangan", "keu_billing", "keu_bendahara", "keu_bendahara_pendapatan", "keu_karwas"],
   "/dashboard/pengajuan-belanja": ["superadmin", "koordinator", "subkoor", "keu_bendahara", "keu_bendahara_pengeluaran", "keu_karwas", "pimpinan", "spi"],
+  "/dashboard/pbj": ["superadmin", "koordinator", "subkoor", "keuangan", "keu_bendahara", "keu_bendahara_pengeluaran", "keu_karwas", "pimpinan", "spi"],
   "/dashboard/panjar": ["superadmin", "koordinator", "subkoor", "keu_karwas", "keu_bendahara_pengeluaran", "pimpinan", "spi"],
   "/dashboard/ro": ["superadmin", "koordinator", "subkoor", "keuangan", "keu_karwas"],
   "/dashboard/proyek/revisi-ro": ["superadmin", "koordinator", "subkoor", "pimpinan"],
