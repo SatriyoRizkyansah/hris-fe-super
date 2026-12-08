@@ -11,6 +11,7 @@ import {
   FolderPlus,
   FolderTree,
   Layers3,
+  Minus,
   Pencil,
   Plus,
   Power,
@@ -73,6 +74,9 @@ type NodeEditor = {
   parent_id: string | null;
   node?: CatalogNode;
 };
+type PendingCatalogAction =
+  | { action: "DELETE"; node: CatalogNode }
+  | { action: "DEACTIVATE"; node: CatalogNode };
 type RateDraft = {
   kode: string;
   tahun_periode: string;
@@ -182,6 +186,8 @@ function CatalogTreeRow({
   selectedId,
   onToggle,
   onSelect,
+  onAddChild,
+  onRemove,
 }: {
   node: CatalogNode;
   depth: number;
@@ -189,9 +195,12 @@ function CatalogTreeRow({
   selectedId: string;
   onToggle: (id: string) => void;
   onSelect: (node: CatalogNode) => void;
+  onAddChild: (node: CatalogNode) => void;
+  onRemove: (node: CatalogNode) => void;
 }) {
   const isOpen = expanded.has(node.id);
   const hasChildren = node.children.length > 0;
+  const canRemove = !hasChildren && node.tarif_list.length === 0;
   const count = countVisibleRates(node);
   return (
     <div>
@@ -211,9 +220,13 @@ function CatalogTreeRow({
             <span className={`min-w-7 rounded-full px-2 py-0.5 text-center text-[10px] tabular-nums ${selectedId === node.id ? "bg-white/15 text-white" : "bg-slate-100 text-slate-600"}`}>{count}</span>
           </span>
         </button>
+        <div className="flex shrink-0 items-center gap-0.5">
+          {node.jenis === "KELOMPOK" && <button type="button" onClick={() => onAddChild(node)} aria-label={`Tambah isi ke ${node.nama}`} title={`Tambah subkelompok atau layanan ke ${node.nama}`} className="grid size-7 place-items-center rounded-md text-sky-700 hover:bg-sky-50 hover:text-sky-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"><Plus size={15} /></button>}
+          <button type="button" onClick={() => onRemove(node)} disabled={!canRemove} aria-label={`Hapus ${node.nama}`} title={canRemove ? `Hapus ${node.nama}` : hasChildren ? "Kosongkan turunan terlebih dahulu" : "Node yang memiliki riwayat tarif tidak dapat dihapus"} className="grid size-7 place-items-center rounded-md text-slate-500 hover:bg-rose-50 hover:text-rose-700 disabled:cursor-not-allowed disabled:opacity-25"><Minus size={15} /></button>
+        </div>
       </div>
       {isOpen && hasChildren && <div className="mt-1 space-y-1 border-l border-slate-200 pb-1" style={{ marginLeft: `${depth * 13 + 14}px` }}>
-        {node.children.map((child) => <CatalogTreeRow key={child.id} node={child} depth={depth + 1} expanded={expanded} selectedId={selectedId} onToggle={onToggle} onSelect={onSelect} />)}
+        {node.children.map((child) => <CatalogTreeRow key={child.id} node={child} depth={depth + 1} expanded={expanded} selectedId={selectedId} onToggle={onToggle} onSelect={onSelect} onAddChild={onAddChild} onRemove={onRemove} />)}
       </div>}
     </div>
   );
@@ -268,10 +281,10 @@ export default function KatalogAnalisisPage() {
   const [nodeName, setNodeName] = useState("");
   const [rateEditor, setRateEditor] = useState<{ mode: "create" | "edit"; rate?: Rate } | null>(null);
   const [rateDraft, setRateDraft] = useState<RateDraft | null>(null);
+  const [pendingCatalogAction, setPendingCatalogAction] = useState<PendingCatalogAction | null>(null);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [treeInitialized, setTreeInitialized] = useState(false);
 
   const roots = useMemo(() => rowsOf(catalog.data) as CatalogNode[], [catalog.data]);
   const allNodes = useMemo(() => flatten(roots), [roots]);
@@ -304,15 +317,6 @@ export default function KatalogAnalisisPage() {
   const selectedUnitSummary = useMemo(() => unitSummary(selectedDescendantRates), [selectedDescendantRates]);
 
   useEffect(() => {
-    if (roots.length && !treeInitialized) {
-      setExpanded(new Set(roots.filter((node) => node.jenis === "KELOMPOK").map((node) => node.id)));
-      setTreeInitialized(true);
-    }
-  }, [roots, treeInitialized]);
-  useEffect(() => {
-    if (!selectedId && roots.length) setSelectedId(roots[0].id);
-  }, [selectedId, roots]);
-  useEffect(() => {
     if (selected?.jenis !== "KELOMPOK") return;
     setUnitDraft(selectedUnitSummary.unit?.id || "");
   }, [selected?.id, selectedUnitSummary.unit?.id]);
@@ -332,6 +336,12 @@ export default function KatalogAnalisisPage() {
     setError("");
   }
 
+  function openCreateChild(parent: CatalogNode) {
+    setNodeName("");
+    setNodeEditor({ mode: "create", jenis: "LAYANAN", parent_id: parent.id });
+    setError("");
+  }
+
   function openEditNode(node: CatalogNode) {
     setNodeName(node.nama);
     setNodeEditor({ mode: "edit", jenis: node.jenis, parent_id: node.parent_id, node });
@@ -348,11 +358,14 @@ export default function KatalogAnalisisPage() {
     setNotice("");
     try {
       const creating = nodeEditor.mode === "create";
-      await requestHrisApi(creating ? "/api/master-pengujian/katalog-analisis/nodes" : `/api/master-pengujian/katalog-analisis/nodes/${nodeEditor.node!.id}`, {
+      const response: any = await requestHrisApi(creating ? "/api/master-pengujian/katalog-analisis/nodes" : `/api/master-pengujian/katalog-analisis/nodes/${nodeEditor.node!.id}`, {
         method: creating ? "POST" : "PUT",
         body: JSON.stringify(creating ? { nama: nodeName.trim(), jenis: nodeEditor.jenis, parent_id: nodeEditor.parent_id } : { nama: nodeName.trim() }),
       });
+      const createdNode = response?.data?.data ?? response?.data;
       setNotice(creating ? "Kelompok atau layanan berhasil ditambahkan." : "Nama katalog berhasil diperbarui.");
+      if (creating && nodeEditor.parent_id) setExpanded((current) => new Set(current).add(nodeEditor.parent_id!));
+      if (creating && createdNode?.id) setSelectedId(String(createdNode.id));
       setNodeEditor(null);
       await catalog.refetch();
     } catch (cause) {
@@ -363,12 +376,12 @@ export default function KatalogAnalisisPage() {
   }
 
   async function removeEmptyNode(node: CatalogNode) {
-    if (!window.confirm(`Hapus ${node.jenis === "KELOMPOK" ? "kelompok" : "layanan"} "${node.nama}"? Penghapusan hanya tersedia jika belum memiliki turunan atau riwayat tarif.`)) return;
     setBusy(node.id);
     setError("");
     setNotice("");
     try {
       await requestHrisApi(`/api/master-pengujian/katalog-analisis/nodes/${node.id}`, { method: "DELETE" });
+      setPendingCatalogAction(null);
       setSelectedId("");
       setNotice("Node katalog kosong berhasil dihapus.");
       await catalog.refetch();
@@ -379,9 +392,13 @@ export default function KatalogAnalisisPage() {
     }
   }
 
-  async function toggleServiceStatus(node: CatalogNode) {
+  async function toggleServiceStatus(node: CatalogNode, confirmed = false) {
     const activating = !node.status_aktif;
-    if (!activating && !window.confirm(`Nonaktifkan layanan "${node.nama}"? Semua tarifnya juga akan dinonaktifkan agar tidak dapat dipilih pada penawaran baru. Riwayat transaksi tetap tersimpan.`)) return;
+    if (!activating && !confirmed) {
+      setError("");
+      setPendingCatalogAction({ action: "DEACTIVATE", node });
+      return;
+    }
     setBusy(node.id);
     setError("");
     setNotice("");
@@ -390,6 +407,7 @@ export default function KatalogAnalisisPage() {
         method: "PUT",
         body: JSON.stringify({ status_aktif: activating }),
       });
+      setPendingCatalogAction(null);
       setNotice(activating ? "Layanan diaktifkan. Tambahkan atau aktifkan tarif yang berlaku agar dapat dipakai pada penawaran." : "Layanan dan seluruh tarifnya dinonaktifkan.");
       await catalog.refetch();
     } catch (cause) {
@@ -526,7 +544,7 @@ export default function KatalogAnalisisPage() {
         </div>
       </header>
 
-      {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+      {error && !pendingCatalogAction && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
       {notice && <Alert><AlertDescription>{notice}</AlertDescription></Alert>}
 
       <div className="grid gap-3 sm:grid-cols-3">
@@ -550,17 +568,17 @@ export default function KatalogAnalisisPage() {
           <Card className="min-w-0 overflow-hidden">
             <div className="flex items-center justify-between border-b bg-slate-50 px-4 py-3"><div><h2 className="text-sm font-semibold text-slate-900">Struktur layanan</h2><p className="mt-0.5 text-xs text-muted-foreground">Pilih kelompok untuk mengelola isi, atau pilih layanan untuk mengelola tarif.</p></div><span className="rounded-full bg-white px-2.5 py-1 text-[11px] font-medium text-slate-600 shadow-sm">{visibleNodeCount.toLocaleString("id-ID")} node</span></div>
             <div className="max-h-[72vh] min-h-[26rem] space-y-1 overflow-auto p-3">
-              {visibleTree.length ? visibleTree.map((node) => <CatalogTreeRow key={node.id} node={node} depth={0} expanded={expanded} selectedId={selectedId} onToggle={toggleNode} onSelect={(item) => setSelectedId(item.id)} />) : <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">Tidak ada kelompok atau layanan yang cocok dengan filter.</div>}
+              {visibleTree.length ? visibleTree.map((node) => <CatalogTreeRow key={node.id} node={node} depth={0} expanded={expanded} selectedId={selectedId} onToggle={toggleNode} onSelect={(item) => setSelectedId(item.id)} onAddChild={openCreateChild} onRemove={(item) => { setError(""); setPendingCatalogAction({ action: "DELETE", node: item }); }} />) : <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">Tidak ada kelompok atau layanan yang cocok dengan filter.</div>}
             </div>
           </Card>
 
           <Card className="min-w-0 overflow-hidden">
             {!selected ? <div className="grid min-h-[26rem] place-items-center p-8 text-center text-sm text-muted-foreground">Pilih kelompok atau layanan dari struktur di sebelah kiri.</div> : selected.jenis === "KELOMPOK" ? (
               <>
-                <div className="border-b bg-sky-50/70 px-5 py-4 sm:px-6"><div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><p className="text-[11px] font-semibold uppercase tracking-wider text-sky-800">Kelompok layanan</p><h2 className="mt-1 text-lg font-semibold text-slate-900">{selected.nama}</h2><p className="mt-1 text-xs text-muted-foreground">{selectedPath}</p></div><div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => openEditNode(selected)}><Pencil size={14} /> Ubah nama</Button>{!selected.children.length && !selected.tarif_list.length && <Button size="sm" variant="outline" onClick={() => void removeEmptyNode(selected)} disabled={busy === selected.id}><Trash2 size={14} /> Hapus</Button>}</div></div></div>
+                <div className="border-b bg-sky-50/70 px-5 py-4 sm:px-6"><div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><p className="text-[11px] font-semibold uppercase tracking-wider text-sky-800">Kelompok layanan</p><h2 className="mt-1 text-lg font-semibold text-slate-900">{selected.nama}</h2><p className="mt-1 text-xs text-muted-foreground">{selectedPath}</p></div><div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => openEditNode(selected)}><Pencil size={14} /> Ubah nama</Button>{!selected.children.length && !selected.tarif_list.length && <Button size="sm" variant="outline" onClick={() => { setError(""); setPendingCatalogAction({ action: "DELETE", node: selected }); }} disabled={busy === selected.id}><Trash2 size={14} /> Hapus</Button>}</div></div></div>
                 <div className="space-y-4 p-5 sm:p-6">
                   <div className="grid gap-3 sm:grid-cols-2"><div className="rounded-lg border bg-slate-50 p-3"><p className="text-[11px] uppercase tracking-wide text-muted-foreground">Isi kelompok</p><p className="mt-1 text-sm font-semibold">{selected.children.length} kelompok/layanan langsung</p><p className="mt-1 text-xs text-muted-foreground">{ratesUnder(selected).length} tarif pada seluruh turunannya</p></div><div className="rounded-lg border bg-slate-50 p-3"><p className="text-[11px] uppercase tracking-wide text-muted-foreground">Pemetaan unit · {period || "semua periode"}</p><p className="mt-1 text-sm font-semibold">{selectedUnitSummary.unit ? `${selectedUnitSummary.unit.kode_unit} · ${selectedUnitSummary.unit.nama_unit}` : selectedUnitSummary.mixed ? "Lebih dari satu unit" : "Belum dipetakan"}</p><p className="mt-1 text-xs text-muted-foreground">{selectedUnitSummary.mapped} dari {selectedUnitSummary.total} tarif memiliki unit kerja.</p></div></div>
-                  <div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => openCreateNode("KELOMPOK", selected.id)}><FolderPlus size={14} /> Tambah subkelompok</Button><Button size="sm" onClick={() => openCreateNode("LAYANAN", selected.id)}><Plus size={14} /> Tambah layanan</Button></div>
+                  <p className="text-xs text-muted-foreground">Untuk menambah subkelompok atau layanan di sini, gunakan tombol + pada baris kelompok di struktur layanan.</p>
                   <ModalSection title="Unit kerja kelompok" description="Pemetaan diterapkan pada seluruh tarif turunannya untuk periode yang dipilih.">
                     <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end"><label className="grid min-w-0 gap-1 text-sm">Periode tarif<select className="h-10 rounded-md border border-input bg-background px-3 text-sm" value={period} onChange={(event) => setPeriod(event.target.value)}><option value="">Pilih periode</option>{periods.map((year) => <option key={year} value={String(year)}>{year}</option>)}</select></label><label className="grid min-w-0 gap-1 text-sm sm:col-span-2">Unit kerja penanggung jawab<FilterCombobox options={unitOptions} value={unitDraft} onValueChange={setUnitDraft} label="Unit kerja" /></label><Button disabled={!period || busy === "unit"} onClick={() => void saveGroupUnit()}><Save size={14} /> Simpan pemetaan</Button></div>
                   </ModalSection>
@@ -570,7 +588,7 @@ export default function KatalogAnalisisPage() {
               </>
             ) : (
               <>
-                <div className="border-b bg-violet-50/70 px-5 py-4 sm:px-6"><div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><p className="text-[11px] font-semibold uppercase tracking-wider text-violet-800">Layanan</p><h2 className="mt-1 text-lg font-semibold text-slate-900">{selected.nama}</h2><p className="mt-1 text-xs text-muted-foreground">{selectedPath}</p></div><div className="flex flex-wrap gap-2"><StatusBadge status={selected.status_aktif ? "ok" : "neutral"}>{selected.status_aktif ? "Aktif" : "Nonaktif"}</StatusBadge><Button size="sm" variant="outline" onClick={() => openEditNode(selected)}><Pencil size={14} /> Ubah nama</Button><Button size="sm" variant="outline" disabled={busy === selected.id} onClick={() => void toggleServiceStatus(selected)}><Power size={14} /> {selected.status_aktif ? "Nonaktifkan" : "Aktifkan"}</Button>{!selected.tarif_list.length && <Button size="sm" variant="outline" onClick={() => void removeEmptyNode(selected)} disabled={busy === selected.id}><Trash2 size={14} /> Hapus</Button>}</div></div></div>
+                <div className="border-b bg-violet-50/70 px-5 py-4 sm:px-6"><div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><p className="text-[11px] font-semibold uppercase tracking-wider text-violet-800">Layanan</p><h2 className="mt-1 text-lg font-semibold text-slate-900">{selected.nama}</h2><p className="mt-1 text-xs text-muted-foreground">{selectedPath}</p></div><div className="flex flex-wrap gap-2"><StatusBadge status={selected.status_aktif ? "ok" : "neutral"}>{selected.status_aktif ? "Aktif" : "Nonaktif"}</StatusBadge><Button size="sm" variant="outline" onClick={() => openEditNode(selected)}><Pencil size={14} /> Ubah nama</Button><Button size="sm" variant="outline" disabled={busy === selected.id} onClick={() => void toggleServiceStatus(selected)}><Power size={14} /> {selected.status_aktif ? "Nonaktifkan" : "Aktifkan"}</Button>{!selected.tarif_list.length && <Button size="sm" variant="outline" onClick={() => { setError(""); setPendingCatalogAction({ action: "DELETE", node: selected }); }} disabled={busy === selected.id}><Trash2 size={14} /> Hapus</Button>}</div></div></div>
                 <div className="space-y-4 p-5 sm:p-6">
                   <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="text-sm font-semibold">Tarif layanan</h3><p className="mt-1 text-xs text-muted-foreground">Harga dikelola per periode. Tarif lama tetap menjadi riwayat transaksi.</p></div><Button size="sm" disabled={!selected.status_aktif} onClick={openCreateRate}><Plus size={14} /> Tambah tarif periode</Button></div>
                   <RateTable rows={selectedRates} onEdit={openEditRate} />
@@ -583,8 +601,51 @@ export default function KatalogAnalisisPage() {
         </div>
       )}
 
-      <Modal open={Boolean(nodeEditor)} onClose={() => setNodeEditor(null)} title={nodeEditor?.mode === "edit" ? `Ubah ${nodeEditor.jenis === "KELOMPOK" ? "kelompok" : "layanan"}` : `Tambah ${nodeEditor?.jenis === "KELOMPOK" ? "kelompok layanan" : "layanan"}`} description={nodeEditor?.mode === "create" && nodeEditor.parent_id ? `Induk: ${nodesById.get(nodeEditor.parent_id)?.nama || "Kelompok"}. Jalur akan disusun otomatis dari struktur katalog.` : "Nama kategori disimpan sebagai node katalog; breadcrumb disusun otomatis."} size="md" bodyClassName="space-y-4" footer={<><Button variant="outline" onClick={() => setNodeEditor(null)}>Batal</Button><Button disabled={busy === "node"} onClick={() => void saveNode()}><Save size={14} /> Simpan</Button></>}>
+      <Modal open={Boolean(nodeEditor)} onClose={() => setNodeEditor(null)} title={nodeEditor?.mode === "edit" ? `Ubah ${nodeEditor.jenis === "KELOMPOK" ? "kelompok" : "layanan"}` : `Tambah ${nodeEditor?.parent_id ? "isi kelompok" : "kelompok utama"}`} description={nodeEditor?.mode === "create" && nodeEditor.parent_id ? `Induk: ${nodesById.get(nodeEditor.parent_id)?.nama || "Kelompok"}. Pilih jenis isi yang akan ditambahkan.` : "Nama kelompok disimpan sebagai node katalog; tingkat turunannya dapat ditambahkan kemudian."} size="md" bodyClassName="space-y-4" footer={<><Button variant="outline" onClick={() => setNodeEditor(null)}>Batal</Button><Button disabled={busy === "node"} onClick={() => void saveNode()}><Save size={14} /> Simpan</Button></>}>
+        {nodeEditor?.mode === "create" && nodeEditor.parent_id && <ModalSection title="Jenis isi" description="Kelompok untuk menambah tingkat kategori lagi; layanan untuk item yang memiliki tarif." className="p-4"><div className="grid gap-2 sm:grid-cols-2"><button type="button" onClick={() => setNodeEditor((current) => current ? { ...current, jenis: "KELOMPOK" } : current)} className={`flex items-center gap-2 rounded-lg border p-3 text-left text-sm transition ${nodeEditor.jenis === "KELOMPOK" ? "border-sky-500 bg-sky-50 text-sky-900 ring-1 ring-sky-500" : "hover:bg-muted/50"}`}><FolderTree size={17} /><span><span className="block font-semibold">Subkelompok</span><span className="mt-0.5 block text-xs text-muted-foreground">Untuk membuat cabang kategori</span></span></button><button type="button" onClick={() => setNodeEditor((current) => current ? { ...current, jenis: "LAYANAN" } : current)} className={`flex items-center gap-2 rounded-lg border p-3 text-left text-sm transition ${nodeEditor.jenis === "LAYANAN" ? "border-violet-500 bg-violet-50 text-violet-900 ring-1 ring-violet-500" : "hover:bg-muted/50"}`}><FlaskConical size={17} /><span><span className="block font-semibold">Layanan</span><span className="mt-0.5 block text-xs text-muted-foreground">Untuk menambahkan item tarif</span></span></button></div></ModalSection>}
         <ModalSection title={nodeEditor?.jenis === "KELOMPOK" ? "Nama kelompok" : "Nama layanan"} description={nodeEditor?.jenis === "LAYANAN" ? "Tarif dan unit kerja ditetapkan setelah layanan dibuat." : "Kelompok membantu pengguna menelusuri layanan."} className="p-4"><label className="grid gap-1.5 text-sm font-medium">Nama<Input autoFocus maxLength={500} value={nodeName} onChange={(event) => setNodeName(event.target.value)} placeholder={nodeEditor?.jenis === "KELOMPOK" ? "Contoh: Jasa Laboratorium" : "Contoh: Analisis kualitas minyak"} /></label></ModalSection>
+      </Modal>
+
+      <Modal
+        open={Boolean(pendingCatalogAction)}
+        onClose={() => {
+          if (pendingCatalogAction && busy === pendingCatalogAction.node.id) return;
+          setPendingCatalogAction(null);
+          setError("");
+        }}
+        title={pendingCatalogAction?.action === "DELETE" ? "Hapus node katalog?" : "Nonaktifkan layanan?"}
+        description={pendingCatalogAction?.action === "DELETE" ? "Tinjau node yang akan dihapus sebelum melanjutkan." : "Layanan ini tidak akan tersedia untuk penawaran baru."}
+        size="sm"
+        bodyClassName="space-y-3"
+        footer={
+          <>
+            <Button variant="outline" disabled={Boolean(pendingCatalogAction && busy === pendingCatalogAction.node.id)} onClick={() => { setPendingCatalogAction(null); setError(""); }}>Batal</Button>
+            <Button
+              variant="destructive"
+              disabled={!pendingCatalogAction || busy === pendingCatalogAction.node.id}
+              onClick={() => {
+                if (!pendingCatalogAction) return;
+                if (pendingCatalogAction.action === "DELETE") void removeEmptyNode(pendingCatalogAction.node);
+                else void toggleServiceStatus(pendingCatalogAction.node, true);
+              }}
+            >
+              {pendingCatalogAction?.action === "DELETE" ? <><Trash2 size={14} /> Hapus node</> : <><Power size={14} /> Nonaktifkan layanan</>}
+            </Button>
+          </>
+        }
+      >
+        {pendingCatalogAction && <div className="space-y-3">
+          <div className="rounded-lg border border-rose-200 bg-rose-50 p-3">
+            <p className="text-sm font-semibold text-slate-900">{pendingCatalogAction.node.nama}</p>
+            <p className="mt-1 text-xs text-slate-600">{pathOf(pendingCatalogAction.node, nodesById)}</p>
+          </div>
+          {pendingCatalogAction.action === "DELETE" ? (
+            <p className="text-sm leading-relaxed text-muted-foreground">Node katalog akan dihapus permanen. Penghapusan hanya berhasil jika node belum memiliki turunan atau riwayat tarif.</p>
+          ) : (
+            <p className="text-sm leading-relaxed text-muted-foreground">Semua tarif layanan ini juga akan dinonaktifkan untuk penawaran baru. Riwayat transaksi yang sudah tercatat tetap tersimpan.</p>
+          )}
+          {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+        </div>}
       </Modal>
 
       <Modal open={Boolean(rateEditor)} onClose={() => setRateEditor(null)} title={rateEditor?.mode === "create" ? "Tambah tarif periode" : "Ubah tarif layanan"} description={selected ? `${selected.nama} · ${selectedPath}` : "Tarif per periode"} size="lg" bodyClassName="space-y-4" footer={<><Button variant="outline" onClick={() => setRateEditor(null)}>Batal</Button><Button disabled={busy === "rate"} onClick={() => void saveRate()}><Save size={14} /> Simpan tarif</Button></>}>
