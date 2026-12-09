@@ -598,9 +598,10 @@ export default function PiutangPageClient() {
                     value={sourceFilter}
                     onChange={(event) => setSourceFilter(event.target.value)}
                   >
-                    <option value="__all">Proyek dan Retail</option>
+                    <option value="__all">Semua sumber</option>
                     <option value="PROYEK">Proyek</option>
                     <option value="RETAIL">Retail</option>
+                    <option value="PENYEWAAN">Penyewaan</option>
                   </select>
                 </label>
                 <label className="space-y-1 text-xs font-medium text-muted-foreground">

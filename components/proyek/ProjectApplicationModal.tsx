@@ -1,6 +1,6 @@
 "use client";
 
-import type { Dispatch, SetStateAction } from "react";
+import { useEffect, type Dispatch, type SetStateAction } from "react";
 import Link from "next/link";
 import { ExternalLink, LoaderCircle, Plus, Trash2, X } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -100,6 +100,18 @@ export function ProjectApplicationModal(props: Props) {
     setTerms, addTerm, updateTerm, termsTotal, sk, setSk, rab, setRab, formError, saveDraft,
     submit, submitting,
   } = props;
+  const harusBayarDimuka = !piltInitiation && numeric("nilai_kontrak") <= 50_000_000;
+  useEffect(() => {
+    if (!open || !harusBayarDimuka) return;
+    if (terms.length === 1 && Number(terms[0]?.persentaseText) === 100) return;
+    setTerms((rows) => [{ ...(rows[0] ?? { key: "termin-bayar-dimuka" }), nomor_termin: 1, persentase: 100, persentaseText: "100" }]);
+  }, [harusBayarDimuka, open, setTerms, terms]);
+  function ubahNilaiKontrak(value: string) {
+    setForm((current) => ({ ...current, nilai_kontrak: value }));
+    if (Number(value) <= 50_000_000) {
+      setTerms((rows) => [{ ...(rows[0] ?? { key: `termin-awal-${Date.now()}` }), nomor_termin: 1, persentase: 100, persentaseText: "100" }]);
+    }
+  }
   return (
     <Modal
         open={open}
@@ -270,7 +282,7 @@ export function ProjectApplicationModal(props: Props) {
             <p className="mt-1 text-xs text-muted-foreground">Pastikan nilai kontrak sama dengan direct cost dan margin.</p>
           </div>
           <div className="grid gap-4 md:grid-cols-3">
-            <MoneyField label="Nilai kontrak" required value={form.nilai_kontrak} onChange={(value) => setForm((current) => ({ ...current, nilai_kontrak: value }))} />
+            <MoneyField label="Nilai kontrak" required value={form.nilai_kontrak} onChange={ubahNilaiKontrak} />
             <MoneyField label="Total direct cost" required value={form.total_direct_cost} onChange={(value) => setForm((current) => ({ ...current, total_direct_cost: value }))} />
             <MoneyField label="Total margin" required value={form.total_margin} onChange={(value) => setForm((current) => ({ ...current, total_margin: value }))} />
           </div>
@@ -408,20 +420,18 @@ export function ProjectApplicationModal(props: Props) {
           <div className="flex items-center justify-between gap-3">
             <div>
               <h2 className="text-sm font-semibold">Rencana termin</h2>
-              <p className="mt-1 text-xs text-muted-foreground">Total persentase termin harus tepat 100%.</p>
+              <p className="mt-1 text-xs text-muted-foreground">{harusBayarDimuka ? "Nilai sampai Rp50 juta wajib ditagih 100% di muka dan harus lunas sebelum pekerjaan teknis dimulai." : "Nilai di atas Rp50 juta dapat ditagih sekaligus atau dibagi ke beberapa termin."}</p>
             </div>
-            <Button type="button" size="sm" variant="outline" onClick={addTerm}>
-              <Plus size={14} /> Tambah Termin
-            </Button>
+            {!harusBayarDimuka && <Button type="button" size="sm" variant="outline" onClick={addTerm}><Plus size={14} /> Tambah Termin</Button>}
           </div>
           {terms.map((term, index) => (
             <div key={term.key} className="grid items-end gap-3 rounded-md bg-muted/30 p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
               <p className="pb-2 text-sm font-medium">Termin {String(index + 1).padStart(2, "0")}</p>
               <div>
-                <Field label="Persentase (%)" type="number" required value={term.persentaseText} onChange={(value) => updateTerm(term.key, value)} />
-                <p className="mt-1 text-xs text-muted-foreground">{formatRupiah((numeric("total_margin") * (Number(term.persentaseText) || 0)) / 100)}</p>
+                <Field label="Persentase (%)" type="number" required value={harusBayarDimuka ? "100" : term.persentaseText} onChange={(value) => updateTerm(term.key, value)} />
+                <p className="mt-1 text-xs text-muted-foreground">{formatRupiah((numeric("nilai_kontrak") * (Number(term.persentaseText) || 0)) / 100)}</p>
               </div>
-              {terms.length > 1 && (
+              {!harusBayarDimuka && terms.length > 1 && (
                 <Button type="button" variant="destructive" size="sm" onClick={() => setTerms((rows) => rows.filter((item) => item.key !== term.key))}>
                   <Trash2 size={14} />
                 </Button>

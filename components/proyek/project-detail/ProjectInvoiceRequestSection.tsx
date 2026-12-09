@@ -70,8 +70,9 @@ export function ProjectInvoiceRequestSection({ projectId }: Props) {
   const mataUang = String(project.mata_uang ?? "IDR");
   const kurs = mataUang === "USD" ? Number(project.kurs_kontrak ?? 0) : 1;
   const usesJobTermAllocation = Boolean(project.pakai_alokasi_job_termin);
+  const upfront = Boolean(project.wajib_bayar_dimuka);
   const hasFinalResult = (job: Row) => {
-    if (!usesJobTermAllocation) return true;
+    if (upfront || !usesJobTermAllocation) return true;
     const expected = job.ada_sampel == null ? null : job.ada_sampel ? "LHU" : "LHS";
     return Boolean(expected && job.bukti_hasil_status === "FINAL_VERIFIED" && job.bukti_hasil_jenis_terakhir === expected && job.status_pelaksanaan === "SELESAI_TEKNIS");
   };
@@ -92,7 +93,7 @@ export function ProjectInvoiceRequestSection({ projectId }: Props) {
       return hasFinalResult(job) && Number(allocation?.sisa_dapat_ditagihkan_idr ?? 0) > 0;
     }
     return Number(job.sisa_dapat_ditagihkan_idr ?? 0) > 0;
-  }), [jobs, usesJobTermAllocation, selectedTerm?.id]);
+  }), [jobs, upfront, usesJobTermAllocation, selectedTerm?.id]);
   const selectedJob = eligibleJobs.find((job) => String(job.id) === jobId) ?? (editingRequest ? undefined : eligibleJobs[0]);
   const termRemainingValas = Number(selectedTerm?.sisa_kuota_idr ?? 0) / (kurs || 1);
   const jobRemainingValas = Number(selectedJob?.sisa_dapat_ditagihkan_idr ?? 0) / (kurs || 1);
@@ -102,9 +103,11 @@ export function ProjectInvoiceRequestSection({ projectId }: Props) {
     ? Number(selectedJobTermAllocation.sisa_dapat_ditagihkan_idr ?? 0) / (kurs || 1)
     : Number.POSITIVE_INFINITY;
   const roundCurrency = (value: number) => mataUang === "USD" ? Math.round((value + Number.EPSILON) * 100) / 100 : Math.round(value);
-  const totalAmount = roundCurrency(amountMode === "PERCENT"
-    ? jobAllocationValas * (Number(amountPercent) || 0) / 100
-    : Number(amount) || 0);
+  const totalAmount = upfront
+    ? roundCurrency(jobRemainingValas)
+    : roundCurrency(amountMode === "PERCENT"
+      ? jobAllocationValas * (Number(amountPercent) || 0) / 100
+      : Number(amount) || 0);
   const amountAsJobPercent = jobAllocationValas > 0 ? totalAmount / jobAllocationValas * 100 : 0;
   const maxAmount = Math.min(jobRemainingValas, termRemainingValas, jobTermRemainingValas);
   const maxPercent = jobAllocationValas > 0 ? Math.min(100, maxAmount / jobAllocationValas * 100) : 0;
@@ -200,7 +203,7 @@ export function ProjectInvoiceRequestSection({ projectId }: Props) {
       <div className="flex flex-wrap items-center justify-between gap-3 border-b bg-muted/30 px-5 py-4">
         <div>
           <h2 className="font-semibold">Pengajuan invoice per Job</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Ajukan tagihan untuk Job yang sudah selesai. Billing memeriksa data, menerbitkan proforma, lalu invoice resmi.</p>
+          <p className="mt-1 text-sm text-muted-foreground">{upfront ? "Tagihan penuh diajukan setelah proyek disetujui. Seluruh invoice harus lunas sebelum pekerjaan teknis dimulai." : "Ajukan tagihan untuk Job yang sudah selesai. Billing memeriksa data, menerbitkan proforma, lalu invoice resmi."}</p>
         </div>
         <Button onClick={openNewRequest} disabled={optionsQuery.isLoading || optionsQuery.isError || !jobs.length || !eligibleTerms.length}>
           <FilePlus2 size={16} /> Ajukan invoice
@@ -259,6 +262,7 @@ export function ProjectInvoiceRequestSection({ projectId }: Props) {
         bodyClassName="space-y-4"
         footer={<><Button variant="outline" onClick={() => { setOpen(false); setEditingRequest(null); }}>Batal</Button><Button disabled={submitMutation.isPending || !selectedTerm || !selectedJob || !totalAmount || exceedsAnyLimit} onClick={() => submitMutation.mutate({ requestId: editingRequest ? String(editingRequest.id) : null })}>{submitMutation.isPending ? <LoaderCircle size={16} className="animate-spin" /> : <Send size={16} />} {editingRequest ? "Kirim ulang ke Billing" : "Kirim ke Billing"}</Button></>}
       >
+        {upfront && <div className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-950">Nilai kontrak proyek sampai Rp50.000.000: setiap Job ditagih 100% di muka. Tagihan harus lunas sebelum Analis atau Laboratorium memulai pekerjaan teknis.</div>}
         <div className="rounded-lg border bg-muted/20 p-4">
           <div className="grid gap-3 sm:grid-cols-2">
             <div><p className="text-xs text-muted-foreground">Kontrak / klien</p><p className="mt-1 font-medium">{String(project.no_kontrak ?? "â€”")} Â· {String(project.nama_client ?? "Klien belum tercatat")}</p></div>
@@ -267,8 +271,8 @@ export function ProjectInvoiceRequestSection({ projectId }: Props) {
         </div>
         {editingRequest?.catatan_billing && <div className="rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950"><p className="font-semibold">Catatan perbaikan dari Billing</p><p className="mt-1 whitespace-pre-wrap">{String(editingRequest.catatan_billing)}</p></div>}
         {editingRequest && !selectedTerm && <p className="rounded-md border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">Termin pada pengajuan ini tidak tersedia. Hubungi Billing sebelum mengirim ulang.</p>}
-        <label className="grid gap-1.5 text-sm font-medium">Termin kontrak *
-          <select className="h-10 rounded-md border border-input bg-background px-3 font-normal disabled:bg-muted disabled:text-muted-foreground" value={String(selectedTerm?.id ?? "")} onChange={(event) => setTerminId(event.target.value)} disabled={Boolean(editingRequest)}>
+        <label className="grid gap-1.5 text-sm font-medium">{upfront ? "Tagihan kontrak" : "Termin kontrak *"}
+          <select className="h-10 rounded-md border border-input bg-background px-3 font-normal disabled:bg-muted disabled:text-muted-foreground" value={String(selectedTerm?.id ?? "")} onChange={(event) => setTerminId(event.target.value)} disabled={Boolean(editingRequest) || upfront}>
             <option value="">Pilih termin</option>
             {terms.map((term) => <option key={String(term.id)} value={String(term.id)} disabled={!term.dapat_diajukan || Number(term.sisa_kuota_idr ?? 0) <= 0}>Termin {String(term.nomor_termin)} Â· sisa {formatRupiah(term.sisa_kuota_idr)}{!term.dapat_diajukan && !usesJobTermAllocation ? " Â· menunggu termin sebelumnya" : ""}</option>)}
           </select>
@@ -279,7 +283,7 @@ export function ProjectInvoiceRequestSection({ projectId }: Props) {
             <div className="text-right text-xs text-muted-foreground">Sisa kuota termin <div className="font-semibold text-foreground">{currency(termRemainingValas, mataUang)}</div></div>
           </div>
           <div className="space-y-4 p-4">
-            {usesJobTermAllocation && jobs.some((job) => !hasFinalResult(job)) && (
+            {usesJobTermAllocation && !upfront && jobs.some((job) => !hasFinalResult(job)) && (
               <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
                 Job tanpa LHU/LHS final verified belum dapat dipilih. Penyusun laporan mengajukan bukti, lalu Ketua Kelompok, Koordinator L1, dan Pimpinan L2 menyelesaikan tahap verifikasinya.
               </p>
@@ -300,7 +304,7 @@ export function ProjectInvoiceRequestSection({ projectId }: Props) {
                 <div className="min-w-0">
                   <p className="font-medium">{String(selectedJob.nomor_job)} - {String(selectedJob.nama_job ?? "Job")}</p>
                   <p className="mt-1 text-xs text-muted-foreground">DPM pemilik: {String(selectedJob.dpm?.nama_unit ?? "Belum tercatat")}</p>
-                  {usesJobTermAllocation && <p className="mt-1 text-xs text-emerald-700">{String(selectedJob.jenis_bukti_hasil ?? "LHU/LHS")} final verified · Job memenuhi gerbang bukti hasil.</p>}
+                  {upfront ? <p className="mt-1 text-xs text-sky-800">Nilai penuh Job ditagih di muka. Bukti hasil disiapkan setelah invoice lunas.</p> : usesJobTermAllocation && <p className="mt-1 text-xs text-emerald-700">{String(selectedJob.jenis_bukti_hasil ?? "LHU/LHS")} final verified · Job memenuhi gerbang bukti hasil.</p>}
                   <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
                     <div><dt className="text-muted-foreground">Nilai alokasi Job</dt><dd className="mt-0.5 font-medium">{currency(jobAllocationValas, mataUang)}</dd></div>
                     <div><dt className="text-muted-foreground">Sudah terbit</dt><dd className="mt-0.5 font-medium">{currency(Number(selectedJob.sudah_diajukan_idr ?? 0) / (kurs || 1), mataUang)}</dd></div>
@@ -311,17 +315,19 @@ export function ProjectInvoiceRequestSection({ projectId }: Props) {
                 </div>
                 <div className="grid content-start gap-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-sm font-medium">Porsi tagihan dari Job *</p>
-                    <div className="inline-flex rounded-md border bg-background p-0.5" role="group" aria-label="Cara menentukan porsi invoice">
+                    <p className="text-sm font-medium">{upfront ? "Nilai tagihan di muka" : "Porsi tagihan dari Job *"}</p>
+                    {!upfront && <div className="inline-flex rounded-md border bg-background p-0.5" role="group" aria-label="Cara menentukan porsi invoice">
                       <button type="button" aria-pressed={amountMode === "AMOUNT"} onClick={() => changeAmountMode("AMOUNT")} className={`rounded px-2.5 py-1 text-xs font-medium transition-colors ${amountMode === "AMOUNT" ? "bg-slate-900 text-white" : "text-muted-foreground hover:text-foreground"}`}>
                         Nominal
                       </button>
                       <button type="button" aria-pressed={amountMode === "PERCENT"} onClick={() => changeAmountMode("PERCENT")} className={`rounded px-2.5 py-1 text-xs font-medium transition-colors ${amountMode === "PERCENT" ? "bg-slate-900 text-white" : "text-muted-foreground hover:text-foreground"}`}>
                         Persentase
                       </button>
-                    </div>
+                    </div>}
                   </div>
-                  {amountMode === "AMOUNT" ? (
+                  {upfront ? (
+                    <div className="rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-sm font-semibold text-sky-950">Tagih penuh: {currency(jobRemainingValas, mataUang)}</div>
+                  ) : amountMode === "AMOUNT" ? (
                     mataUang === "IDR" ? (
                       <MoneyInput aria-label="Nilai netto invoice Job" aria-invalid={exceedsAnyLimit} value={amount} onValueChange={setAmount} placeholder="0" />
                     ) : (

@@ -69,8 +69,12 @@ function browserToken() {
 }
 
 export async function uploadHrisFile(path: string, file: File, fields: Record<string, string> = {}) {
+  return uploadHrisForm(path, fields, file);
+}
+
+export async function uploadHrisForm(path: string, fields: Record<string, string> = {}, file?: File) {
   const form = new FormData();
-  form.append("file", file);
+  if (file) form.append("file", file);
   Object.entries(fields).forEach(([key, value]) => form.append(key, value));
   const token = browserToken();
   const response = await fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL ?? ""}${path}`, {

@@ -156,7 +156,10 @@ const sourceLabel = (row: Row) => {
   const termin = nested(row, "termin");
   const project = nested(termin ?? {}, "proyek");
   const retail = nested(row, "retail_job");
+  const rentalRequest = nested(row, "pengajuan_invoice_penyewaan");
+  const rental = nested(rentalRequest ?? {}, "kontrak");
   if (project) return `${String(project.no_kontrak ?? "")} · ${String(project.nama_proyek ?? "Proyek")} · Termin ${String(termin?.nomor_termin ?? "")}`;
+  if (rental) return `${String(rental.id_kontrak ?? "Penyewaan")} · ${String(rental.nama_kontrak ?? "Kontrak sewa")} · Termin ${String(rentalRequest?.termin?.nomor_termin ?? "1")}`;
   if (retail) {
     const latest = Array.isArray(retail.bukti_hasil_list) ? retail.bukti_hasil_list[0] : null;
     const reportType = retail.ada_sampel === false ? "LHS" : "LHU";

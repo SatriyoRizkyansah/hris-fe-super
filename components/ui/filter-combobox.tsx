@@ -13,9 +13,10 @@ type FilterComboboxProps = {
   onValueChange: (value: string) => void;
   label: string;
   invalid?: boolean;
+  disabled?: boolean;
 };
 
-export function FilterCombobox({ options, value, onValueChange, label, invalid = false }: FilterComboboxProps) {
+export function FilterCombobox({ options, value, onValueChange, label, invalid = false, disabled = false }: FilterComboboxProps) {
   const selectedOption = options.find((option) => option.value === value) ?? null;
 
   return (
@@ -32,7 +33,8 @@ export function FilterCombobox({ options, value, onValueChange, label, invalid =
       <Combobox.Trigger
         aria-label={`Filter ${label.toLocaleLowerCase("id-ID")}`}
         aria-invalid={invalid || undefined}
-        className={`flex h-10 w-full min-w-0 items-center justify-between gap-2 rounded-lg border bg-background px-3 text-sm text-muted-foreground outline-none transition-colors focus-visible:ring-1 ${invalid ? "border-rose-400 focus-visible:border-rose-500 focus-visible:ring-rose-500/30" : "border-input focus-visible:border-ring focus-visible:ring-ring/30"}`}
+        disabled={disabled}
+        className={`flex h-10 w-full min-w-0 items-center justify-between gap-2 rounded-lg border bg-background px-3 text-sm text-muted-foreground outline-none transition-colors focus-visible:ring-1 disabled:cursor-not-allowed disabled:opacity-50 ${invalid ? "border-rose-400 focus-visible:border-rose-500 focus-visible:ring-rose-500/30" : "border-input focus-visible:border-ring focus-visible:ring-ring/30"}`}
       >
         <Combobox.Value>
           {(selected) => (

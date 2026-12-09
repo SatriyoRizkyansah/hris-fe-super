@@ -42,6 +42,10 @@ type DataTableProps<T> = {
   groupHeader?: (rows: T[]) => ReactNode;
   filterValues?: Record<string, string>;
   toolbarActions?: ReactNode;
+  /** Extra classes for pages that need a fixed, compact table layout. */
+  tableClassName?: string;
+  /** Extra classes for pages that provide their own table card. */
+  tableContainerClassName?: string;
   remoteSearch?: boolean;
   onFilterChange?: (field: string, value: string) => void;
   pagination?: { page: number; pageSize: number; total: number; totalPages?: number; onPageChange: (page: number) => void; onPageSizeChange: (pageSize: number) => void };
@@ -73,6 +77,8 @@ export function DataTable<T>({
   groupHeader,
   filterValues: controlledFilterValues,
   toolbarActions,
+  tableClassName,
+  tableContainerClassName,
   remoteSearch = false,
   onFilterChange,
   pagination,
@@ -157,12 +163,12 @@ export function DataTable<T>({
           layout={filterLayout}
         />
       ) : null}
-      <div className={groupBy ? "space-y-4" : "overflow-hidden rounded-xl border border-border bg-background shadow-sm"}>
+      <div className={groupBy ? "space-y-4" : `overflow-hidden rounded-xl border border-border bg-background shadow-sm ${tableContainerClassName ?? ""}`}>
         {rowGroups.map((group) => (
-          <div key={group.key} className={groupBy ? "overflow-hidden rounded-xl border border-border bg-background shadow-sm" : ""}>
+          <div key={group.key} className={groupBy ? `overflow-hidden rounded-xl border border-border bg-background shadow-sm ${tableContainerClassName ?? ""}` : ""}>
             {groupBy && group.rows.length > 0 ? groupHeader?.(group.rows) : null}
             <div className="w-full overflow-x-auto">
-              <Table className="min-w-[45rem]">
+              <Table className={`min-w-[45rem] ${tableClassName ?? ""}`}>
                 <TableHeader>
                   <TableRow>
                     {columns.map((column) => (
