@@ -13,6 +13,8 @@ import { DocumentUploadField } from "@/components/common/DocumentUploadField";
 import { ProjectClientField } from "@/components/proyek/ProjectClientField";
 import { formatRupiah } from "@/lib/hris/format";
 import type { JobDraft, JobMetadataField, ProjectForm, RoDraft, TerminDraft } from "@/components/proyek/project-form.types";
+import { JobWorkflowFields } from "@/components/pengujian/JobWorkflowFields";
+import { kategoriJobOptions } from "@/lib/pengujian/job-workflow";
 
 type Option = { value: string; label: string };
 type MoneyKey = "nilai_kontrak" | "total_direct_cost" | "total_margin";
@@ -327,14 +329,17 @@ export function ProjectApplicationModal(props: Props) {
                       <span>Kategori Job *</span>
                       <select className="h-9 rounded-md border bg-background px-3 text-sm font-normal" value={job.kategori_job} onChange={(event) => updateJob(job.key, "kategori_job", event.target.value)}>
                         <option value="">Pilih kategori</option>
-                        <option value="LABORATORIUM">Laboratorium</option>
-                        <option value="STUDI">Studi</option>
-                        <option value="KAJIAN">Kajian</option>
-                        <option value="DOMINAN_LAB">Dominan Lab</option>
-                        <option value="DOMINAN_STUDI">Dominan Studi</option>
+                        {kategoriJobOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                       </select>
                     </label>
                   </div>
+                  <JobWorkflowFields
+                    category={job.kategori_job}
+                    sample={job.ada_sampel}
+                    output={job.jenis_bukti_hasil}
+                    onSampleChange={(value) => updateJob(job.key, "ada_sampel", value == null ? "" : String(value))}
+                    onOutputChange={(value) => updateJob(job.key, "jenis_bukti_hasil", value ?? "")}
+                  />
                   <div className="space-y-3">
                     {job.ros.map((row, rowIndex) => {
                       const availableRoCollaborators = roUnitComboboxOptions.filter((option) => option.value !== row.id_unit_koordinator && !(row.unit_kolaborasi_ids ?? []).includes(option.value));

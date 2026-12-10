@@ -1,5 +1,6 @@
 import type { ProyekItemDto } from "@/lib/api/generated/api-generated";
 import type { JobDraft } from "@/components/proyek/project-form.types";
+import type { JenisBuktiHasilJob } from "@/lib/pengujian/job-workflow";
 
 export type ProjectDetailRow = Record<string, unknown>;
 export type ProjectRevisionRow = {
@@ -65,9 +66,13 @@ export type ActiveRoRevisionJobRow = {
   unit_pemilik_id: string;
   nama_job_sebelum?: string | null;
   kategori_job_sebelum?: JobDraft["kategori_job"] | null;
+  ada_sampel_sebelum?: boolean | null;
+  jenis_bukti_sebelum?: JenisBuktiHasilJob | null;
   nilai_alokasi_sebelum?: number | string | null;
   nama_job_diajukan: string;
   kategori_job_diajukan: JobDraft["kategori_job"];
+  ada_sampel_diajukan?: boolean | null;
+  jenis_bukti_diajukan?: JenisBuktiHasilJob | null;
   nilai_alokasi_diajukan: number | string;
   diajukan_pada?: string | null;
   can_revise_active?: boolean;
@@ -150,6 +155,7 @@ export type ProjectDetail = Omit<ProyekItemDto, "nama_client" | "client_id" | "c
     nama_job?: string | null;
     kategori_job?: JobDraft["kategori_job"] | null;
     ada_sampel?: boolean | null;
+    jenis_bukti_hasil?: JobDraft["jenis_bukti_hasil"];
     status_pelaksanaan?: "BELUM_DIMULAI" | "DALAM_PENGUJIAN" | "MENUNGGU_VERIFIKASI_HASIL" | "SELESAI_TEKNIS";
     unit_pemilik_id?: string | null;
     unit_pemilik?: { id: string; kode_unit?: string; nama_unit?: string } | null;
@@ -161,7 +167,7 @@ export type ProjectDetail = Omit<ProyekItemDto, "nama_client" | "client_id" | "c
     bukti_hasil_list?: Array<{
       id: string;
       versi: number;
-      jenis_laporan: "LHU" | "LHS";
+      jenis_laporan: "LHU" | "LHS" | "SERTIFIKAT_KALIBRASI" | "LAPORAN_TENAGA_AHLI" | "DOKUMEN_HASIL";
       nomor_laporan: string;
       tanggal_laporan: string;
       status: "MENUNGGU_KETUA_KELOMPOK" | "MENUNGGU_L1" | "MENUNGGU_L2" | "FINAL_VERIFIED" | "PERLU_REVISI";
@@ -211,6 +217,8 @@ export type ProjectDetail = Omit<ProyekItemDto, "nama_client" | "client_id" | "c
     nomor_job?: string | null;
     nama_job?: string | null;
     kategori_job?: JobDraft["kategori_job"] | null;
+    ada_sampel?: boolean | null;
+    jenis_bukti_hasil?: JobDraft["jenis_bukti_hasil"];
     nama_ro: string;
     mak_id?: string | null;
     mak?: { id?: string; kode_mak?: string; nama_mak?: string } | null;

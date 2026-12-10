@@ -13,6 +13,7 @@ import { apiQueryKeys } from "@/lib/api/query-keys";
 import { requestHrisApi } from "@/lib/hris/api";
 import { formatRupiah } from "@/lib/hris/format";
 import { InvoiceWorkflowBadge } from "@/components/invoice/InvoiceWorkflowStatus";
+import { jobOutputLabel } from "@/lib/pengujian/job-workflow";
 
 type Row = Record<string, any>;
 type Props = { projectId: string };
@@ -73,7 +74,7 @@ export function ProjectInvoiceRequestSection({ projectId }: Props) {
   const upfront = Boolean(project.wajib_bayar_dimuka);
   const hasFinalResult = (job: Row) => {
     if (upfront || !usesJobTermAllocation) return true;
-    const expected = job.ada_sampel == null ? null : job.ada_sampel ? "LHU" : "LHS";
+    const expected = job.jenis_bukti_hasil ?? null;
     return Boolean(expected && job.bukti_hasil_status === "FINAL_VERIFIED" && job.bukti_hasil_jenis_terakhir === expected && job.status_pelaksanaan === "SELESAI_TEKNIS");
   };
   const eligibleTerms = terms.filter((term) => term.dapat_diajukan
@@ -304,7 +305,7 @@ export function ProjectInvoiceRequestSection({ projectId }: Props) {
                 <div className="min-w-0">
                   <p className="font-medium">{String(selectedJob.nomor_job)} - {String(selectedJob.nama_job ?? "Job")}</p>
                   <p className="mt-1 text-xs text-muted-foreground">DPM pemilik: {String(selectedJob.dpm?.nama_unit ?? "Belum tercatat")}</p>
-                  {upfront ? <p className="mt-1 text-xs text-sky-800">Nilai penuh Job ditagih di muka. Bukti hasil disiapkan setelah invoice lunas.</p> : usesJobTermAllocation && <p className="mt-1 text-xs text-emerald-700">{String(selectedJob.jenis_bukti_hasil ?? "LHU/LHS")} final verified · Job memenuhi gerbang bukti hasil.</p>}
+                  {upfront ? <p className="mt-1 text-xs text-sky-800">Nilai penuh Job ditagih di muka. Bukti hasil disiapkan setelah invoice lunas.</p> : usesJobTermAllocation && <p className="mt-1 text-xs text-emerald-700">{jobOutputLabel(selectedJob.jenis_bukti_hasil)} final verified · Job memenuhi gerbang bukti hasil.</p>}
                   <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
                     <div><dt className="text-muted-foreground">Nilai alokasi Job</dt><dd className="mt-0.5 font-medium">{currency(jobAllocationValas, mataUang)}</dd></div>
                     <div><dt className="text-muted-foreground">Sudah terbit</dt><dd className="mt-0.5 font-medium">{currency(Number(selectedJob.sudah_diajukan_idr ?? 0) / (kurs || 1), mataUang)}</dd></div>

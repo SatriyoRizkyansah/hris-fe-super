@@ -263,6 +263,8 @@ export interface ProyekRoAlokasiDto {
     | "KAJIAN"
     | "DOMINAN_LAB"
     | "DOMINAN_STUDI"
+    | "KALIBRASI"
+    | "TENAGA_AHLI" | "SPECIAL_CASE"
     | null;
   nama_ro?: object | null;
   mak_id?: object | null;
@@ -286,8 +288,11 @@ export interface ProyekJobDto {
     | "KAJIAN"
     | "DOMINAN_LAB"
     | "DOMINAN_STUDI"
+    | "KALIBRASI"
+    | "TENAGA_AHLI" | "SPECIAL_CASE"
     | null;
-  ada_sampel?: object | null;
+  ada_sampel?: boolean | null;
+  jenis_bukti_hasil?: "LHU" | "LHS" | "SERTIFIKAT_KALIBRASI" | "LAPORAN_TENAGA_AHLI" | "DOKUMEN_HASIL" | null;
   termin_alokasi_list?: object[];
   /** Hak penyusunan dan pengajuan LHU/LHS Job */
   can_upload_bukti_hasil?: boolean;
@@ -440,7 +445,13 @@ export interface JobProyekInputDto {
     | "STUDI"
     | "KAJIAN"
     | "DOMINAN_LAB"
-    | "DOMINAN_STUDI";
+    | "DOMINAN_STUDI"
+    | "KALIBRASI"
+    | "TENAGA_AHLI" | "SPECIAL_CASE";
+  /** Apakah pekerjaan menggunakan sampel, jika relevan untuk kategori Job. */
+  ada_sampel?: boolean | null;
+  /** Keluaran Job bila belum dapat ditentukan otomatis. */
+  jenis_bukti_hasil?: "LHU" | "LHS" | "SERTIFIKAT_KALIBRASI" | "LAPORAN_TENAGA_AHLI" | "DOKUMEN_HASIL" | null;
   /** DPM pemilik Job */
   unit_pemilik_id?: string;
   /**
@@ -576,7 +587,9 @@ export interface UnitJobAllocationDto {
     | "STUDI"
     | "KAJIAN"
     | "DOMINAN_LAB"
-    | "DOMINAN_STUDI";
+    | "DOMINAN_STUDI"
+    | "KALIBRASI"
+    | "TENAGA_AHLI" | "SPECIAL_CASE";
   /** DPM pemilik Job; hanya ditentukan DPM utama */
   unit_pemilik_id?: string;
   /**
@@ -585,7 +598,9 @@ export interface UnitJobAllocationDto {
    */
   nilai_alokasi?: number;
   /** Apakah pekerjaan Job menggunakan sampel; menentukan jalur LHU (ya) atau LHS (tidak) pada acuan JLT */
-  ada_sampel?: boolean;
+  ada_sampel?: boolean | null;
+  /** Keluaran Job bila belum dapat ditentukan otomatis. */
+  jenis_bukti_hasil?: "LHU" | "LHS" | "SERTIFIKAT_KALIBRASI" | "LAPORAN_TENAGA_AHLI" | "DOKUMEN_HASIL" | null;
   /** Alokasi nominal Job ke setiap termin; wajib dikirim DPM utama pada mode mapping Job–Termin */
   termin_alokasi_list?: JobTerminAllocationInputDto[];
   /** RO milik DPM yang mengirim alokasi; kosong untuk Job yang dimiliki DPM lain */
@@ -675,7 +690,9 @@ export interface CreateActiveRevisionJobDto {
     | "STUDI"
     | "KAJIAN"
     | "DOMINAN_LAB"
-    | "DOMINAN_STUDI";
+    | "DOMINAN_STUDI"
+    | "KALIBRASI"
+    | "TENAGA_AHLI" | "SPECIAL_CASE";
   /** @min 1 */
   nilai_alokasi: number;
 }
@@ -726,7 +743,9 @@ export interface SubmitActiveRevisionJobDto {
     | "STUDI"
     | "KAJIAN"
     | "DOMINAN_LAB"
-    | "DOMINAN_STUDI";
+    | "DOMINAN_STUDI"
+    | "KALIBRASI"
+    | "TENAGA_AHLI" | "SPECIAL_CASE";
   /** @min 1 */
   nilai_alokasi: number;
 }
@@ -781,6 +800,8 @@ export interface RoItemDto {
     | "KAJIAN"
     | "DOMINAN_LAB"
     | "DOMINAN_STUDI"
+    | "KALIBRASI"
+    | "TENAGA_AHLI" | "SPECIAL_CASE"
     | null;
   job_proyek?: object | null;
   /** Jumlah RO proyek yang memakai nomor Job sama */
@@ -852,6 +873,8 @@ export interface RoDetailDto {
     | "KAJIAN"
     | "DOMINAN_LAB"
     | "DOMINAN_STUDI"
+    | "KALIBRASI"
+    | "TENAGA_AHLI" | "SPECIAL_CASE"
     | null;
   job_proyek?: object | null;
   /** Jumlah RO proyek yang memakai nomor Job sama */
@@ -903,7 +926,11 @@ export interface CreateRoDto {
     | "STUDI"
     | "KAJIAN"
     | "DOMINAN_LAB"
-    | "DOMINAN_STUDI";
+    | "DOMINAN_STUDI"
+    | "KALIBRASI"
+    | "TENAGA_AHLI" | "SPECIAL_CASE";
+  ada_sampel?: boolean | null;
+  jenis_bukti_hasil?: "LHU" | "LHS" | "SERTIFIKAT_KALIBRASI" | "LAPORAN_TENAGA_AHLI" | "DOKUMEN_HASIL" | null;
   /** ID reservasi nomor Job otomatis untuk Job baru */
   nomor_job_reservasi_id?: string;
   /** @example "KONTRAK/2026/001" */
@@ -1455,12 +1482,14 @@ export interface CreateRetailJobItemDto {
 export interface CreateRetailJobDto {
   unit_pelaksana_id: string;
   client_id: string;
+  kategori_job: "LABORATORIUM" | "STUDI" | "KAJIAN" | "DOMINAN_LAB" | "DOMINAN_STUDI" | "KALIBRASI" | "TENAGA_AHLI" | "SPECIAL_CASE";
+  jenis_bukti_hasil?: "LHU" | "LHS" | "SERTIFIKAT_KALIBRASI" | "LAPORAN_TENAGA_AHLI" | "DOKUMEN_HASIL" | null;
   nomor_surat_permohonan?: string;
   /**
    * Pilih jalur hasil. Dengan sampel menghasilkan LHU; tanpa sampel menghasilkan LHS.
    * @default true
    */
-  ada_sampel?: boolean;
+  ada_sampel?: boolean | null;
   /**
    * Kolom kompatibilitas untuk data lama; penerimaan baru dicatat PILT setelah sampel tiba.
    * @example "TT/2026/001"
@@ -1480,7 +1509,9 @@ export interface CreateRetailJobDto {
 
 export interface UpdateRetailJobDto {
   /** Jalur hasil pengujian; tidak dapat diubah setelah laporan diajukan. */
-  ada_sampel?: boolean;
+  kategori_job?: "LABORATORIUM" | "STUDI" | "KAJIAN" | "DOMINAN_LAB" | "DOMINAN_STUDI" | "KALIBRASI" | "TENAGA_AHLI" | "SPECIAL_CASE";
+  jenis_bukti_hasil?: "LHU" | "LHS" | "SERTIFIKAT_KALIBRASI" | "LAPORAN_TENAGA_AHLI" | "DOKUMEN_HASIL" | null;
+  ada_sampel?: boolean | null;
   nama_pelanggan?: string;
   alamat_pelanggan?: string;
   npwp_pelanggan?: string;

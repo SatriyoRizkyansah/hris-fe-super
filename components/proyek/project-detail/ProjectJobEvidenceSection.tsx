@@ -8,6 +8,7 @@ import { StatusBadge } from "@/components/common/StatusBadge";
 import { Button } from "@/components/ui/Button";
 import { apiErrorMessage, requestHrisApi, uploadHrisFile } from "@/lib/hris/api";
 import { formatDate } from "@/lib/hris/format";
+import { jobOutputLabel } from "@/lib/pengujian/job-workflow";
 import type { ProjectDetail } from "./types";
 
 type Job = NonNullable<ProjectDetail["job_list"]>[number];
@@ -39,7 +40,6 @@ export function ProjectJobEvidenceSection({
   onChanged: () => Promise<void>;
 }) {
   const [files, setFiles] = useState<Record<string, File | null>>({});
-  const [reportNumbers, setReportNumbers] = useState<Record<string, string>>({});
   const [reportDates, setReportDates] = useState<Record<string, string>>({});
   const [uploadNotes, setUploadNotes] = useState<Record<string, string>>({});
   const [reviewNotes, setReviewNotes] = useState<Record<string, string>>({});
@@ -54,10 +54,9 @@ export function ProjectJobEvidenceSection({
 
   async function upload(job: Job) {
     const file = files[job.id];
-    const nomor = reportNumbers[job.id]?.trim();
     const tanggal = reportDates[job.id];
-    if (!file || !nomor || !tanggal) {
-      setError(`Lengkapi file, nomor, dan tanggal ${job.ada_sampel ? "LHU" : "LHS"} untuk Job ${job.nomor_job}.`);
+    if (!file || !tanggal) {
+      setError(`Lengkapi file dan tanggal ${jobOutputLabel(job.jenis_bukti_hasil)} untuk Job ${job.nomor_job}.`);
       return;
     }
     setWorkingJob(job.id);
@@ -67,13 +66,11 @@ export function ProjectJobEvidenceSection({
         `/api/proyek/jobs/${job.id}/bukti-hasil`,
         file,
         {
-          nomor_laporan: nomor,
           tanggal_laporan: tanggal,
           ...(uploadNotes[job.id]?.trim() ? { catatan_pengaju: uploadNotes[job.id].trim() } : {}),
         },
       );
       setFiles((current) => ({ ...current, [job.id]: null }));
-      setReportNumbers((current) => ({ ...current, [job.id]: "" }));
       setReportDates((current) => ({ ...current, [job.id]: "" }));
       setUploadNotes((current) => ({ ...current, [job.id]: "" }));
       await onChanged();
@@ -109,9 +106,9 @@ export function ProjectJobEvidenceSection({
   return (
     <section className="overflow-hidden rounded-2xl border border-border bg-background shadow-sm">
       <div className="border-b bg-muted/40 px-5 py-4">
-        <h2 className="font-semibold">LHU / LHS Job sebelum invoice</h2>
+        <h2 className="font-semibold">Dokumen hasil Job sebelum invoice</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Laporan melewati checkpoint Ketua Kelompok, review teknis L1 oleh Koordinator, lalu persetujuan final L2 oleh Pimpinan.
+          LHU melewati checkpoint Ketua Kelompok lalu Koordinator. LHS, sertifikat kalibrasi, dan laporan/dokumen hasil diajukan ke Koordinator. Persetujuan Pimpinan dilewati saat ini.
         </p>
       </div>
       <div className="space-y-4 p-5">
@@ -126,7 +123,7 @@ export function ProjectJobEvidenceSection({
           </div>
         )}
         {jobs.map((job) => {
-          const expected = job.ada_sampel == null ? null : job.ada_sampel ? "LHU" : "LHS";
+          const expected = job.jenis_bukti_hasil ?? null;
           const evidence = job.bukti_hasil_list ?? [];
           const latest = evidence[0];
           const busy = workingJob === job.id;
@@ -155,7 +152,7 @@ export function ProjectJobEvidenceSection({
                 <div>
                   <h3 className="font-medium">Job {job.nomor_job}{job.nama_job ? ` · ${job.nama_job}` : ""}</h3>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    {job.unit_pemilik?.nama_unit ?? "DPM belum tersedia"} · Bukti wajib: {expected ?? "jalur sampel belum ditentukan"}
+                    {job.unit_pemilik?.nama_unit ?? "DPM belum tersedia"} · Bukti wajib: {expected ? jobOutputLabel(expected) : "keluaran belum ditetapkan"}
                     {job.status_pelaksanaan ? ` · Status teknis: ${job.status_pelaksanaan.replaceAll("_", " ").toLocaleLowerCase("id-ID")}` : ""}
                   </p>
                 </div>
@@ -181,9 +178,10 @@ export function ProjectJobEvidenceSection({
               {isProjectApproved && job.can_upload_bukti_hasil && expected && (
                 <div className="grid items-end gap-3 rounded-xl bg-muted/20 p-3 sm:p-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(14rem,0.85fr)]">
                   <div className="grid gap-3 sm:grid-cols-2">
-                    <label className="grid gap-1.5 text-sm font-medium">Nomor {expected} *
-                      <input value={reportNumbers[job.id] ?? ""} onChange={(event) => setReportNumbers((current) => ({ ...current, [job.id]: event.target.value }))} maxLength={100} className="h-10 rounded-lg border border-input bg-background px-3 font-normal" />
-                    </label>
+                    <div className="rounded-lg border bg-background px-3 py-2 text-sm sm:col-span-2">
+                      <p className="font-medium">Nomor dokumen dibuat otomatis</p>
+                      <p className="mt-1 text-xs text-muted-foreground">Nomor mengikuti jenis keluaran, kode unit, dan nomor Job.</p>
+                    </div>
                     <label className="grid gap-1.5 text-sm font-medium">Tanggal laporan *
                       <input type="date" value={reportDates[job.id] ?? ""} onChange={(event) => setReportDates((current) => ({ ...current, [job.id]: event.target.value }))} className="h-10 rounded-lg border border-input bg-background px-3 font-normal" />
                     </label>
@@ -193,7 +191,7 @@ export function ProjectJobEvidenceSection({
                       value={files[job.id] ?? null}
                       onChange={(file) => setFiles((current) => ({ ...current, [job.id]: file }))}
                       onUpload={() => void upload(job)}
-                      actionLabel="Ajukan ke Ketua Kelompok"
+                      actionLabel={expected === "LHU" ? "Ajukan ke Ketua Kelompok" : "Ajukan ke Koordinator"}
                       pendingLabel="Mengirim..."
                       pending={busy}
                       disabled={busy}

@@ -7,6 +7,7 @@ import { DocumentUploadField } from "@/components/common/DocumentUploadField";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { Button } from "@/components/ui/Button";
 import { apiErrorMessage, requestHrisApi, uploadHrisFile } from "@/lib/hris/api";
+import { jobOutputLabel, type JenisBuktiHasilJob } from "@/lib/pengujian/job-workflow";
 
 type Row = Record<string, any>;
 type Stage = "CHECKPOINT" | "L1" | "L2";
@@ -39,7 +40,8 @@ export function RetailJobEvidenceWorkflow({ job, onChanged }: { job: Row; onChan
   const [error, setError] = useState("");
   const evidenceRows: Row[] = Array.isArray(job.bukti_hasil_list) ? job.bukti_hasil_list : [];
   const latest = evidenceRows[0];
-  const expected = job.ada_sampel === false ? "LHS" : "LHU";
+  const expected = String(job.jenis_bukti_hasil ?? "") as JenisBuktiHasilJob | "";
+  const expectedLabel = jobOutputLabel(expected || null);
   const stage: Stage | null = latest?.status === "MENUNGGU_KETUA_KELOMPOK"
     ? "CHECKPOINT"
     : latest?.status === "MENUNGGU_L1"
@@ -54,8 +56,8 @@ export function RetailJobEvidenceWorkflow({ job, onChanged }: { job: Row; onChan
   );
 
   async function submitReport() {
-    if (!file || !number.trim() || !date) {
-      setError(`Lengkapi file, nomor, dan tanggal ${expected}.`);
+    if (!expected || !file || !number.trim() || !date) {
+      setError(`Pastikan keluaran hasil telah ditetapkan, lalu lengkapi file, nomor, dan tanggal ${expectedLabel}.`);
       return;
     }
     setBusy(true);
@@ -102,8 +104,8 @@ export function RetailJobEvidenceWorkflow({ job, onChanged }: { job: Row; onChan
   return (
     <section className="overflow-hidden rounded-2xl border bg-background shadow-sm">
       <div className="border-b bg-muted/30 px-5 py-4 sm:px-6">
-        <h2 className="font-semibold">Alur laporan hasil {expected}</h2>
-        <p className="mt-1 text-sm text-muted-foreground">Laboratorium menyusun laporan, Ketua Kelompok melakukan checkpoint, lalu Koordinator meninjau L1. Persetujuan Pimpinan (L2) saat ini tidak diwajibkan; laporan berstatus final verified membuka antrean Billing.</p>
+        <h2 className="font-semibold">Alur bukti hasil · {expectedLabel}</h2>
+        <p className="mt-1 text-sm text-muted-foreground">{expected === "LHU" ? "LHU diajukan untuk checkpoint Ketua Kelompok, lalu ditinjau Koordinator." : "Laporan/dokumen hasil diajukan langsung ke Koordinator untuk verifikasi."} Persetujuan Pimpinan (L2) saat ini tidak diwajibkan; dokumen berstatus final verified membuka antrean Billing.</p>
       </div>
       <div className="space-y-4 p-4 sm:p-5">
         {error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">{error}</p>}
@@ -126,20 +128,20 @@ export function RetailJobEvidenceWorkflow({ job, onChanged }: { job: Row; onChan
               </div>)}
             </div>}
           </article>
-        ) : <p className="rounded-lg border border-dashed px-4 py-5 text-sm text-muted-foreground">Belum ada {expected}. Job baru dapat ditagihkan setelah laporan melewati semua tahap verifikasi.</p>}
+        ) : <p className="rounded-lg border border-dashed px-4 py-5 text-sm text-muted-foreground">Belum ada {expectedLabel}. Job baru dapat ditagihkan setelah laporan melewati semua tahap verifikasi.</p>}
 
-        {job.can_upload_bukti_hasil && <div className="grid gap-3 rounded-xl bg-muted/20 p-3 sm:grid-cols-2 sm:p-4">
-          <label className="grid gap-1.5 text-sm font-medium">Nomor {expected} *
+        {job.can_upload_bukti_hasil && expected ? <div className="grid gap-3 rounded-xl bg-muted/20 p-3 sm:grid-cols-2 sm:p-4">
+          <label className="grid gap-1.5 text-sm font-medium">Nomor / ID {expectedLabel} *
             <input className="h-10 rounded-md border border-input bg-background px-3 font-normal" maxLength={100} value={number} onChange={(event) => setNumber(event.target.value)} />
           </label>
           <label className="grid gap-1.5 text-sm font-medium">Tanggal laporan *
             <input className="h-10 rounded-md border border-input bg-background px-3 font-normal" type="date" value={date} onChange={(event) => setDate(event.target.value)} />
           </label>
-          <DocumentUploadField label={`Unggah ${expected} · PDF maksimal 10 MB`} accept=".pdf,application/pdf" value={file} onChange={setFile} onUpload={() => void submitReport()} actionLabel="Ajukan ke Ketua Kelompok" pendingLabel="Mengirim..." pending={busy} disabled={busy} className="border-0 bg-transparent p-0 shadow-none sm:col-span-2" />
+          <DocumentUploadField label={`Unggah ${expectedLabel} · PDF maksimal 10 MB`} accept=".pdf,application/pdf" value={file} onChange={setFile} onUpload={() => void submitReport()} actionLabel={expected === "LHU" ? "Ajukan ke Ketua Kelompok" : "Ajukan ke Koordinator"} pendingLabel="Mengirim..." pending={busy} disabled={busy} className="border-0 bg-transparent p-0 shadow-none sm:col-span-2" />
           <label className="grid gap-1.5 text-sm font-medium sm:col-span-2">Catatan penyusun <span className="font-normal text-muted-foreground">(opsional)</span>
             <textarea className="min-h-16 rounded-md border border-input bg-background px-3 py-2 text-sm font-normal" maxLength={1000} rows={2} value={note} onChange={(event) => setNote(event.target.value)} />
           </label>
-        </div>}
+        </div> : job.can_upload_bukti_hasil ? <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Keluaran hasil belum ditetapkan. Tetapkan keluaran Job terlebih dahulu sebelum mengunggah bukti.</p> : null}
 
         {canReview && latest && stage && <div className="space-y-3 rounded-xl border border-primary/20 bg-primary/5 p-4">
           <p className="text-sm font-semibold">{stageTitle[stage]}</p>

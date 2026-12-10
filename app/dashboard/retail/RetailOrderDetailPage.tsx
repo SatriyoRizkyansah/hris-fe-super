@@ -22,6 +22,7 @@ import { formatRupiah } from "@/lib/hris/format";
 import { RetailJobEvidenceWorkflow } from "@/components/retail/RetailJobEvidenceWorkflow";
 import { RetailCommercialWorkflow } from "@/components/retail/RetailCommercialWorkflow";
 import { RetailInvoiceRequestWorkflow } from "@/components/retail/RetailInvoiceRequestWorkflow";
+import { inferJobOutput, jobNeedsSampleAnswer, jobOutputLabel } from "@/lib/pengujian/job-workflow";
 
 type Row = Record<string, any>;
 type ExpenseForm = { nama_kegiatan: string; tanggal: string; jumlah: string; keterangan: string };
@@ -88,17 +89,17 @@ function expenseStatus(status: string): { label: string; tone: "ok" | "warn" | "
 
 const flowSteps = [
   { title: "Terima order / sampel", role: "PILT", detail: "Catat permohonan dan data sampel jika jalurnya menggunakan sampel." },
-  { title: "Verifikasi LHU / LHS", role: "Laboratorium · Ketua Kelompok · Koordinator · Pimpinan", detail: "Laporan diverifikasi berjenjang sebelum order masuk antrean Billing." },
+  { title: "Verifikasi dokumen hasil", role: "Reviewer sesuai keluaran Job", detail: "LHU melewati checkpoint teknis; dokumen hasil lain diajukan langsung ke Koordinator." },
   { title: "Terbitkan invoice", role: "KEU_BILLING", detail: "Invoice menjadi piutang klien." },
   { title: "Catat penerimaan", role: "KEU_BENDAHARA", detail: "Cocokkan mutasi bank sampai lunas." },
-  { title: "Serah terima hasil", role: "PILT", detail: "LHU atau LHS diserahkan setelah pembayaran lunas." },
+  { title: "Serah terima hasil", role: "PILT", detail: "Dokumen hasil sesuai keluaran Job diserahkan setelah invoice lunas." },
 ];
 
 const jltRetailSteps = [
   { title: "Susun layanan", role: "PILT / Pemtek", detail: "Pemtek memilih layanan dari katalog, mengisi jumlah dan metode bila sudah diketahui, lalu mengirim penawaran." },
   { title: "Validasi teknis", role: "Ketua Kelompok", detail: "Ketua Kelompok meninjau ruang lingkup dan nilai penawaran sebelum pekerjaan dilanjutkan." },
   { title: "Pembayaran dimuka", role: "Kasir PILT", detail: "Pembayaran dicatat sampai lunas. Pekerjaan teknis terbuka setelah uang muka terpenuhi." },
-  { title: "Pengujian dan laporan", role: "Laboratorium / pemeriksa teknis", detail: "Pekerjaan diselesaikan dan LHU/LHS diajukan melalui tahapan verifikasi teknis yang aktif." },
+  { title: "Pekerjaan dan dokumen hasil", role: "Pelaksana teknis / reviewer", detail: "Pekerjaan diselesaikan dan dokumen sesuai keluaran Job diajukan melalui tahapan yang berlaku." },
   { title: "Proforma dan invoice", role: "PJU Admin → Billing", detail: "PJU Admin mengajukan proforma. Billing memeriksa dan menerbitkan invoice akhir dengan rekonsiliasi uang muka." },
   { title: "Serah terima hasil", role: "PILT", detail: "Setelah tagihan selesai, PILT menyerahkan laporan hasil kepada klien dan mencatat buktinya." },
 ];
@@ -160,8 +161,10 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
   const expenses = Array.isArray(job.pengajuan_belanja) ? (job.pengajuan_belanja as Row[]) : [];
   const serviceItems = Array.isArray(job.rincian_layanan) ? (job.rincian_layanan as Row[]) : [];
   const documents = Array.isArray(job.dokumen) ? (job.dokumen as Row[]) : [];
-  const handoverDocumentType = job.ada_sampel === false ? "BUKTI_SERAH_TERIMA_LHS" : "BUKTI_SERAH_TERIMA_LHU";
-  const handoverDocument = documents.find((document) => document.jenis === handoverDocumentType) ?? null;
+  const expectedReport = job.jenis_bukti_hasil ?? inferJobOutput(job.kategori_job, job.ada_sampel);
+  const expectedReportLabel = jobOutputLabel(expectedReport);
+  const handoverDocumentType = expectedReport === "LHU" ? "BUKTI_SERAH_TERIMA_LHU" : expectedReport === "LHS" ? "BUKTI_SERAH_TERIMA_LHS" : "BUKTI_SERAH_TERIMA_HASIL";
+  const handoverDocument = documents.find((document) => document.jenis === "BUKTI_SERAH_TERIMA_HASIL" || document.jenis === handoverDocumentType) ?? null;
   const paid = Number(invoice.nominal_dibayar ?? 0);
   const invoiceAmount = Number(invoice.nominal ?? 0);
   const receivable = Math.max(0, invoiceAmount - paid);
@@ -173,7 +176,6 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
   const advanceRequiredNet = Number(job.nilai_layanan ?? 0);
   const advancePpn = advanceRequiredNet > 0 ? Math.round((Math.round((advanceRequiredNet * 11) / 12) * 12) / 100) : 0;
   const advanceRequiredGross = advanceRequiredNet + advancePpn;
-  const expectedReport = job.ada_sampel === false ? "LHS" : "LHU";
   const latestReport = Array.isArray(job.bukti_hasil_list) ? job.bukti_hasil_list[0] : null;
   const latestInvoiceRequest = Array.isArray(job.pengajuan_invoice_list) ? job.pengajuan_invoice_list[0] : null;
   const resultFile = latestReport?.file_path ?? job.file_lhu;
@@ -441,7 +443,7 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
       {isJltFlow && <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border bg-background p-5 shadow-sm sm:p-6">
         <div className="min-w-0">
           <h2 className="font-semibold">Serah terima hasil kepada klien</h2>
-          <p className="mt-1 text-sm text-muted-foreground">PILT mencatat penerima dan bukti penyerahan LHU/LHS setelah laporan final dan invoice lunas. Setelah dicatat, order otomatis selesai.</p>
+          <p className="mt-1 text-sm text-muted-foreground">PILT mencatat penerima dan bukti penyerahan {expectedReportLabel} setelah dokumen final dan invoice lunas. Setelah dicatat, order otomatis selesai.</p>
           {handoverDocument && <p className="mt-2 text-sm font-medium text-emerald-700">Hasil sudah diserahkan kepada {handoverDocument.nama_penerima || "klien"} pada {dateLabel(handoverDocument.tanggal_serah_terima)}.</p>}
           {!handoverDocument && (!isInvoicePaid || !resultFile) && <p className="mt-2 text-xs text-amber-700">Tombol serah terima terbuka setelah {expectedReport} final tersedia dan invoice lunas.</p>}
         </div>
@@ -545,7 +547,7 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
 
       <details className="group overflow-hidden rounded-2xl border bg-background shadow-sm">
         <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 px-5 py-4 marker:hidden [&::-webkit-details-marker]:hidden sm:px-6">
-          <span><span className="block font-semibold">Informasi order dan sampel</span><span className="mt-1 block text-sm text-muted-foreground">Identitas order, tanda terima, rincian pengujian, dan dokumen pendukung.</span></span>
+          <span><span className="block font-semibold">Informasi order dan pekerjaan</span><span className="mt-1 block text-sm text-muted-foreground">Identitas order, kategori, keluaran hasil, sampel bila berlaku, dan dokumen pendukung.</span></span>
           <span className="rounded-full border bg-muted/30 px-3 py-1 text-xs font-medium">{expectedReport} · {latestReport?.nomor_laporan ?? "belum diajukan"}</span>
         </summary>
         <div className="border-t">
@@ -554,8 +556,10 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
             ["Nomor job", job.nomor_job],
             ["Nama klien", job.nama_pelanggan],
             ["Unit pelaksana", job.unit_pelaksana?.nama_unit ?? "—"],
-            ["Jalur hasil", job.ada_sampel === false ? "Tanpa sampel · LHS" : "Dengan sampel · LHU"],
-            ...(job.ada_sampel === false ? [] : [["Status perconto", job.perconto_list?.length ? `${job.perconto_list.length} perconto diterima` : job.nomor_tanda_terima_perconto ? "Tanda terima lama tercatat" : "Menunggu penerimaan PILT"]]),
+            ["Jenis pekerjaan", job.kategori_job ? String(job.kategori_job).replaceAll("_", " ") : "Belum ditetapkan"],
+            ["Keluaran hasil", expectedReportLabel],
+            ...(jobNeedsSampleAnswer(job.kategori_job) && job.ada_sampel == null ? [["Kebutuhan sampel", "Belum ditentukan"]] : []),
+            ...(job.ada_sampel === true ? [["Status perconto", job.perconto_list?.length ? `${job.perconto_list.length} perconto diterima` : job.nomor_tanda_terima_perconto ? "Tanda terima lama tercatat" : "Menunggu penerimaan PILT"]] : []),
             [`Nomor ${expectedReport}`, latestReport?.nomor_laporan ?? job.nomor_lhu ?? "Belum diajukan"],
             ["Tanggal laporan", dateLabel(latestReport?.tanggal_laporan ?? job.tanggal_lhu)],
             ["Catatan umum order", job.detail_perconto ?? "—"],

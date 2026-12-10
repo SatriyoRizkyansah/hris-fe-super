@@ -25,29 +25,33 @@ import { StatusBadge } from "@/components/common/StatusBadge";
 import { WorkflowDiagram, type WorkflowAction, type WorkflowStage } from "@/components/common/WorkflowDiagram";
 import { ProjectClientField, type ProjectClient } from "@/components/proyek/ProjectClientField";
 import { FilterCombobox } from "@/components/ui/filter-combobox";
+import { JobWorkflowFields } from "@/components/pengujian/JobWorkflowFields";
 import { apiQueryKeys } from "@/lib/api/query-keys";
 import { use_query } from "@/lib/api/use_query";
 import { use_mutation } from "@/lib/api/use_mutation";
 import { useCurrentUser } from "@/lib/api/hooks";
 import { apiErrorMessage, requestHrisApi } from "@/lib/hris/api";
 import { formatRupiah } from "@/lib/hris/format";
+import { inferJobOutput, jobNeedsSampleAnswer, jobOutputLabel, jobWorkflowIsComplete, sampleForJobOutput, kategoriJobOptions } from "@/lib/pengujian/job-workflow";
 
 type Row = Record<string, any>;
 type OrderForm = {
   unit_pelaksana_id: string;
   client_id: string;
   nomor_surat_permohonan: string;
-  ada_sampel: boolean;
+  kategori_job: string;
+  ada_sampel: boolean | null;
+  jenis_bukti_hasil: string | null;
   tanggal_permohonan: string;
   detail_perconto: string;
 };
 
 const retailWorkflowStages: WorkflowStage[] = [
-  { title: "Terima permohonan", owner: "PILT", icon: PackageCheck, color: "sky", summary: "Catat klien, DPM tujuan, jalur LHU/LHS, dan dokumen permohonan.", result: "MENUNGGU_PEMTEK", next: "Order masuk antrean penetapan ruang lingkup teknis." },
+  { title: "Terima permohonan", owner: "PILT", icon: PackageCheck, color: "sky", summary: "Catat klien, DPM tujuan, jenis pekerjaan, kebutuhan sampel bila berlaku, dan dokumen permohonan.", result: "MENUNGGU_PEMTEK", next: "Order masuk antrean penetapan ruang lingkup teknis." },
   { title: "Tetapkan layanan dan tarif", owner: "Pemtek (PILT)", icon: FileText, color: "violet", summary: "Pilih layanan dari master tarif. Sistem menghitung total otomatis.", result: "MENUNGGU_KETUA_KELOMPOK", next: "Nilai layanan harus di bawah Rp50 juta sebelum pajak." },
   { title: "Validasi penawaran", owner: "Ketua Kelompok", icon: FileUp, color: "indigo", summary: "Setujui, minta perbaikan, tolak, atau tandai subkontrak.", result: "DISETUJUI", next: "Setelah disetujui, pembayaran dimuka dapat dicatat." },
   { title: "Pembayaran dimuka", owner: "Kasir PILT", icon: CircleDollarSign, color: "amber", summary: "Catat transfer atau EDC. Pembayaran boleh dicicil, tetapi harus lunas sebelum teknis dimulai.", result: "LUNAS", next: "Penerimaan masuk kas satu kali; invoice akhir hanya merekonsiliasi uang muka." },
-  { title: "Pekerjaan dan laporan", owner: "PJU · Laboratorium · Analis · Ketua Kelompok", icon: FileUp, color: "sky", summary: "Penerimaan dan pembagian sampel, pengerjaan, lalu LHU/LHS melewati verifikasi yang berjalan.", result: "SIAP_DITAGIH", next: "Gerbang dan verifikasi LHU/LHS yang sudah ada tetap dipakai." },
+  { title: "Pekerjaan dan dokumen hasil", owner: "PJU · Laboratorium · Analis · Ketua Kelompok · Koordinator", icon: FileUp, color: "sky", summary: "Pekerjaan mengikuti kategori dan keluaran hasil pada Job. Tugas Analis dan perpindahan sampel hanya dipakai untuk keluaran LHU.", result: "SIAP_DITAGIH", next: "LHU melalui pemeriksaan tugas Analis; keluaran lain langsung ke Koordinator." },
   { title: "Invoice akhir dan serah hasil", owner: "Billing · PILT", icon: Printer, color: "emerald", summary: "Invoice dibuat setelah laporan final, menggunakan uang muka yang sudah diterima.", result: "SELESAI", next: "Invoice tidak membuat transaksi kas kedua." },
 ];
 const today = () => {
@@ -58,7 +62,9 @@ const blankOrder = (): OrderForm => ({
   unit_pelaksana_id: "",
   client_id: "",
   nomor_surat_permohonan: "",
-  ada_sampel: true,
+  kategori_job: "",
+  ada_sampel: null,
+  jenis_bukti_hasil: null,
   tanggal_permohonan: today(),
   detail_perconto: "",
 });
@@ -291,6 +297,14 @@ export default function RetailClientPage() {
       setError("DPM tujuan, klien dari Master Client, dan tanggal permohonan wajib dipilih.");
       return;
     }
+    if (!orderForm.kategori_job) {
+      setError("Jenis pekerjaan wajib dipilih.");
+      return;
+    }
+    if (!jobWorkflowIsComplete(orderForm.kategori_job, orderForm.ada_sampel, orderForm.jenis_bukti_hasil)) {
+      setError(orderForm.kategori_job === "SPECIAL_CASE" ? "Pilih keluaran untuk Special Case." : "Jawab apakah Job menggunakan sampel.");
+      return;
+    }
     try {
       setError("");
       await createOrderMutation.mutateAsync(orderForm);
@@ -304,9 +318,9 @@ export default function RetailClientPage() {
       header: "JOB / KLIEN",
       className: "min-w-[15rem]",
       render: (row: Row) => {
-        const reportType = row.ada_sampel === false ? "LHS" : "LHU";
+        const reportType = row.jenis_bukti_hasil ?? inferJobOutput(row.kategori_job, row.ada_sampel);
         const latest = Array.isArray(row.bukti_hasil_list) ? row.bukti_hasil_list[0] : null;
-        return <div><p className="font-semibold">{row.nomor_job}</p><p className="mt-1 text-sm">{row.nama_pelanggan}</p><p className="mt-0.5 text-xs text-muted-foreground">{reportType} · {latest?.nomor_laporan || "Belum diajukan"}{latest?.status ? ` · ${String(latest.status).replaceAll("_", " ").toLocaleLowerCase("id-ID")}` : ""}</p></div>;
+        return <div><p className="font-semibold">{row.nomor_job}</p><p className="mt-1 text-sm">{row.nama_pelanggan}</p><p className="mt-0.5 text-xs text-muted-foreground">{jobOutputLabel(reportType)} · {latest?.nomor_laporan || "Belum diajukan"}{latest?.status ? ` · ${String(latest.status).replaceAll("_", " ").toLocaleLowerCase("id-ID")}` : ""}</p></div>;
       },
     },
     { key: "date", header: "TANGGAL ORDER", className: "min-w-[8rem] whitespace-nowrap", render: (row: Row) => displayDate(row.tanggal_permohonan ?? row.created_at) },
@@ -338,7 +352,7 @@ export default function RetailClientPage() {
     <header className="flex flex-wrap items-center justify-between gap-4 !p-6 sm:!p-7">
       <div>
         <h1 className="text-2xl font-bold">Layanan Retail</h1>
-        <p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted-foreground">Kelola order pengujian dengan sampel (LHU) maupun tanpa sampel (LHS) sampai invoice lunas.</p>
+        <p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted-foreground">Kelola order Retail dari penetapan jenis pekerjaan dan sampel hingga dokumen hasil, invoice, dan serah terima.</p>
       </div>
       <div className="flex flex-wrap gap-2">
         {canManageTariffs && <Button variant="outline" render={<Link href="/dashboard/katalog-analisis" />}><Settings2 size={16} /> Katalog & Tarif</Button>}
@@ -364,13 +378,13 @@ export default function RetailClientPage() {
 
     <Card id="retail-order-list" className="scroll-mt-6">
       <CardContent className="!space-y-4 !p-5 sm:!p-6">
-        <div><h2 className="font-semibold">Daftar Order Layanan Retail</h2><p className="mt-1 text-sm leading-relaxed text-muted-foreground">Buka detail order untuk melihat progres LHU/LHS dan mengajukan belanja bahan bila diperlukan.</p></div>
+        <div><h2 className="font-semibold">Daftar Order Layanan Retail</h2><p className="mt-1 text-sm leading-relaxed text-muted-foreground">Buka detail untuk melihat kategori pekerjaan, keluaran hasil, progres teknis, invoice, dan riwayat.</p></div>
         {jobsQuery.isError ? <EmptyData label="Daftar order retail belum dapat dimuat." action={<Button type="button" variant="outline" size="sm" onClick={() => void jobsQuery.refetch()}>Coba lagi</Button>} /> : <DataTable
           rows={jobs}
           rowKey={(row, index) => String(row.id ?? index)}
           remoteSearch
           searchValue={search}
-          searchPlaceholder="Cari nomor job, LHU/LHS, atau nama klien..."
+          searchPlaceholder="Cari nomor Job, dokumen hasil, atau nama klien..."
           onSearchChange={setSearch}
           filters={[
             { field: "status", label: "Progres layanan", options: serviceFilterOptions },
@@ -402,7 +416,7 @@ export default function RetailClientPage() {
       description="PILT mencatat data klien dan permohonan. Pemtek menetapkan ruang lingkup serta tarif pada tahap berikutnya."
       size="xl"
       bodyClassName="space-y-5"
-      footer={<><Button variant="outline" onClick={() => setOrderOpen(false)}>Batal</Button><Button disabled={createOrderMutation.isPending || unitsQuery.isError || !units.length || !orderForm.unit_pelaksana_id || !orderForm.client_id} onClick={saveOrder}>{createOrderMutation.isPending ? <LoaderCircle className="animate-spin" size={16} /> : <Plus size={15} />} Catat permohonan</Button></>}
+      footer={<><Button variant="outline" onClick={() => setOrderOpen(false)}>Batal</Button><Button disabled={createOrderMutation.isPending || unitsQuery.isError || !units.length || !orderForm.unit_pelaksana_id || !orderForm.client_id || !jobWorkflowIsComplete(orderForm.kategori_job, orderForm.ada_sampel, orderForm.jenis_bukti_hasil)} onClick={saveOrder}>{createOrderMutation.isPending ? <LoaderCircle className="animate-spin" size={16} /> : <Plus size={15} />} Catat permohonan</Button></>}
     >
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="grid min-w-0 gap-1.5 text-sm font-medium">
@@ -432,12 +446,23 @@ export default function RetailClientPage() {
             onSelect={(client: ProjectClient | null) => setOrderForm((current) => ({ ...current, client_id: client?.id ?? "" }))}
           />
         </div>
-        <label className="grid min-w-0 gap-1.5 text-sm">Jalur hasil *<select className="h-10 w-full min-w-0 rounded-md border border-input bg-background px-3" value={String(orderForm.ada_sampel)} onChange={(event) => setOrderForm((current) => ({ ...current, ada_sampel: event.target.value === "true" }))}><option value="true">Dengan sampel · LHU</option><option value="false">Tanpa sampel · LHS</option></select></label>
+        <label className="grid min-w-0 gap-1.5 text-sm">Jenis pekerjaan *<FilterCombobox options={[{ value: "", label: "Pilih jenis pekerjaan" }, ...kategoriJobOptions]} value={orderForm.kategori_job} onValueChange={(value) => setOrderForm((current) => {
+          const sampleApplies = jobNeedsSampleAnswer(value);
+          const sample = sampleApplies && value === current.kategori_job ? current.ada_sampel : null;
+          return { ...current, kategori_job: value, ada_sampel: sample, jenis_bukti_hasil: inferJobOutput(value, sample) };
+        })} label="Pilih jenis pekerjaan" /></label>
+        <div className="sm:col-span-2"><JobWorkflowFields
+          category={orderForm.kategori_job}
+          sample={orderForm.ada_sampel}
+          output={orderForm.jenis_bukti_hasil}
+          onSampleChange={(value) => setOrderForm((current) => ({ ...current, ada_sampel: value, jenis_bukti_hasil: inferJobOutput(current.kategori_job, value) }))}
+          onOutputChange={(value) => setOrderForm((current) => ({ ...current, jenis_bukti_hasil: value, ada_sampel: current.kategori_job === "SPECIAL_CASE" ? sampleForJobOutput(current.kategori_job, value) ?? null : current.ada_sampel }))}
+        /></div>
         <label className="grid min-w-0 gap-1.5 text-sm">Nomor surat permohonan<Input className="w-full min-w-0" maxLength={100} value={orderForm.nomor_surat_permohonan} onChange={(event) => setOrderForm((current) => ({ ...current, nomor_surat_permohonan: event.target.value }))} placeholder="Nomor surat dari klien, bila ada" /></label>
         <label className="grid min-w-0 gap-1.5 text-sm">Tanggal permohonan *<Input className="w-full min-w-0" type="date" value={orderForm.tanggal_permohonan} onChange={(event) => setOrderForm((current) => ({ ...current, tanggal_permohonan: event.target.value }))} /></label>
         <label className="grid min-w-0 gap-1.5 text-sm sm:col-span-2">Keterangan permohonan / perconto<textarea className="min-h-20 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm" maxLength={2000} value={orderForm.detail_perconto} onChange={(event) => setOrderForm((current) => ({ ...current, detail_perconto: event.target.value }))} placeholder="Ruang lingkup awal, keterangan sampel, atau catatan permohonan" /></label>
       </div>
-      {orderForm.ada_sampel && <div className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-950">Perconto dapat diterima setelah order dicatat. PILT mencatat penerimaan fisiknya pada tahap Penerimaan Sampel.</div>}
+      {orderForm.ada_sampel === true && <div className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-950">Perconto dapat diterima setelah order dicatat. PILT mencatat penerimaan fisiknya pada tahap Penerimaan Sampel.</div>}
       <div className="rounded-lg border bg-muted/30 p-3 text-sm text-muted-foreground">Nilai layanan tidak diisi di tahap ini. Pemtek memilih master tarif, lalu Ketua Kelompok memvalidasi penawaran sebelum Kasir PILT mencatat pembayaran dimuka.</div>
       {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
     </Modal>

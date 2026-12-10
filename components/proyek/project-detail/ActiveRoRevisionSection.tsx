@@ -11,6 +11,8 @@ import { DocumentLinks } from "@/components/common/DocumentLinks";
 import { DocumentUploadField } from "@/components/common/DocumentUploadField";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { FilterCombobox } from "@/components/ui/filter-combobox";
+import { JobWorkflowFields } from "@/components/pengujian/JobWorkflowFields";
+import { inferJobOutput, jobNeedsSampleAnswer, jobOutputLabel, jobWorkflowIsComplete, sampleForJobOutput, kategoriJobOptions, type JenisBuktiHasilJob } from "@/lib/pengujian/job-workflow";
 import { setBrowserToken } from "@/lib/api/hooks";
 import { use_mutation } from "@/lib/api/use_mutation";
 import { apiErrorMessage, type ApiEnvelope, requestHrisApi, uploadHrisFile } from "@/lib/hris/api";
@@ -51,19 +53,13 @@ const statusTone = (status: string): "ok" | "warn" | "danger" | "neutral" =>
 
 type UnitOption = { id: string; kode_unit?: string; nama_unit?: string };
 type MakOption = { id: string; kode_mak?: string; nama_mak?: string };
-type JobRevisionDraft = { key: string; isNew: boolean; job_proyek_id: string; unit_pemilik_id: string; nama_job: string; kategori_job: string; nilai_alokasi: string };
+type JobRevisionDraft = { key: string; isNew: boolean; job_proyek_id: string; unit_pemilik_id: string; nama_job: string; kategori_job: string; ada_sampel: boolean | null; jenis_bukti_hasil: JenisBuktiHasilJob | null; nilai_alokasi: string };
 type NewRoDraft = { key: string; job_source_key: string; mak_id: string; plafon: string; unit_kolaborasi_ids: string[] };
 
 const draftKey = () => `${Date.now()}-${Math.random()}`;
-const newJobDraft = (unitId = ""): JobRevisionDraft => ({ key: draftKey(), isNew: true, job_proyek_id: "", unit_pemilik_id: unitId, nama_job: "", kategori_job: "", nilai_alokasi: "" });
+const newJobDraft = (unitId = ""): JobRevisionDraft => ({ key: draftKey(), isNew: true, job_proyek_id: "", unit_pemilik_id: unitId, nama_job: "", kategori_job: "", ada_sampel: null, jenis_bukti_hasil: null, nilai_alokasi: "" });
 const newRoDraft = (): NewRoDraft => ({ key: draftKey(), job_source_key: "", mak_id: "", plafon: "", unit_kolaborasi_ids: [] });
-const jobCategories = [
-  { value: "LABORATORIUM", label: "Laboratorium" },
-  { value: "STUDI", label: "Studi" },
-  { value: "KAJIAN", label: "Kajian" },
-  { value: "DOMINAN_LAB", label: "Dominan Lab" },
-  { value: "DOMINAN_STUDI", label: "Dominan Studi" },
-];
+const jobCategories = kategoriJobOptions;
 
 function roTitle(ro: { mak?: { kode_mak?: string; nama_mak?: string } | null; kode_ro?: string; nama_ro?: string }) {
   return [ro.mak?.kode_mak, ro.mak?.nama_mak ?? ro.nama_ro ?? ro.kode_ro].filter(Boolean).join(" · ");
@@ -110,7 +106,7 @@ export function ActiveRoRevisionSection({ project, isLayanan, isUmum, isPimpinan
   const [editing, setEditing] = useState<{ revision: ActiveRoRevisionRow; detail: ActiveRoRevisionDetailRow } | null>(null);
   const [editingNew, setEditingNew] = useState<{ revision: ActiveRoRevisionRow; detail: ActiveRoRevisionNewRoRow } | null>(null);
   const [editingJob, setEditingJob] = useState<{ revision: ActiveRoRevisionRow; detail: ActiveRoRevisionJobRow } | null>(null);
-  const [jobEditForm, setJobEditForm] = useState({ nama_job: "", kategori_job: "", nilai_alokasi: "" });
+  const [jobEditForm, setJobEditForm] = useState<{ nama_job: string; kategori_job: string; ada_sampel: boolean | null; jenis_bukti_hasil: JenisBuktiHasilJob | null; nilai_alokasi: string }>({ nama_job: "", kategori_job: "", ada_sampel: null, jenis_bukti_hasil: null, nilai_alokasi: "" });
   const [newCap, setNewCap] = useState("");
   const [deactivateRo, setDeactivateRo] = useState(false);
   const [editError, setEditError] = useState("");
@@ -181,6 +177,8 @@ export function ActiveRoRevisionSection({ project, isLayanan, isUmum, isPimpinan
             unit_pemilik_id: job.unit_pemilik_id,
             nama_job: job.nama_job.trim(),
             kategori_job: job.kategori_job,
+            ada_sampel: job.ada_sampel,
+            jenis_bukti_hasil: job.jenis_bukti_hasil,
             nilai_alokasi: Number(job.nilai_alokasi),
           })),
           ro_baru: newRos.map((item) => ({
@@ -247,14 +245,14 @@ export function ActiveRoRevisionSection({ project, isLayanan, isUmum, isPimpinan
     },
   });
 
-  const submitJobMutation = use_mutation<ApiEnvelope<unknown>, Error, { revision: ActiveRoRevisionRow; detail: ActiveRoRevisionJobRow; nama_job: string; kategori_job: string; nilai_alokasi: number }>({
+  const submitJobMutation = use_mutation<ApiEnvelope<unknown>, Error, { revision: ActiveRoRevisionRow; detail: ActiveRoRevisionJobRow; nama_job: string; kategori_job: string; ada_sampel: boolean | null; jenis_bukti_hasil: JenisBuktiHasilJob | null; nilai_alokasi: number }>({
     tag: "masterProyek",
     method: "active-ro-revision-submit-job",
-    mutationFn: async ({ revision, detail, nama_job, kategori_job, nilai_alokasi }) => {
+    mutationFn: async ({ revision, detail, nama_job, kategori_job, ada_sampel, jenis_bukti_hasil, nilai_alokasi }) => {
       setBrowserToken();
       return requestHrisApi<ApiEnvelope<unknown>>(`/api/proyek/${project.id}/revisi-ro-aktif/${revision.id}/job/${detail.id}`, {
         method: "PATCH",
-        body: JSON.stringify({ nama_job, kategori_job, nilai_alokasi }),
+        body: JSON.stringify({ nama_job, kategori_job, ada_sampel, jenis_bukti_hasil, nilai_alokasi }),
       });
     },
     successMessage: (response) => response.message,
@@ -308,6 +306,8 @@ export function ActiveRoRevisionSection({ project, isLayanan, isUmum, isPimpinan
       unit_pemilik_id: job.unit_pemilik_id ?? "",
       nama_job: job.nama_job ?? "",
       kategori_job: job.kategori_job ?? "",
+      ada_sampel: job.ada_sampel ?? null,
+      jenis_bukti_hasil: job.jenis_bukti_hasil || null,
       nilai_alokasi: String(job.nilai_alokasi ?? ""),
     })));
     setNewRos([]);
@@ -329,11 +329,11 @@ export function ActiveRoRevisionSection({ project, isLayanan, isUmum, isPimpinan
     const jobChanges = jobDrafts.filter((job) => {
       if (job.isNew) return true;
       const original = project.job_list?.find((item) => item.id === job.job_proyek_id);
-      return Boolean(original && (job.nama_job.trim() !== (original.nama_job ?? "") || job.kategori_job !== (original.kategori_job ?? "") || Number(job.nilai_alokasi) !== Number(original.nilai_alokasi ?? 0)));
+      return Boolean(original && (job.nama_job.trim() !== (original.nama_job ?? "") || job.kategori_job !== (original.kategori_job ?? "") || job.ada_sampel !== (original.ada_sampel ?? null) || job.jenis_bukti_hasil !== (original.jenis_bukti_hasil ?? null) || Number(job.nilai_alokasi) !== Number(original.nilai_alokasi ?? 0)));
     });
     const validNewRos = newRos.filter((item) => item.job_source_key && item.mak_id && Number(item.plafon) > 0);
-    if (jobChanges.some((job) => !job.unit_pemilik_id || job.nama_job.trim().length < 2 || !jobCategories.some((category) => category.value === job.kategori_job) || !Number.isSafeInteger(Number(job.nilai_alokasi)) || Number(job.nilai_alokasi) <= 0)) {
-      setRequestError("Lengkapi nama, kategori, pemilik DPM, dan nilai alokasi untuk setiap Job yang ditambah atau diubah.");
+    if (jobChanges.some((job) => !job.unit_pemilik_id || job.nama_job.trim().length < 2 || !jobCategories.some((category) => category.value === job.kategori_job) || !jobWorkflowIsComplete(job.kategori_job, job.ada_sampel, job.jenis_bukti_hasil) || !Number.isSafeInteger(Number(job.nilai_alokasi)) || Number(job.nilai_alokasi) <= 0)) {
+      setRequestError("Lengkapi nama, kategori, jawaban sampel bila ditanyakan, pemilik DPM, dan nilai alokasi untuk setiap Job yang ditambah atau diubah.");
       return;
     }
     if (newRos.some((item) => !item.job_source_key || !item.mak_id || !Number.isSafeInteger(Number(item.plafon)) || Number(item.plafon) <= 0)) {
@@ -410,12 +410,12 @@ export function ActiveRoRevisionSection({ project, isLayanan, isUmum, isPimpinan
   function submitJobProposal() {
     if (!editingJob) return;
     const amount = Number(jobEditForm.nilai_alokasi);
-    if (jobEditForm.nama_job.trim().length < 2 || !jobCategories.some((item) => item.value === jobEditForm.kategori_job) || !Number.isSafeInteger(amount) || amount <= 0) {
-      setEditError("Lengkapi nama, kategori, dan nilai alokasi Job yang valid.");
+    if (jobEditForm.nama_job.trim().length < 2 || !jobCategories.some((item) => item.value === jobEditForm.kategori_job) || !jobWorkflowIsComplete(jobEditForm.kategori_job, jobEditForm.ada_sampel, jobEditForm.jenis_bukti_hasil) || !Number.isSafeInteger(amount) || amount <= 0) {
+      setEditError("Lengkapi nama, kategori, jawaban sampel bila ditanyakan, dan nilai alokasi Job yang valid.");
       return;
     }
     setEditError("");
-    void submitJobMutation.mutateAsync({ revision: editingJob.revision, detail: editingJob.detail, nama_job: jobEditForm.nama_job.trim(), kategori_job: jobEditForm.kategori_job, nilai_alokasi: amount }).catch((error) => {
+    void submitJobMutation.mutateAsync({ revision: editingJob.revision, detail: editingJob.detail, nama_job: jobEditForm.nama_job.trim(), kategori_job: jobEditForm.kategori_job, ada_sampel: jobEditForm.ada_sampel, jenis_bukti_hasil: jobEditForm.jenis_bukti_hasil, nilai_alokasi: amount }).catch((error) => {
       setEditError(apiErrorMessage(error, "Konfirmasi perubahan Job belum dapat disimpan."));
     });
   }
@@ -565,7 +565,7 @@ export function ActiveRoRevisionSection({ project, isLayanan, isUmum, isPimpinan
                       <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm"><span><span className="text-muted-foreground">Alokasi sebelumnya: </span><strong>{detail.is_baru ? "—" : formatRupiah(Number(detail.nilai_alokasi_sebelum ?? 0))}</strong></span><span><span className="text-muted-foreground">Alokasi usulan: </span><strong className="text-sky-800">{formatRupiah(Number(detail.nilai_alokasi_diajukan))}</strong></span></div>
                       {detail.diajukan_pada && <p className="mt-1 text-xs text-emerald-700">Dikonfirmasi {formatDate(detail.diajukan_pada)}</p>}
                     </div>
-                    {ownerCanSubmit ? <Button size="sm" variant="outline" onClick={() => { setEditingJob({ revision, detail }); setJobEditForm({ nama_job: detail.nama_job_diajukan, kategori_job: detail.kategori_job_diajukan, nilai_alokasi: String(detail.nilai_alokasi_diajukan) }); setEditError(""); }}><Check className="size-4" /> Tinjau Job</Button> : revision.status === "MENUNGGU_ALOKASI_DPM" && !detail.diajukan_pada ? <StatusBadge status="warn">Menunggu DPM pemilik</StatusBadge> : detail.diajukan_pada ? <StatusBadge status="ok">Sudah dikonfirmasi</StatusBadge> : null}
+                    {ownerCanSubmit ? <Button size="sm" variant="outline" onClick={() => { setEditingJob({ revision, detail }); setJobEditForm({ nama_job: detail.nama_job_diajukan, kategori_job: detail.kategori_job_diajukan, ada_sampel: detail.ada_sampel_diajukan ?? null, jenis_bukti_hasil: detail.jenis_bukti_diajukan ?? null, nilai_alokasi: String(detail.nilai_alokasi_diajukan) }); setEditError(""); }}><Check className="size-4" /> Tinjau Job</Button> : revision.status === "MENUNGGU_ALOKASI_DPM" && !detail.diajukan_pada ? <StatusBadge status="warn">Menunggu DPM pemilik</StatusBadge> : detail.diajukan_pada ? <StatusBadge status="ok">Sudah dikonfirmasi</StatusBadge> : null}
                   </div>;
                 })}
                 {details.map((detail) => {
@@ -670,15 +670,16 @@ export function ActiveRoRevisionSection({ project, isLayanan, isUmum, isPimpinan
               {jobDrafts.length === 0 ? <p className="rounded-lg border border-dashed bg-background px-3 py-2.5 text-xs text-muted-foreground">Belum ada Job pada proyek ini. Tambahkan Job sebelum membuat RO baru.</p> : <div className="space-y-3">
                 {jobDrafts.map((job, index) => {
                   const original = job.job_proyek_id ? project.job_list?.find((item) => item.id === job.job_proyek_id) : null;
-                  const changed = job.isNew || Boolean(original && (job.nama_job.trim() !== (original.nama_job ?? "") || job.kategori_job !== (original.kategori_job ?? "") || Number(job.nilai_alokasi) !== Number(original.nilai_alokasi ?? 0)));
+                  const changed = job.isNew || Boolean(original && (job.nama_job.trim() !== (original.nama_job ?? "") || job.kategori_job !== (original.kategori_job ?? "") || job.ada_sampel !== (original.ada_sampel ?? null) || job.jenis_bukti_hasil !== (original.jenis_bukti_hasil ?? null) || Number(job.nilai_alokasi) !== Number(original.nilai_alokasi ?? 0)));
                   return <div key={job.key} className={`space-y-3 rounded-lg border bg-background p-3 ${changed ? "border-violet-300" : "border-border"}`}>
                     <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2"><p className="text-sm font-semibold">{job.isNew ? `Job baru ${String(index + 1).padStart(2, "0")}` : `Job ${original?.nomor_job ?? ""}`}</p><StatusBadge status={changed ? "warn" : "neutral"}>{job.isNew ? "Job baru" : changed ? "Akan direvisi" : "Saat ini"}</StatusBadge></div>{job.isNew && <Button type="button" size="sm" variant="ghost" className="text-rose-700 hover:text-rose-800" onClick={() => { setJobDrafts((current) => current.filter((item) => item.key !== job.key)); setNewRos((current) => current.filter((item) => item.job_source_key !== job.key)); }}><Trash2 className="size-4" /> Hapus Job</Button>}</div>
                     <div className="grid gap-3 sm:grid-cols-2">
                       <label className="grid min-w-0 gap-1.5 text-xs font-medium">Nama Job *<input value={job.nama_job} onChange={(event) => updateJobDraft(job.key, { nama_job: event.target.value })} maxLength={200} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm font-normal" placeholder="Nama pekerjaan" /></label>
-                      <label className="grid min-w-0 gap-1.5 text-xs font-medium">Kategori Job *<FilterCombobox options={jobCategories.map((item) => ({ value: item.value, label: item.label }))} value={job.kategori_job} onValueChange={(value) => updateJobDraft(job.key, { kategori_job: value })} label="Pilih kategori" invalid={!job.kategori_job} /></label>
+                      <label className="grid min-w-0 gap-1.5 text-xs font-medium">Kategori Job *<FilterCombobox options={jobCategories.map((item) => ({ value: item.value, label: item.label }))} value={job.kategori_job} onValueChange={(value) => updateJobDraft(job.key, { kategori_job: value, ada_sampel: null, jenis_bukti_hasil: null })} label="Pilih kategori" invalid={!job.kategori_job} /></label>
                       <label className="grid min-w-0 gap-1.5 text-xs font-medium">Nilai alokasi Job *<MoneyInput value={job.nilai_alokasi} onValueChange={(value) => updateJobDraft(job.key, { nilai_alokasi: value })} placeholder="0" aria-invalid={!job.nilai_alokasi || Number(job.nilai_alokasi) <= 0} /></label>
                       {job.isNew ? <label className="grid min-w-0 gap-1.5 text-xs font-medium">DPM pemilik Job *<FilterCombobox options={projectUnits.map((unit) => ({ value: unit.id, label: `${unit.kode_unit ?? ""} — ${unit.nama_unit ?? "Unit kerja"}` }))} value={job.unit_pemilik_id} onValueChange={(value) => updateJobDraft(job.key, { unit_pemilik_id: value })} label="Pilih DPM" invalid={!job.unit_pemilik_id} /></label> : <div className="grid min-w-0 gap-1.5 text-xs font-medium">DPM pemilik Job<div className="flex h-10 items-center rounded-md border bg-muted/30 px-3 text-sm font-normal">{original?.unit_pemilik?.nama_unit ?? "DPM tidak tersedia"}</div></div>}
                     </div>
+                    <JobWorkflowFields category={job.kategori_job} sample={job.ada_sampel} output={job.jenis_bukti_hasil} onSampleChange={(value) => updateJobDraft(job.key, { ada_sampel: value, jenis_bukti_hasil: inferJobOutput(job.kategori_job, value) })} onOutputChange={(value) => updateJobDraft(job.key, { jenis_bukti_hasil: value, ada_sampel: job.kategori_job === "SPECIAL_CASE" ? sampleForJobOutput(job.kategori_job, value) ?? null : job.ada_sampel })} />
                   </div>;
                 })}
               </div>}
@@ -799,7 +800,8 @@ export function ActiveRoRevisionSection({ project, isLayanan, isUmum, isPimpinan
           {editingJob && <div className="space-y-4">
             <div className="rounded-lg border bg-muted/20 p-3 text-sm"><p className="font-medium">{editingJob.detail.is_baru ? "Job baru" : `Job ${editingJob.detail.job_proyek?.nomor_job ?? ""}`}</p><p className="mt-1 text-muted-foreground">DPM pemilik: {editingJob.detail.unit_pemilik?.nama_unit ?? "DPM tidak tersedia"}</p><p className="mt-1 text-muted-foreground">Alokasi sebelum: {editingJob.detail.is_baru ? "—" : formatRupiah(Number(editingJob.detail.nilai_alokasi_sebelum ?? 0))}</p></div>
             <label className="grid gap-1.5 text-sm font-medium">Nama Job *<input value={jobEditForm.nama_job} onChange={(event) => setJobEditForm((current) => ({ ...current, nama_job: event.target.value }))} maxLength={200} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm font-normal" /></label>
-            <label className="grid gap-1.5 text-sm font-medium">Kategori Job *<FilterCombobox options={jobCategories.map((item) => ({ value: item.value, label: item.label }))} value={jobEditForm.kategori_job} onValueChange={(value) => setJobEditForm((current) => ({ ...current, kategori_job: value }))} label="Pilih kategori" /></label>
+            <label className="grid gap-1.5 text-sm font-medium">Kategori Job *<FilterCombobox options={jobCategories.map((item) => ({ value: item.value, label: item.label }))} value={jobEditForm.kategori_job} onValueChange={(value) => setJobEditForm((current) => ({ ...current, kategori_job: value, ada_sampel: null, jenis_bukti_hasil: null }))} label="Pilih kategori" /></label>
+            <JobWorkflowFields category={jobEditForm.kategori_job} sample={jobEditForm.ada_sampel} output={jobEditForm.jenis_bukti_hasil} onSampleChange={(value) => setJobEditForm((current) => ({ ...current, ada_sampel: value, jenis_bukti_hasil: inferJobOutput(current.kategori_job, value) }))} onOutputChange={(value) => setJobEditForm((current) => ({ ...current, jenis_bukti_hasil: value, ada_sampel: current.kategori_job === "SPECIAL_CASE" ? sampleForJobOutput(current.kategori_job, value) ?? null : current.ada_sampel }))} />
             <label className="grid gap-1.5 text-sm font-medium">Nilai alokasi Job *<MoneyInput value={jobEditForm.nilai_alokasi} onValueChange={(value) => setJobEditForm((current) => ({ ...current, nilai_alokasi: value }))} placeholder="0" /></label>
             <Alert><AlertDescription>Total plafon RO pada Job tidak boleh melebihi alokasi yang disetujui. Pembagian seluruh Job juga harus tetap sama dengan nilai kontrak.</AlertDescription></Alert>
             {editError && <Alert variant="destructive"><AlertDescription>{editError}</AlertDescription></Alert>}

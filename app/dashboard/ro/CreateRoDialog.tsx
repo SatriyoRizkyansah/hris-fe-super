@@ -14,6 +14,8 @@ import { use_query } from "@/lib/api/use_query";
 import { apiErrorMessage, envelopeData, envelopeRows, requestHrisApi, unwrapEnvelope } from "@/lib/hris/api";
 import { formatDate } from "@/lib/hris/format";
 import type { CreateRoDto, ProyekItemDto } from "@/lib/api/generated/api-generated";
+import { JobWorkflowFields } from "@/components/pengujian/JobWorkflowFields";
+import { inferJobOutput, jobNeedsSampleAnswer, jobWorkflowIsComplete, sampleForJobOutput, kategoriJobOptions } from "@/lib/pengujian/job-workflow";
 
 type Row = Record<string, unknown>;
 type Form = {
@@ -26,6 +28,8 @@ type Form = {
   job_proyek_id: string;
   nama_job: string;
   kategori_job: string;
+  ada_sampel: boolean | null;
+  jenis_bukti_hasil: string | null;
   nomor_job: string;
   nomor_job_reservasi_id: string;
   pj: string;
@@ -40,6 +44,8 @@ const blank = (): Form => ({
   job_proyek_id: "",
   nama_job: "",
   kategori_job: "",
+  ada_sampel: null,
+  jenis_bukti_hasil: null,
   nomor_job: "",
   nomor_job_reservasi_id: "",
   pj: "",
@@ -145,11 +151,15 @@ export function CreateRoDialog({ open, onOpenChange, onCreated }: { open: boolea
       ...state,
       [key]: value,
       ...(key === "job_proyek_id" && value !== "__new__" ? { nomor_job: "", nomor_job_reservasi_id: "" } : {}),
+      ...(key === "kategori_job" ? {
+        ada_sampel: jobNeedsSampleAnswer(value) ? (state.kategori_job === value ? state.ada_sampel : null) : null,
+        jenis_bukti_hasil: inferJobOutput(value, jobNeedsSampleAnswer(value) && state.kategori_job === value ? state.ada_sampel : null),
+      } : {}),
     }));
     if (key === "id_unit_koordinator") setCollaboratorIds((ids) => ids.filter((id) => id !== value));
   };
   async function submit() {
-    if (!form.id_mak || !form.id_proyek || !form.id_unit_koordinator || !form.tahun_fiscal || Number(form.total_plafon) <= 0 || (creatingJob && (!form.nama_job.trim() || !form.kategori_job || !form.nomor_job_reservasi_id)) || (!creatingJob && !form.job_proyek_id)) {
+    if (!form.id_mak || !form.id_proyek || !form.id_unit_koordinator || !form.tahun_fiscal || Number(form.total_plafon) <= 0 || (creatingJob && (!form.nama_job.trim() || !form.kategori_job || !form.nomor_job_reservasi_id || !jobWorkflowIsComplete(form.kategori_job, form.ada_sampel, form.jenis_bukti_hasil))) || (!creatingJob && !form.job_proyek_id)) {
       setError("Lengkapi MAK, proyek, unit pemilik, tahun fiskal, Job, dan plafon.");
       return;
     }
@@ -165,6 +175,8 @@ export function CreateRoDialog({ open, onOpenChange, onCreated }: { open: boolea
         ...(creatingJob ? {
           nama_job: form.nama_job.trim(),
           kategori_job: form.kategori_job as CreateRoDto["kategori_job"],
+          ada_sampel: form.ada_sampel,
+          jenis_bukti_hasil: form.jenis_bukti_hasil as CreateRoDto["jenis_bukti_hasil"],
           nomor_job_reservasi_id: form.nomor_job_reservasi_id,
         } : { job_proyek_id: form.job_proyek_id }),
         unit_kolaborasi_ids: collaboratorIds,
@@ -258,9 +270,18 @@ export function CreateRoDialog({ open, onOpenChange, onCreated }: { open: boolea
             <label className="grid gap-1 text-sm sm:col-span-2">Nama Job *<Input value={form.nama_job} onChange={(event) => field("nama_job", event.target.value)} /></label>
             <label className="grid gap-1 text-sm">Kategori Job *
               <select className="h-9 rounded-md border bg-background px-3 text-sm" value={form.kategori_job} onChange={(event) => field("kategori_job", event.target.value)}>
-                <option value="">Pilih kategori</option><option value="LABORATORIUM">Laboratorium</option><option value="STUDI">Studi</option><option value="KAJIAN">Kajian</option><option value="DOMINAN_LAB">Dominan Lab</option><option value="DOMINAN_STUDI">Dominan Studi</option>
+                <option value="">Pilih kategori</option>{kategoriJobOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
               </select>
             </label>
+            <div className="sm:col-span-2">
+              <JobWorkflowFields
+                category={form.kategori_job}
+                sample={form.ada_sampel}
+                output={form.jenis_bukti_hasil}
+                onSampleChange={(value) => setForm((current) => ({ ...current, ada_sampel: value, jenis_bukti_hasil: inferJobOutput(current.kategori_job, value) }))}
+                onOutputChange={(value) => setForm((current) => ({ ...current, jenis_bukti_hasil: value, ada_sampel: current.kategori_job === "SPECIAL_CASE" ? sampleForJobOutput(current.kategori_job, value) ?? null : current.ada_sampel }))}
+              />
+            </div>
             <label className="grid gap-1 text-sm">Nomor Job
               <Input readOnly value={form.nomor_job || "Menyiapkan nomor..."} className="bg-muted/40 font-mono" />
             </label>

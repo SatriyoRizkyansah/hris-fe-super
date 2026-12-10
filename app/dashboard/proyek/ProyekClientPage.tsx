@@ -25,6 +25,7 @@ import { browserIdentity } from "@/lib/hris/identity";
 import { createClientId } from "@/lib/utils/client-id";
 import type { ProyekItemDto } from "@/lib/api/generated/api-generated";
 import type { JobDraft, JobMetadataField, KategoriJob, ProjectForm, RoDraft, TerminDraft } from "@/components/proyek/project-form.types";
+import { inferJobOutput, jobNeedsSampleAnswer, jobWorkflowIsComplete, sampleForJobOutput } from "@/lib/pengujian/job-workflow";
 
 type LookupRow = { id: string; [key: string]: unknown };
 type UnitOption = LookupRow & { kode_unit?: string; nama_unit?: string; status_aktif?: string };
@@ -79,7 +80,7 @@ const blankRo = (unitId = ""): RoDraft => ({
   pj: "",
   unit_kolaborasi_ids: [],
 });
-const blankJob = (unitId = ""): JobDraft => ({ key: createClientId(), nama_job: "", kategori_job: "", ros: [blankRo(unitId)] });
+const blankJob = (unitId = ""): JobDraft => ({ key: createClientId(), nama_job: "", kategori_job: "", ada_sampel: null, jenis_bukti_hasil: null, ros: [blankRo(unitId)] });
 const blankTermin = (persentase = ""): TerminDraft => ({ key: createClientId(), nomor_termin: 1, persentase: Number(persentase) || 0, persentaseText: persentase });
 
 function restoreJobDrafts(draft: ProjectLocalDraft, defaultUnitId: string): JobDraft[] {
@@ -89,6 +90,8 @@ function restoreJobDrafts(draft: ProjectLocalDraft, defaultUnitId: string): JobD
       key: job.key || createClientId(),
       nama_job: job.nama_job ?? "",
       kategori_job: job.kategori_job ?? "",
+      ada_sampel: typeof job.ada_sampel === "boolean" ? job.ada_sampel : null,
+      jenis_bukti_hasil: job.jenis_bukti_hasil ?? null,
       ros: job.ros.map((row) => ({ ...blankRo(defaultUnitId), ...row, key: row.key || createClientId() })),
     }));
   }
@@ -101,7 +104,7 @@ function restoreJobDrafts(draft: ProjectLocalDraft, defaultUnitId: string): JobD
     const existing = grouped.get(groupKey);
     const row = { ...blankRo(defaultUnitId), ...roFields, key: legacyRow.key || createClientId() };
     if (existing) existing.ros.push(row);
-    else grouped.set(groupKey, { key: createClientId(), nama_job: "", kategori_job: "", ros: [row] });
+    else grouped.set(groupKey, { key: createClientId(), nama_job: "", kategori_job: "", ada_sampel: null, jenis_bukti_hasil: null, ros: [row] });
   });
   return grouped.size ? [...grouped.values()] : [blankJob(defaultUnitId)];
 }
@@ -371,6 +374,7 @@ export default function ProyekClientPage() {
       (job) =>
         job.nama_job.trim() &&
         job.kategori_job &&
+        jobWorkflowIsComplete(job.kategori_job, job.ada_sampel, job.jenis_bukti_hasil) &&
         job.nomor_job &&
         (job.id || job.nomor_job_reservasi_id) &&
         job.ros.length > 0 &&
@@ -493,7 +497,24 @@ export default function ProyekClientPage() {
     );
   }
   function updateJob(key: string, field: JobMetadataField, value: string) {
-    setJobs((currentJobs) => currentJobs.map((job) => (job.key === key ? { ...job, [field]: value } : job)));
+    setJobs((currentJobs) => currentJobs.map((job) => {
+      if (job.key !== key) return job;
+      if (field === "kategori_job") {
+        const category = value as KategoriJob;
+        const asksSample = jobNeedsSampleAnswer(category);
+        const sample = asksSample ? (job.kategori_job === category ? job.ada_sampel : null) : null;
+        return { ...job, kategori_job: category, ada_sampel: sample, jenis_bukti_hasil: inferJobOutput(category, sample) };
+      }
+      if (field === "ada_sampel") {
+        const sample = value === "" ? null : value === "true";
+        return { ...job, ada_sampel: sample, jenis_bukti_hasil: inferJobOutput(job.kategori_job, sample) };
+      }
+      if (field === "jenis_bukti_hasil") {
+        const output = (value || null) as JobDraft["jenis_bukti_hasil"];
+        return { ...job, jenis_bukti_hasil: output, ada_sampel: job.kategori_job === "SPECIAL_CASE" ? sampleForJobOutput(job.kategori_job, output) ?? null : job.ada_sampel };
+      }
+      return { ...job, [field]: value };
+    }));
   }
   function addJob() {
     setJobs((currentJobs) => [...currentJobs, blankJob(unitPengusulId)]);

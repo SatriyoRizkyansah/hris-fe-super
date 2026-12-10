@@ -1,4 +1,5 @@
 import type { RoInputDto, TerminInputDto } from "@/lib/api/generated/api-generated";
+import type { JenisBuktiHasilJob, KategoriJob as JobCategory } from "@/lib/pengujian/job-workflow";
 
 export type ProjectForm = {
   nama_proyek: string;
@@ -17,8 +18,8 @@ export type ProjectForm = {
   total_margin: string;
 };
 
-export type KategoriJob = "LABORATORIUM" | "STUDI" | "KAJIAN" | "DOMINAN_LAB" | "DOMINAN_STUDI";
-export type JobMetadataField = "nama_job" | "kategori_job";
+export type KategoriJob = JobCategory;
+export type JobMetadataField = "nama_job" | "kategori_job" | "ada_sampel" | "jenis_bukti_hasil";
 
 export type RoDraft = RoInputDto & {
   id?: string;
@@ -37,6 +38,8 @@ export type JobDraft = {
   nomor_job_reservasi_id?: string;
   nama_job: string;
   kategori_job: KategoriJob | "";
+  ada_sampel: boolean | null;
+  jenis_bukti_hasil: JenisBuktiHasilJob | "" | null;
   ros: RoDraft[];
 };
 export type TerminDraft = TerminInputDto & { id?: string; key: string; persentaseText: string };

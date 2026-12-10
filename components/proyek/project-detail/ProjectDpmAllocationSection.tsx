@@ -15,6 +15,8 @@ import { formatDate, formatRupiah } from "@/lib/hris/format";
 import { setBrowserToken } from "@/lib/api/hooks";
 import { use_mutation } from "@/lib/api/use_mutation";
 import { createClientId } from "@/lib/utils/client-id";
+import { JobWorkflowFields } from "@/components/pengujian/JobWorkflowFields";
+import { inferJobOutput, jobNeedsSampleAnswer, jobWorkflowIsComplete, sampleForJobOutput, kategoriJobOptions } from "@/lib/pengujian/job-workflow";
 import type { ProjectDetail } from "./types";
 
 type Option = { value: string; label: string };
@@ -27,7 +29,7 @@ type Lookup = {
   tipe_akun?: string;
 };
 type AllocationRo = { key: string; mak_id: string; plafon: string; unit_penanggung_jawab_id: string; unit_kolaborasi_ids: string[] };
-type AllocationJob = { key: string; job_proyek_id: string; nomor_job?: string; nomor_job_reservasi_id?: string; unit_pemilik_id: string; nilai_alokasi: string; termin_alokasi: Record<string, string>; ada_sampel: boolean | null; nama_job: string; kategori_job: string; ros: AllocationRo[] };
+type AllocationJob = { key: string; job_proyek_id: string; nomor_job?: string; nomor_job_reservasi_id?: string; unit_pemilik_id: string; nilai_alokasi: string; termin_alokasi: Record<string, string>; ada_sampel: boolean | null; jenis_bukti_hasil: string | null; nama_job: string; kategori_job: string; ros: AllocationRo[] };
 type ProjectInfoForm = {
   nama_proyek: string;
   no_kontrak: string;
@@ -66,18 +68,14 @@ function readAllocationDrafts(projectId: string, userId: string): AllocationDraf
     return {};
   }
 }
-const categories = [
-  ["LABORATORIUM", "Laboratorium"], ["STUDI", "Studi"], ["KAJIAN", "Kajian"],
-  ["DOMINAN_LAB", "Dominan Lab"], ["DOMINAN_STUDI", "Dominan Studi"],
-] as const;
-const categoryOptions: Option[] = categories.map(([value, label]) => ({ value, label }));
+const categoryOptions: Option[] = kategoriJobOptions.map((item) => ({ value: item.value, label: item.label }));
 
 function newRo(ownerUnitId = ""): AllocationRo {
   return { key: createClientId(), mak_id: "", plafon: "", unit_penanggung_jawab_id: ownerUnitId, unit_kolaborasi_ids: [] };
 }
 
 function newJob(ownerUnitId = "", terms: Array<{ key: string }> = []): AllocationJob {
-  return { key: createClientId(), job_proyek_id: "", unit_pemilik_id: ownerUnitId, nilai_alokasi: "", termin_alokasi: Object.fromEntries(terms.map((term) => [term.key, ""])), ada_sampel: null, nama_job: "", kategori_job: "", ros: [newRo(ownerUnitId)] };
+  return { key: createClientId(), job_proyek_id: "", unit_pemilik_id: ownerUnitId, nilai_alokasi: "", termin_alokasi: Object.fromEntries(terms.map((term) => [term.key, ""])), ada_sampel: null, jenis_bukti_hasil: null, nama_job: "", kategori_job: "", ros: [newRo(ownerUnitId)] };
 }
 
 function projectInfoFrom(project: ProjectDetail): ProjectInfoForm {
@@ -260,7 +258,7 @@ export function ProjectDpmAllocationSection({
       const isOwnedHere = job.unit_pemilik_id === targetUnitId;
       const jobIdentityValid = Boolean(job.job_proyek_id || job.nomor_job_reservasi_id)
         && (!isLeadUnit || (ownerIsParticipant && Number(job.nilai_alokasi) > 0));
-      const detailsValid = !isOwnedHere || (Boolean(job.nama_job.trim() && job.kategori_job) && job.ros.length > 0 && (!(isLeadUnit || project.pakai_alokasi_job_termin) || job.ada_sampel !== null));
+      const detailsValid = !isOwnedHere || (Boolean(job.nama_job.trim() && job.kategori_job) && job.ros.length > 0 && jobWorkflowIsComplete(job.kategori_job, job.ada_sampel, job.jenis_bukti_hasil));
       return jobIdentityValid
         && detailsValid
         && (!isOwnedHere || job.ros.every((ro) => Boolean(ro.mak_id) && Number(ro.plafon) > 0 && participantIds.has(ro.unit_penanggung_jawab_id)));
@@ -283,7 +281,7 @@ export function ProjectDpmAllocationSection({
       if (isOwnedHere) {
         if (!job.nama_job.trim()) issues.push(`${jobLabel}: isi nama Job.`);
         if (!job.kategori_job) issues.push(`${jobLabel}: pilih kategori Job.`);
-        if ((isLeadUnit || project.pakai_alokasi_job_termin) && job.ada_sampel === null) issues.push(`${jobLabel}: pilih jalur pekerjaan dengan atau tanpa sampel agar jenis laporan LHU/LHS dapat ditentukan.`);
+        if (!jobWorkflowIsComplete(job.kategori_job, job.ada_sampel, job.jenis_bukti_hasil)) issues.push(job.kategori_job === "SPECIAL_CASE" ? `${jobLabel}: pilih keluaran hasil Special Case.` : `${jobLabel}: jawab apakah pekerjaan menggunakan sampel.`);
         if (job.ros.length === 0) issues.push(`${jobLabel}: tambahkan minimal satu alokasi RO.`);
       }
       if (isOwnedHere) {
@@ -383,6 +381,7 @@ export function ProjectDpmAllocationSection({
         unit_pemilik_id: ownerId,
         nilai_alokasi: job.nilai_alokasi == null ? "" : String(job.nilai_alokasi),
         ada_sampel: typeof job.ada_sampel === "boolean" ? job.ada_sampel : null,
+        jenis_bukti_hasil: job.jenis_bukti_hasil ?? null,
         nama_job: job.nama_job ?? "",
         kategori_job: job.kategori_job ?? "",
         termin_alokasi: Object.fromEntries(nextProjectInfo.termin_list.map((term, index) => {
@@ -418,6 +417,7 @@ export function ProjectDpmAllocationSection({
     const nextJobs = (draftJobs ?? initialJobs).map((job) => ({
       ...job,
       ada_sampel: typeof job.ada_sampel === "boolean" ? job.ada_sampel : rows.find((row) => row.job_proyek_id === job.job_proyek_id)?.ada_sampel ?? null,
+      jenis_bukti_hasil: job.jenis_bukti_hasil ?? rows.find((row) => row.job_proyek_id === job.job_proyek_id)?.jenis_bukti_hasil ?? null,
       termin_alokasi: Object.fromEntries(resolvedProjectInfo.termin_list.map((term, index) => [
         term.key,
         job.termin_alokasi?.[term.key] ?? (draftJobs ? "" : rows.find((row) => row.job_proyek_id === job.job_proyek_id)?.termin_alokasi[term.key] ?? ""),
@@ -501,7 +501,7 @@ export function ProjectDpmAllocationSection({
         ...(job.job_proyek_id ? { job_proyek_id: job.job_proyek_id } : { nomor_job_reservasi_id: job.nomor_job_reservasi_id }),
         ...(isLeadUnit ? { unit_pemilik_id: job.unit_pemilik_id, nilai_alokasi: Number(job.nilai_alokasi) } : {}),
         ...(isLeadUnit ? { termin_alokasi_list: projectInfo.termin_list.map((term, index) => ({ nomor_termin: index + 1, nilai_alokasi: Number(job.termin_alokasi?.[term.key] || 0) })) } : {}),
-        ...(job.unit_pemilik_id === targetUnitId ? { nama_job: job.nama_job.trim(), kategori_job: job.kategori_job, ...(job.ada_sampel !== null ? { ada_sampel: job.ada_sampel } : {}) } : {}),
+        ...(job.unit_pemilik_id === targetUnitId ? { nama_job: job.nama_job.trim(), kategori_job: job.kategori_job, ada_sampel: job.ada_sampel, jenis_bukti_hasil: job.jenis_bukti_hasil } : {}),
         ro_list: job.unit_pemilik_id === targetUnitId ? job.ros.map((ro) => ({
           mak_id: ro.mak_id,
           id_unit_koordinator: targetUnitId,
@@ -582,14 +582,20 @@ export function ProjectDpmAllocationSection({
     ? [...allocationValidationIssues, "Tunggu unggahan dokumen proyek selesai."]
     : allocationValidationIssues;
 
-  function updateJob(key: string, field: "unit_pemilik_id" | "nilai_alokasi" | "nama_job" | "kategori_job", value: string) {
-    setJobs((current) => current.map((job) => job.key === key ? { ...job, [field]: value } : job));
-  }
-
-  function updateJobSample(key: string, value: string) {
-    setJobs((current) => current.map((job) => job.key === key
-      ? { ...job, ada_sampel: value === "" ? null : value === "true" }
-      : job));
+  function updateJob(key: string, field: "unit_pemilik_id" | "nilai_alokasi" | "nama_job" | "kategori_job" | "ada_sampel" | "jenis_bukti_hasil", value: string) {
+    setJobs((current) => current.map((job) => {
+      if (job.key !== key) return job;
+      if (field === "kategori_job") {
+        const sample = jobNeedsSampleAnswer(value) && value === job.kategori_job ? job.ada_sampel : null;
+        return { ...job, kategori_job: value, ada_sampel: sample, jenis_bukti_hasil: inferJobOutput(value, sample) };
+      }
+      if (field === "ada_sampel") {
+        const sample = value === "" ? null : value === "true";
+        return { ...job, ada_sampel: sample, jenis_bukti_hasil: inferJobOutput(job.kategori_job, sample) };
+      }
+      if (field === "jenis_bukti_hasil") return { ...job, jenis_bukti_hasil: value || null, ada_sampel: job.kategori_job === "SPECIAL_CASE" ? sampleForJobOutput(job.kategori_job, value || null) ?? null : job.ada_sampel };
+      return { ...job, [field]: value };
+    }));
   }
 
   function changeJobOwner(key: string, unitId: string) {
@@ -776,7 +782,7 @@ export function ProjectDpmAllocationSection({
                               <p className="text-sm font-semibold">{job.nomor_job}</p>
                               <p className="mt-0.5 text-sm text-muted-foreground">{job.nama_job || "Nama Job belum diisi"}</p>
                             </div>
-                            {job.kategori_job && <span className="rounded-full bg-muted px-2 py-1 text-xs text-muted-foreground">{categories.find(([value]) => value === job.kategori_job)?.[1] ?? job.kategori_job}</span>}
+                            {job.kategori_job && <span className="rounded-full bg-muted px-2 py-1 text-xs text-muted-foreground">{categoryOptions.find((item) => item.value === job.kategori_job)?.label ?? job.kategori_job}</span>}
                           </div>
 
                           <dl className="grid gap-2 border-b bg-muted/10 px-3 py-2 sm:grid-cols-3">
@@ -1125,8 +1131,14 @@ export function ProjectDpmAllocationSection({
                 <div className="grid gap-3 sm:grid-cols-2">
                   <label className="grid min-w-0 gap-1.5 text-sm font-medium"><span className={!job.nama_job.trim() ? "text-rose-800" : undefined}>Nama Job *</span><Input aria-invalid={!job.nama_job.trim()} value={job.nama_job} onChange={(event) => updateJob(job.key, "nama_job", event.target.value)} /></label>
                   <label className="grid min-w-0 gap-1.5 text-sm font-medium"><span className={!job.kategori_job ? "text-rose-800" : undefined}>Kategori Job *</span><FilterCombobox options={categoryOptions} value={job.kategori_job} onValueChange={(value) => updateJob(job.key, "kategori_job", value)} label="Pilih kategori" invalid={!job.kategori_job} /></label>
-                  {(isLeadUnit || project.pakai_alokasi_job_termin) && <label className="grid min-w-0 gap-1.5 text-sm font-medium"><span className={job.ada_sampel === null ? "text-rose-800" : undefined}>Jalur sampel *</span><select className="h-9 rounded-md border border-input bg-background px-3 font-normal" aria-invalid={job.ada_sampel === null} value={job.ada_sampel === null ? "" : String(job.ada_sampel)} onChange={(event) => updateJobSample(job.key, event.target.value)}><option value="">Pilih jalur kerja</option><option value="true">Dengan sampel → LHU</option><option value="false">Tanpa sampel → LHS</option></select><span className="text-xs text-muted-foreground">JLT menentukan jenis laporan dari jalur sampel pekerjaan.</span></label>}
                 </div>
+                <JobWorkflowFields
+                  category={job.kategori_job}
+                  sample={job.ada_sampel}
+                  output={job.jenis_bukti_hasil}
+                  onSampleChange={(value) => updateJob(job.key, "ada_sampel", value == null ? "" : String(value))}
+                  onOutputChange={(value) => updateJob(job.key, "jenis_bukti_hasil", value ?? "")}
+                />
                 {job.ros.map((ro, roIndex) => {
                 const collaborators = participantsAsOptions.filter((option, optionIndex, options) =>
                   option.value !== targetUnitId &&

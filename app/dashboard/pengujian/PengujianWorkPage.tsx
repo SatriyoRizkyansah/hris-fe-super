@@ -16,6 +16,7 @@ import { apiErrorMessage, requestHrisApi, uploadHrisFile } from "@/lib/hris/api"
 import { useCurrentUser } from "@/lib/api/hooks";
 import { SatuanSelect } from "@/lib/pengujian/satuan";
 import { WorkflowDiagram, type WorkflowAction, type WorkflowStage } from "@/components/common/WorkflowDiagram";
+import { inferJobOutput, jobNeedsSampleAnswer, jobOutputLabel, jobOutputOptions, type JenisBuktiHasilJob } from "@/lib/pengujian/job-workflow";
 
 type View = "dashboard" | "sampel" | "pembagian" | "serah-lab" | "lab-perconto" | "analis" | "laboratorium" | "laporan" | "verifikasi" | "detail";
 type AnyRow = Record<string, any>;
@@ -41,7 +42,7 @@ type Job = {
   related_jobs?: Job[];
   unit?: { id?: string; nama_unit?: string; kode_unit?: string; program_nama?: string | null } | null;
   ada_sampel: boolean | null;
-  jenis_bukti_hasil: "LHU" | "LHS" | null;
+  jenis_bukti_hasil: JenisBuktiHasilJob | null;
   status_pelaksanaan: string;
   updated_at?: string;
   queue_task?: AnyRow;
@@ -65,12 +66,16 @@ const selectControlClass = "h-10 w-full min-w-0 rounded-md border border-input b
 const textareaControlClass = "min-h-20 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm leading-5 outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40";
 
 function reportNumberPreview(job: Job) {
-  const jenisLaporan = job.ada_sampel === true ? "LHU" : job.ada_sampel === false ? "LHS" : null;
+  const jenisLaporan = outputOfJob(job);
   const unitCode = job.unit?.kode_unit?.trim();
   const programCode = job.unit?.program_nama?.trim() || "UNKNOWN";
   const jobNumber = job.nomor_job?.trim();
   if (job.sumber === "RETAIL" || !jenisLaporan || !unitCode || !jobNumber) return null;
   return `${jenisLaporan}/${programCode.replace(/\//g, "-")}/JOB/${unitCode.replace(/\//g, "-")}/${jobNumber.replace(/\//g, "-")}`;
+}
+
+function outputOfJob(job: Pick<Job, "kategori_job" | "ada_sampel" | "jenis_bukti_hasil">): JenisBuktiHasilJob | null {
+  return job.jenis_bukti_hasil ?? inferJobOutput(job.kategori_job, job.ada_sampel);
 }
 
 function rowsOf(value: unknown): AnyRow[] {
@@ -140,7 +145,7 @@ function dateLabel(value: unknown) {
 }
 
 function statusLabel(value: unknown) {
-  if (value === "SIAP_DISUSUN_LHS") return "Siap Disusun LHS";
+  if (value === "SIAP_DISUSUN_LHS" || value === "SIAP_DISUSUN_HASIL") return "Siap Disusun Dokumen Hasil";
   if (value === "MENUNGGU_KETUA_KELOMPOK") return "Menunggu Ketua Kelompok";
   if (value === "MENUNGGU_L1") return "Menunggu Koordinator";
   return String(value ?? "BELUM DIPROSES")
@@ -169,11 +174,14 @@ function StatusBadge({ status, label, className = "" }: { status: unknown; label
 
 function categoryJobLabel(value: unknown) {
   const labels: Record<string, string> = {
-    LABORATORIUM: "Laboratorium",
-    STUDI: "Studi",
+    LABORATORIUM: "Pengujian Laboratorium",
+    STUDI: "Jasa Studi",
     KAJIAN: "Kajian",
     DOMINAN_LAB: "Dominan Laboratorium",
     DOMINAN_STUDI: "Dominan Studi",
+    KALIBRASI: "Jasa Kalibrasi",
+    TENAGA_AHLI: "Perbantuan Tenaga Ahli",
+    SPECIAL_CASE: "Special Case",
   };
   return labels[String(value ?? "").toLocaleUpperCase("id-ID")] ?? "Belum ditentukan";
 }
@@ -215,7 +223,7 @@ function queueStageStatus(view: View, job: Job) {
     return "MENUNGGU_DISTRIBUSI";
   }
   if (view === "analis" || view === "laboratorium") return job.queue_task?.status ?? job.laporan_terakhir?.status ?? job.proses?.status ?? job.status_pelaksanaan;
-  if (view === "laporan" && job.ada_sampel === false && !job.laporan_terakhir) return "SIAP_DISUSUN_LHS";
+  if (view === "laporan" && outputOfJob(job) && outputOfJob(job) !== "LHU" && !job.laporan_terakhir) return "SIAP_DISUSUN_HASIL";
   if (view === "laporan" || view === "verifikasi") return job.laporan_terakhir?.status ?? job.proses?.status ?? "BELUM_DIAJUKAN";
   return job.laporan_terakhir?.status ?? job.proses?.status ?? job.status_pelaksanaan;
 }
@@ -427,25 +435,31 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
     superadmin: ["MENUNGGU_KETUA_KELOMPOK", "MENUNGGU_L1"],
   };
   const waitingVerification = jobs.filter((job) => (stageByRole[role] ?? []).includes(reportStatus(job)));
-  const readyReport = activeJobs.filter((job) => job.proses?.status === "SIAP_PENERBITAN_LAPORAN" && ["BELUM_DIAJUKAN", "PERLU_REVISI"].includes(reportStatus(job)));
-  const tasks = activeJobs.filter((job) => job.ada_sampel !== false).flatMap((job) => job.proses?.tugas ?? []);
+  const readyReport = activeJobs.filter((job) => {
+    const output = outputOfJob(job);
+    return Boolean(output && (output === "LHU" ? job.proses?.status === "SIAP_PENERBITAN_LAPORAN" : isInTechnicalStage(job)) && ["BELUM_DIAJUKAN", "PERLU_REVISI"].includes(reportStatus(job)));
+  });
+  const tasks = activeJobs.filter((job) => job.ada_sampel === true).flatMap((job) => job.proses?.tugas ?? []);
   const waitingLabReceiptCount = activeJobs.reduce((total, job) => total + (job.proses?.serah_terima_lab_list ?? []).filter((handoff: AnyRow) => handoff.status === "MENUNGGU_PENERIMAAN").length, 0);
   const waitingLabDistributionCount = activeJobs.reduce((total, job) => total + (job.proses?.tugas ?? []).filter((task: AnyRow) => job.ada_sampel && task.status === "DITUGASKAN" && !(task.distribusi_perconto_list ?? []).length).length, 0);
   const analystActiveTaskCount = tasks.filter((task: AnyRow) => ["DITUGASKAN", "DALAM_ANALISIS", "PERLU_PERBAIKAN"].includes(task.status)).length;
   const labReviewTaskCount = tasks.filter((task: AnyRow) => task.status === "MENUNGGU_PEMERIKSAAN_LAB").length;
-  const sampleJobCount = activeJobs.filter((job) => job.ada_sampel).length;
-  const noSampleJobCount = activeJobs.filter((job) => job.ada_sampel === false).length;
+  const sampleJobCount = activeJobs.filter((job) => outputOfJob(job) === "LHU").length;
+  const noSampleJobCount = activeJobs.filter((job) => {
+    const output = outputOfJob(job);
+    return output && output !== "LHU";
+  }).length;
   const canOpen = (allowedRoles: string[]) => role === "superadmin" || allowedRoles.includes(role);
   const flowAction = (allowedRoles: string[], destination: View, label: string, href: string): WorkflowAction | undefined => (canOpen(allowedRoles) && view !== destination ? { label, href } : undefined);
   const flowStages: WorkflowStage[] = [
     {
-      title: "Job aktif dan jalur hasil",
+      title: "Job aktif dan keluaran hasil",
       owner: "PILT / PEMILIK JOB",
       icon: Activity,
       color: "sky",
       summary: "Job proyek atau retail masuk proses teknis setelah diaktifkan.",
-      result: jobsLoading ? "Memuat antrean…" : `${activeJobs.length} Job aktif · ${completedJobs} selesai/terminal · ${sampleJobCount} jalur LHU · ${noSampleJobCount} jalur LHS`,
-      next: "Tentukan kebutuhan sampel pada Job. Dengan sampel, laporan akhirnya LHU; tanpa sampel, proses langsung menuju LHS.",
+      result: jobsLoading ? "Memuat antrean…" : `${activeJobs.length} Job aktif · ${completedJobs} selesai/terminal · ${sampleJobCount} keluaran LHU · ${noSampleJobCount} keluaran non-LHU`,
+      next: "Keluaran mengikuti kategori Job dan jawaban sampel. Kombinasi yang belum memiliki aturan tetap berstatus belum ditetapkan sampai dipilih.",
     },
     {
       title: "Penerimaan perconto",
@@ -454,16 +468,16 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
       color: "sky",
       summary: "PILT mencatat jenis, jumlah, satuan, kondisi, dan tanggal perconto diterima.",
       result: jobsLoading ? "Memuat antrean…" : `${waitingSample.length} Job pada antrean PILT`,
-      next: "Tahap ini hanya berlaku untuk Job dengan sampel. Job tanpa sampel melewati penerimaan perconto dan tetap memakai alur LHS.",
+      next: "Tahap ini hanya berlaku jika Job memang memakai sampel. Kategori Kalibrasi, Kajian, dan Tenaga Ahli melewati tahap perconto.",
     },
     {
       title: "Pembagian tugas",
       owner: "PJU ADMIN / LABORATORIUM",
       icon: UsersRound,
       color: "violet",
-      summary: "Untuk Job dengan sampel, buat tugas Analis dan rencanakan perconto. Job tanpa sampel melewati tahap ini dan langsung ke LHS.",
+      summary: "Untuk Job yang memakai sampel, buat tugas Analis dan rencanakan perconto. Keluaran selain LHU mengikuti alur dokumen langsung ke Koordinator.",
       result: jobsLoading ? "Memuat antrean…" : `${waitingDistribution.length} Job siap dibagikan`,
-      next: "Untuk jalur LHU, rencana mencadangkan jumlah perconto sebelum serah-terima. Job tanpa sampel langsung masuk ke penyusunan LHS.",
+      next: "Rencana perconto mencadangkan jumlah sebelum serah-terima fisik. Job tanpa kebutuhan sampel melewati tahap ini.",
     },
     {
       title: "Serah perconto ke Lab",
@@ -488,7 +502,7 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
       owner: "ANALIS",
       icon: Beaker,
       color: "violet",
-      summary: "Khusus jalur LHU: Analis mengerjakan tugas dan mencatat jumlah aktual sebelum mengirim hasil. Jalur LHS tanpa sampel melewati tahap ini.",
+      summary: "Job dengan sampel: Analis mengerjakan tugas dan mencatat jumlah aktual. Keluaran non-LHU melewati pemeriksaan tugas Analis.",
       result: jobsLoading ? "Memuat antrean…" : `${analystActiveTaskCount} tugas aktif`,
       next: "Jumlah aktual harus sesuai satuan dan tidak melebihi jumlah yang ditugaskan atau diterima. Hasil diteruskan ke Laboratorium.",
     },
@@ -497,25 +511,25 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
       owner: "LABORATORIUM",
       icon: ClipboardCheck,
       color: "indigo",
-      summary: "Khusus jalur LHU: Laboratorium memeriksa hasil tiap tugas Analis. Jalur LHS tanpa sampel tidak menunggu persetujuan tugas Analis.",
+      summary: "Khusus LHU: Laboratorium memeriksa hasil tiap tugas Analis. Sertifikat dan laporan non-LHU tidak menunggu persetujuan tugas Analis.",
       result: jobsLoading ? "Memuat antrean…" : `${labReviewTaskCount} hasil menunggu pemeriksaan`,
-      next: "Khusus LHU: setelah semua tugas disetujui, Job masuk antrean penyusunan laporan. Job tanpa sampel langsung menuju LHS.",
+      next: "Setelah semua tugas aktif disetujui, LHU siap disusun. Keluaran non-LHU dapat diajukan tanpa gerbang tugas Analis.",
     },
     {
-      title: "Penyusunan LHU / LHS",
+      title: "Penyusunan dokumen hasil",
       owner: "LABORATORIUM",
       icon: FileText,
       color: "indigo",
-      summary: "LHU menunggu seluruh hasil tugas disetujui. Untuk Job tanpa sampel, Laboratorium dapat langsung menyusun LHS.",
+      summary: "LHU menunggu seluruh hasil tugas disetujui. Keluaran lain mengikuti jenis dokumen yang ditetapkan pada Job.",
       result: jobsLoading ? "Memuat antrean…" : `${readyReport.length} Job siap dibuatkan laporan`,
-      next: "LHU melewati Ketua Kelompok lalu Koordinator. LHS langsung masuk ke Koordinator; Kepala Balai dilewati saat ini.",
+      next: "LHU melewati checkpoint Ketua Kelompok lalu Koordinator. Dokumen hasil lainnya masuk langsung ke Koordinator.",
     },
     {
       title: "Verifikasi laporan final",
-      owner: "LHU: KETUA KELOMPOK → KOORDINATOR · LHS: KOORDINATOR",
+      owner: "LHU: KETUA KELOMPOK → KOORDINATOR · DOKUMEN LAIN: KOORDINATOR",
       icon: ShieldCheck,
       color: "emerald",
-      summary: "LHU melewati checkpoint Ketua Kelompok lalu Koordinator. LHS diajukan langsung ke Koordinator. Kepala Balai tetap dilewati sesuai keputusan saat ini.",
+      summary: "LHU melewati checkpoint Ketua Kelompok lalu Koordinator. Sertifikat kalibrasi, LHS, dan dokumen Tenaga Ahli diajukan langsung ke Koordinator.",
       result: jobsLoading ? "Memuat antrean…" : `${waitingVerification.length} laporan menunggu role aktif`,
       next: "Setelah verifikasi Koordinator, laporan menjadi bukti hasil final. Persetujuan L2 Pimpinan tidak digunakan pada alur saat ini.",
     },
@@ -528,7 +542,7 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
     flowAction(["laboratorium"], "lab-perconto", "Terima / distribusi perconto", "/dashboard/pengujian/laboratorium/perconto"),
     flowAction(["analis"], "analis", "Buka tugas Analis", "/dashboard/pengujian/tugas-analis"),
     flowAction(["laboratorium"], "laboratorium", "Periksa hasil Analis", "/dashboard/pengujian/laboratorium"),
-    flowAction(["laboratorium"], "laporan", "Susun LHU / LHS", "/dashboard/pengujian/laboratorium/laporan"),
+    flowAction(["laboratorium"], "laporan", "Susun dokumen hasil", "/dashboard/pengujian/laboratorium/laporan"),
     flowAction(["ketua_kelompok", "koordinator"], "verifikasi", "Buka verifikasi", "/dashboard/pengujian/verifikasi"),
   ];
   const initialFlowStage: Record<View, number> = {
@@ -618,7 +632,7 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
   const heading: Record<View, { title: string; description: string; icon: any }> = {
     dashboard: {
       title: "Alur Pengujian Job",
-      description: "Pantau pekerjaan teknis RO biasa dan RO retail dari penerimaan sampel hingga LHU/LHS terverifikasi.",
+      description: "Pantau pekerjaan teknis proyek dan Retail dari alur sampel hingga dokumen hasil diverifikasi.",
       icon: Activity,
     },
     sampel: {
@@ -628,7 +642,7 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
     },
     pembagian: {
       title: "Pembagian Job ke Analis",
-      description: "Buat tugas Analis untuk Job dengan sampel. Job tanpa sampel melewati pembagian Analis dan masuk ke penyusunan LHS.",
+      description: "Buat tugas Analis untuk Job dengan keluaran LHU. Keluaran lain melewati penugasan Analis.",
       icon: UsersRound,
     },
     "serah-lab": {
@@ -652,13 +666,13 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
       icon: FlaskConical,
     },
     laporan: {
-      title: "Penyusunan LHU / LHS",
-      description: "Susun LHU setelah seluruh hasil tugas Analis disetujui; susun LHS langsung untuk Job tanpa sampel.",
+      title: "Penyusunan dokumen hasil",
+      description: "Susun dokumen sesuai keluaran Job. LHU menunggu seluruh hasil tugas Analis disetujui.",
       icon: FileText,
     },
     verifikasi: {
-      title: "Verifikasi LHU / LHS",
-      description: "LHU melewati checkpoint Ketua Kelompok lalu Koordinator; LHS langsung ke Koordinator. Persetujuan Kepala Balai/Pimpinan dilewati saat ini.",
+      title: "Verifikasi dokumen hasil",
+      description: "LHU melewati checkpoint Ketua Kelompok lalu Koordinator; dokumen lainnya langsung ke Koordinator. Persetujuan Kepala Balai/Pimpinan dilewati saat ini.",
       icon: ShieldCheck,
     },
     detail: {
@@ -694,8 +708,7 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
       label: "Jalur laporan",
       options: [
         { label: "Semua jalur", value: "__all" },
-        { label: "LHU · dengan sampel", value: "LHU" },
-        { label: "LHS · tanpa sampel", value: "LHS" },
+        ...jobOutputOptions.map((item) => ({ label: item.label, value: item.value })),
       ],
     },
     {
@@ -703,7 +716,7 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
       label: "Status",
       options: [
         { label: "Semua status", value: "__all" },
-        ...["BELUM_DIMULAI", "DALAM_PENGUJIAN", "MENUNGGU_VERIFIKASI_HASIL", "SELESAI_TEKNIS", "PERMOHONAN_DITERIMA", "PERCONTO_DITERIMA", "PENGUJIAN", "LHU_TERBIT", "SIAP_DITAGIH", "INVOICE_DITERBITKAN", "LUNAS", "SELESAI", "DIBATALKAN", "DITUGASKAN", "DALAM_ANALISIS", "MENUNGGU_PEMERIKSAAN_LAB", "DISETUJUI_LAB", "DITARIK", "MENUNGGU_PENERIMAAN", "DITERIMA", "DITERIMA_SEBAGIAN", "DITOLAK", "PERLU_PERBAIKAN", "SIAP_DISUSUN_LHS", "BELUM_DIAJUKAN", "PERLU_REVISI", "MENUNGGU_KETUA_KELOMPOK", "MENUNGGU_L1", "FINAL_VERIFIED"].map((value) => ({
+        ...["BELUM_DIMULAI", "DALAM_PENGUJIAN", "MENUNGGU_VERIFIKASI_HASIL", "SELESAI_TEKNIS", "PERMOHONAN_DITERIMA", "PERCONTO_DITERIMA", "PENGUJIAN", "LHU_TERBIT", "SIAP_DITAGIH", "INVOICE_DITERBITKAN", "LUNAS", "SELESAI", "DIBATALKAN", "DITUGASKAN", "DALAM_ANALISIS", "MENUNGGU_PEMERIKSAAN_LAB", "DISETUJUI_LAB", "DITARIK", "MENUNGGU_PENERIMAAN", "DITERIMA", "DITERIMA_SEBAGIAN", "DITOLAK", "PERLU_PERBAIKAN", "SIAP_DISUSUN_HASIL", "BELUM_DIAJUKAN", "PERLU_REVISI", "MENUNGGU_KETUA_KELOMPOK", "MENUNGGU_L1", "FINAL_VERIFIED"].map((value) => ({
           label: statusLabel(value),
           value,
         })),
@@ -758,7 +771,7 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
                 : view === "laboratorium"
                   ? statusLabel(row.task?.status ?? "MENUNGGU_PEMERIKSAAN_LAB")
                   : view === "laporan"
-                    ? `Siap menyusun ${row.job.jenis_bukti_hasil ?? "laporan"}`
+                    ? `Siap menyusun ${jobOutputLabel(outputOfJob(row.job))}`
                     : view === "verifikasi"
                       ? `${row.job.laporan_terakhir?.nomor_laporan ?? row.job.laporan_terakhir?.jenis_laporan ?? "Laporan"} · ${statusLabel(row.job.laporan_terakhir?.status)}`
                       : view === "pembagian"
@@ -828,7 +841,7 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
                 </div>
                 <div className="mt-4 flex flex-wrap items-center gap-2">
                   <span className="inline-flex items-center rounded-full border border-violet-200 bg-violet-50 px-3 py-1 text-xs font-semibold text-violet-800">
-                    Jalur hasil: {selectedJob.ada_sampel == null ? "Belum ditentukan" : selectedJob.ada_sampel ? "Dengan sampel · LHU" : "Tanpa sampel · LHS"}
+                    Jalur hasil: {jobOutputLabel(outputOfJob(selectedJob))}{jobNeedsSampleAnswer(selectedJob.kategori_job) ? ` · ${selectedJob.ada_sampel == null ? "kebutuhan sampel belum dijawab" : selectedJob.ada_sampel ? "dengan sampel" : "tanpa sampel"}` : " · sampel tidak ditanyakan"}
                   </span>
                   {selectedJob.kategori_job && <span className="rounded-full border border-slate-200 bg-white/80 px-3 py-1 text-xs font-medium text-slate-700">{categoryJobLabel(selectedJob.kategori_job)}</span>}
                   {selectedJob.status_proyek && <StatusBadge status={selectedJob.status_proyek} label={`Proyek · ${statusLabel(selectedJob.status_proyek)}`} />}
@@ -906,7 +919,7 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
           initialActiveStage={initialFlowStage[view]}
           compact
           compactGridClassName="grid-cols-1 sm:grid-cols-2 xl:grid-cols-4"
-          footerNote="Dengan sampel: PILT mencatat perconto → PJU/Laboratorium membagikan tugas dan merencanakan jumlah perconto per Job → PJU/Ketua menyerahkan jumlah fisik ke Laboratorium → Laboratorium mengonfirmasi lalu membagikan ke Analis → hasil menjadi LHU. Tanpa sampel: tahap perconto dilewati dan hasil menjadi LHS."
+          footerNote="Job dengan sampel mengikuti penerimaan perconto, pembagian tugas, serah-terima ke Laboratorium, distribusi ke Analis, lalu LHU. Keluaran lain mengikuti jenis dokumen pada Job dan diajukan langsung ke Koordinator; kategori yang belum dipastikan tidak ditebak sistem."
         />
       )}
 
@@ -1079,8 +1092,11 @@ function DashboardSummary({ jobs, loading, role }: { jobs: Job[]; loading: boole
       icon: PackageCheck,
     },
     {
-      title: "Siap disusun LHU / LHS",
-      value: active.filter((job) => job.proses?.status === "SIAP_PENERBITAN_LAPORAN" && ["BELUM_DIAJUKAN", "PERLU_REVISI"].includes(reportStatus(job))).length,
+      title: "Siap disusun dokumen hasil",
+      value: active.filter((job) => {
+        const output = outputOfJob(job);
+        return Boolean(output && ["BELUM_DIAJUKAN", "PERLU_REVISI"].includes(reportStatus(job)) && isInTechnicalStage(job) && (output !== "LHU" || job.proses?.status === "SIAP_PENERBITAN_LAPORAN"));
+      }).length,
       href: "/dashboard/pengujian/laboratorium/laporan",
       roles: ["superadmin", "laboratorium"],
       icon: FileText,
@@ -1174,6 +1190,9 @@ function JobCard({
   const allTasks: AnyRow[] = job.proses?.tugas ?? [];
   const tasks = focusTaskId ? allTasks.filter((task) => task.id === focusTaskId) : allTasks;
   const latest = job.laporan_terakhir;
+  const expectedOutput = outputOfJob(job);
+  const reportAuthorRole = expectedOutput === "LHU" || expectedOutput === "SERTIFIKAT_KALIBRASI" ? "laboratorium" : "ketua_kelompok";
+  const canAuthorReport = currentUserRole === "superadmin" || currentUserRole === reportAuthorRole;
   const reportNumber = latest?.status === "PERLU_REVISI"
     ? latest.nomor_laporan
     : reportNumberPreview(job);
@@ -1218,9 +1237,9 @@ function JobCard({
         uploadHrisFile(path, reportFile, {
           tanggal_laporan: reportDate,
         }),
-      job.ada_sampel === false
-        ? "Draft LHS diajukan langsung ke Koordinator untuk verifikasi."
-        : "Draf LHU diajukan ke Ketua Kelompok untuk checkpoint.",
+      expectedOutput === "LHU"
+        ? "Draf LHU diajukan ke Ketua Kelompok untuk checkpoint."
+        : `Dokumen ${jobOutputLabel(expectedOutput)} diajukan langsung ke Koordinator untuk verifikasi.`,
     );
   }
 
@@ -1228,8 +1247,8 @@ function JobCard({
   const showLabHandoff = view === "serah-lab";
   const showAnalystTasks = view === "analis";
   const showLabTasks = ["lab-perconto", "laboratorium", "laporan"].includes(view);
-  const reportReady = job.ada_sampel === false || job.proses?.status === "SIAP_PENERBITAN_LAPORAN";
-  const showReportForm = canMutateJob && view === "laporan" && reportReady && ["BELUM_DIAJUKAN", "PERLU_REVISI"].includes(reportStatus(job));
+  const reportReady = Boolean(expectedOutput && (expectedOutput !== "LHU" || job.proses?.status === "SIAP_PENERBITAN_LAPORAN"));
+  const showReportForm = canMutateJob && canAuthorReport && view === "laporan" && reportReady && ["BELUM_DIAJUKAN", "PERLU_REVISI"].includes(reportStatus(job));
   const showVerification = view === "verifikasi";
 
   return (
@@ -1241,7 +1260,7 @@ function JobCard({
               {job.nomor_job} · {jobTitle(job)}
             </h2>
             <span className="rounded-full bg-muted px-2.5 py-1 text-xs">{sourceLabel(job)}</span>
-            <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">{job.jenis_bukti_hasil ?? "Jenis bukti belum ditentukan"}</span>
+            <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">{jobOutputLabel(expectedOutput)}</span>
           </div>
           <p className="mt-2 text-sm text-muted-foreground">
             {job.nama_proyek ? `${job.nama_proyek} · ` : ""}
@@ -1259,9 +1278,9 @@ function JobCard({
         <StatusInfo label="Tahap Job" status={job.status_pelaksanaan} />
         <Info
           label="Penerimaan sampel"
-          value={job.ada_sampel == null ? "Jalur sampel belum ditentukan" : job.ada_sampel ? (sampleReceived(job) ? `Diterima · ${job.perconto_list?.length ?? 1} perconto` : "Belum diterima") : "Tidak memakai sampel"}
+          value={!jobNeedsSampleAnswer(job.kategori_job) ? "Tidak ditanyakan untuk kategori ini" : job.ada_sampel == null ? "Belum dijawab" : job.ada_sampel ? (sampleReceived(job) ? `Diterima · ${job.perconto_list?.length ?? 1} perconto` : "Belum diterima") : "Tidak memakai sampel"}
         />
-        <Info label="Penugasan Analis" value={job.ada_sampel === false ? "Tidak diperlukan · jalur LHS" : `${tasks.filter((task) => task.status !== "DITARIK").length} aktif · ${tasks.filter((task) => task.status === "DISETUJUI_LAB").length} disetujui${tasks.some((task) => task.status === "DITARIK") ? ` · ${tasks.filter((task) => task.status === "DITARIK").length} ditarik` : ""}`} />
+        <Info label="Penugasan Analis" value={expectedOutput !== "LHU" ? "Tidak diperlukan untuk keluaran ini" : `${tasks.filter((task) => task.status !== "DITARIK").length} aktif · ${tasks.filter((task) => task.status === "DISETUJUI_LAB").length} disetujui${tasks.some((task) => task.status === "DITARIK") ? ` · ${tasks.filter((task) => task.status === "DITARIK").length} ditarik` : ""}`} />
         <StatusInfo label="Laporan terakhir" status={latest?.status ?? "BELUM_DIAJUKAN"} />
       </div>}
 
@@ -1269,17 +1288,15 @@ function JobCard({
         <div className="mt-5 space-y-4">
           {!canMutateJob ? (
             <p className="rounded-lg border bg-muted/30 p-3 text-sm text-muted-foreground">Job sudah melewati tahap teknis aktif. Form pembagian dikunci; riwayat tugas dan alokasi tetap dapat ditinjau.</p>
-          ) : job.ada_sampel == null ? (
-            <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Pilihan penggunaan sampel belum ditentukan. Lengkapi data Job terlebih dahulu agar jalur LHU atau LHS dapat dipastikan.</p>
-          ) : job.ada_sampel && !sampleReceived(job) ? (
+          ) : jobNeedsSampleAnswer(job.kategori_job) && job.ada_sampel == null ? (
+            <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Jawaban penggunaan sampel belum dicatat. Lengkapi data Job sebelum memprosesnya.</p>
+          ) : job.ada_sampel === true && !sampleReceived(job) ? (
             <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Pembagian belum dapat dilakukan. PILT perlu mencatat penerimaan sampel terlebih dahulu.</p>
-          ) : job.ada_sampel === false ? (
+          ) : expectedOutput !== "LHU" ? (
             <div className="rounded-xl border border-sky-200 bg-sky-50 p-4">
-              <p className="font-semibold text-sky-950">Job tanpa sampel · jalur LHS</p>
-              <p className="mt-1 text-sm leading-6 text-sky-900">Sesuai alur LHS, Job ini tidak perlu dibagikan ke Analis atau diberi target jumlah perconto. Laboratorium menyusun laporan langsung dari antrean LHS.</p>
-              <Link href={jobDetailHref(job, "laporan", viewPaths.laporan)} className="mt-3 inline-flex items-center gap-2 rounded-lg border border-sky-300 bg-white px-3 py-2 text-sm font-semibold text-sky-900 hover:bg-sky-100">
-                Buka penyusunan LHS <ArrowRight className="h-4 w-4" />
-              </Link>
+              <p className="font-semibold text-sky-950">Keluaran: {jobOutputLabel(expectedOutput)}</p>
+              <p className="mt-1 text-sm leading-6 text-sky-900">Keluaran ini tidak memerlukan penugasan Analis pada tahap ini. Ketua Kelompok menyusun LHS atau laporan Tenaga Ahli; Laboratorium menyusun sertifikat kalibrasi. Dokumen hasil diajukan ke Koordinator setelah pekerjaan teknis siap.</p>
+              {expectedOutput ? <Link href={jobDetailHref(job, "laporan", viewPaths.laporan)} className="mt-3 inline-flex items-center gap-2 rounded-lg border border-sky-300 bg-white px-3 py-2 text-sm font-semibold text-sky-900 hover:bg-sky-100">Buka penyusunan dokumen hasil <ArrowRight className="h-4 w-4" /></Link> : <p className="mt-2 text-sm text-amber-800">Keluaran belum ditetapkan. Tentukan dari data Job sebelum mengajukan hasil.</p>}
               {tasks.length > 0 && (
                 <details className="mt-4 rounded-lg border border-sky-200 bg-white p-3">
                   <summary className="cursor-pointer text-sm font-medium">Riwayat tugas lama ({tasks.length})</summary>
@@ -1341,10 +1358,10 @@ function JobCard({
               </div>
             </form>
           )}
-          {job.ada_sampel && (
+          {job.ada_sampel === true && (
             <PercontoAllocationPlan job={job} busy={busy} execute={execute} readOnly={!canMutateJob} />
           )}
-          {job.ada_sampel !== false && (
+          {job.ada_sampel === true && (
             <TaskList
               tasks={tasks}
               requiresSample={Boolean(job.ada_sampel)}
@@ -1353,7 +1370,7 @@ function JobCard({
               execute={execute}
             />
           )}
-          {job.ada_sampel && tasks.some((task) => task.status !== "DITARIK") && (
+          {job.ada_sampel === true && tasks.some((task) => task.status !== "DITARIK") && (
             <PjuLabHandoff job={job} busy={busy} execute={execute} readOnly={!canMutateJob} />
           )}
         </div>
@@ -1367,10 +1384,10 @@ function JobCard({
 
       {showAnalystTasks && (
         <div className="mt-5 space-y-3">
-          {job.ada_sampel === false ? (
+          {expectedOutput !== "LHU" ? (
             <div className="rounded-xl border border-sky-200 bg-sky-50 p-4 text-sm text-sky-950">
-              <p className="font-semibold">Job ini memakai jalur LHS tanpa sampel.</p>
-              <p className="mt-1">Tugas Analis bukan bagian dari alur LHS. Tugas lama tetap tersimpan sebagai riwayat dan tidak dapat dilanjutkan.</p>
+              <p className="font-semibold">Penugasan Analis tidak diperlukan untuk {jobOutputLabel(expectedOutput)}.</p>
+              <p className="mt-1">Tugas historis tetap tersimpan; keluaran ini tidak menunggu hasil tugas Analis.</p>
               {tasks.length > 0 && (
                 <details className="mt-3 rounded-lg border border-sky-200 bg-white p-3">
                   <summary className="cursor-pointer font-medium">Riwayat tugas lama ({tasks.length})</summary>
@@ -1392,18 +1409,18 @@ function JobCard({
       {showLabTasks && (
         <div className="mt-5 space-y-4">
           {view === "lab-perconto" && (job.proses?.serah_terima_lab_list ?? []).map((handoff: AnyRow) => <LabHandoffCard key={handoff.id} handoff={handoff} busy={busy} execute={execute} readOnly={!canMutateJob} />)}
-          {view === "lab-perconto" &&
-            tasks.filter((task) => (task.status === "DITUGASKAN" || (task.distribusi_perconto_list ?? []).length > 0) && Boolean(job.ada_sampel)).map((task) => <PercontoDispatch key={task.id} task={task} handoffs={job.proses?.serah_terima_lab_list ?? []} busy={busy} execute={execute} readOnly={!canMutateJob} />)}
-          {view === "laboratorium" && job.ada_sampel !== false && tasks.filter((task) => Boolean(task.hasil) || ["MENUNGGU_PEMERIKSAAN_LAB", "DISETUJUI_LAB", "PERLU_PERBAIKAN"].includes(task.status)).map((task) => <LabTaskReview key={task.id} task={task} busy={busy} execute={execute} readOnly={!canMutateJob || task.status !== "MENUNGGU_PEMERIKSAAN_LAB"} />)}
-          {view === "laboratorium" && job.ada_sampel === false && tasks.length > 0 && <p className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-950">Riwayat tugas Analis lama tidak menjadi prasyarat LHS dan tidak menunggu pemeriksaan Laboratorium.</p>}
+          {view === "lab-perconto" && expectedOutput === "LHU" &&
+            tasks.filter((task) => (task.status === "DITUGASKAN" || (task.distribusi_perconto_list ?? []).length > 0) && job.ada_sampel === true).map((task) => <PercontoDispatch key={task.id} task={task} handoffs={job.proses?.serah_terima_lab_list ?? []} busy={busy} execute={execute} readOnly={!canMutateJob} />)}
+          {view === "laboratorium" && expectedOutput === "LHU" && tasks.filter((task) => Boolean(task.hasil) || ["MENUNGGU_PEMERIKSAAN_LAB", "DISETUJUI_LAB", "PERLU_PERBAIKAN"].includes(task.status)).map((task) => <LabTaskReview key={task.id} task={task} busy={busy} execute={execute} readOnly={!canMutateJob || task.status !== "MENUNGGU_PEMERIKSAAN_LAB"} />)}
+          {view === "laboratorium" && expectedOutput !== "LHU" && tasks.length > 0 && <p className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-950">Riwayat tugas Analis tidak menjadi prasyarat untuk {jobOutputLabel(expectedOutput)}.</p>}
           {showReportForm && (
             <form onSubmit={submitReport} className="grid grid-cols-1 gap-4 rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 md:grid-cols-2 xl:grid-cols-3">
               <div className="md:col-span-2 xl:col-span-3">
-                <h3 className="font-semibold">{job.ada_sampel === false ? "Job tanpa sampel · Susun LHS" : "Semua tugas disetujui · Susun LHU"}</h3>
-                <p className="mt-1 text-sm text-muted-foreground">{job.ada_sampel === false ? "Jalur LHS melewati penerimaan perconto dan pembagian tugas Analis. Setelah diunggah, LHS langsung masuk ke Koordinator untuk diverifikasi." : "Jalur LHU dilanjutkan setelah semua hasil tugas Analis disetujui Laboratorium, lalu masuk checkpoint Ketua Kelompok dan verifikasi Koordinator."} Verifikasi Kepala Balai/Pimpinan dilewati saat ini.</p>
+                <h3 className="font-semibold">Susun {jobOutputLabel(expectedOutput)}</h3>
+                <p className="mt-1 text-sm text-muted-foreground">{expectedOutput === "LHU" ? "Semua hasil tugas Analis telah disetujui Laboratorium. LHU selanjutnya masuk checkpoint Ketua Kelompok, lalu Koordinator." : `${jobOutputLabel(expectedOutput)} diajukan langsung ke Koordinator untuk verifikasi.`} Persetujuan Kepala Balai/Pimpinan dilewati saat ini.</p>
               </div>
               <label className="grid gap-1 text-sm">
-                Nomor {job.jenis_bukti_hasil} · dibuat otomatis
+                Nomor {expectedOutput} · dibuat otomatis
                 <Input readOnly value={reportNumber ?? "Nomor urut dibuat saat laporan diajukan"} className="h-10 bg-muted" />
                 <span className="text-xs leading-5 text-muted-foreground">{reportNumberHint}</span>
               </label>
@@ -1422,12 +1439,12 @@ function JobCard({
               <div className="flex items-end justify-end md:col-span-2 xl:col-span-3">
                 <Button type="submit" disabled={!reportFile || busy === `laporan:${job.id}`}>
                   <FileText className="mr-2 h-4 w-4" />
-                  Ajukan {job.jenis_bukti_hasil}
+                  Ajukan {expectedOutput}
                 </Button>
               </div>
             </form>
           )}
-          {view !== "lab-perconto" && job.ada_sampel !== false && tasks.length > 0 && <TaskList tasks={tasks} requiresSample={Boolean(job.ada_sampel)} />}
+          {view !== "lab-perconto" && expectedOutput === "LHU" && tasks.length > 0 && <TaskList tasks={tasks} requiresSample={Boolean(job.ada_sampel)} />}
         </div>
       )}
 
@@ -2830,10 +2847,10 @@ function JobDetail({ job }: { job: Job }) {
         </section>
       )}
 
-      {job.ada_sampel === false ? (
+      {outputOfJob(job) !== "LHU" ? (
         <section className="rounded-xl border border-sky-200 bg-sky-50/60 p-4">
-          <h3 className="font-semibold text-sky-950">Jalur LHS · tanpa perconto</h3>
-          <p className="mt-1 text-sm leading-6 text-sky-900">Job ini tidak menunggu penerimaan sampel, pembagian ke Analis, atau persetujuan hasil Analis. Laboratorium menyusun LHS langsung untuk diverifikasi Koordinator.</p>
+          <h3 className="font-semibold text-sky-950">Keluaran · {jobOutputLabel(outputOfJob(job))}</h3>
+          <p className="mt-1 text-sm leading-6 text-sky-900">Keluaran ini tidak menunggu pembagian atau pemeriksaan tugas Analis. Dokumen diajukan ke Koordinator setelah jenis keluaran ditetapkan dan pekerjaan teknis siap.</p>
           {tasks.length > 0 && (
             <details className="mt-3 rounded-lg border border-sky-200 bg-white p-3">
               <summary className="cursor-pointer text-sm font-medium">Riwayat tugas dari alur sebelumnya ({tasks.length})</summary>
@@ -2856,8 +2873,8 @@ function JobDetail({ job }: { job: Job }) {
 
       <section className="rounded-xl border p-4">
         <div className="mb-3">
-          <h3 className="font-semibold text-slate-950">{job.ada_sampel == null ? "LHU / LHS" : job.ada_sampel ? "LHU" : "LHS"} untuk Job ini</h3>
-          <p className="mt-1 text-xs text-muted-foreground">Laporan hasil menjadi bukti penyelesaian Job ini. LHU untuk Job dengan sampel; LHS untuk Job tanpa sampel.</p>
+          <h3 className="font-semibold text-slate-950">{jobOutputLabel(outputOfJob(job))} untuk Job ini</h3>
+          <p className="mt-1 text-xs text-muted-foreground">Jenis dokumen ditentukan dari kategori pekerjaan dan jawaban sampel. Jika aturan belum pasti, keluaran tetap belum ditetapkan.</p>
         </div>
         {latestReport ? (
           <article className="rounded-xl border border-sky-200 bg-sky-50/40 p-4">
@@ -2890,7 +2907,7 @@ function JobDetail({ job }: { job: Job }) {
               </ol>
             ) : <p className="mt-3 rounded-lg border border-dashed bg-white p-3 text-sm text-muted-foreground">Belum ada catatan verifikasi untuk versi ini.</p>}
           </article>
-        ) : <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">Belum ada LHU/LHS yang diajukan.</p>}
+        ) : <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">Belum ada dokumen hasil yang diajukan.</p>}
 
         {reportHistory.length > 1 && (
           <div className="mt-4">

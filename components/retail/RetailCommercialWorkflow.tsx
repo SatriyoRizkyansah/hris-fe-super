@@ -13,6 +13,7 @@ import { FilterCombobox } from "@/components/ui/filter-combobox";
 import { use_query } from "@/lib/api/use_query";
 import { requestHrisApi, uploadHrisFile, apiErrorMessage } from "@/lib/hris/api";
 import { formatRupiah } from "@/lib/hris/format";
+import { inferJobOutput, jobOutputLabel } from "@/lib/pengujian/job-workflow";
 
 type Row = Record<string, any>;
 type QuoteLine = { tarif_retail_id: string; metode_uji_id: string; tarif_disepakati: string; jumlah: string; catatan: string };
@@ -366,7 +367,7 @@ export function RetailCommercialWorkflow({ job, role, onChanged }: { job: Row; r
         </div>)}</div> : <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">Belum ada pembayaran dimuka yang dicatat.</p>}
       </section>
 
-      {paymentStatus === "LUNAS" && <Alert><AlertDescription>Uang muka telah lunas. PJU dapat memulai pekerjaan teknis. Setelah LHU/LHS final, Billing menerbitkan invoice yang langsung direkonsiliasi dengan penerimaan ini.</AlertDescription></Alert>}
+      {paymentStatus === "LUNAS" && <Alert><AlertDescription>Uang muka telah lunas. PJU dapat memulai pekerjaan teknis. Setelah {jobOutputLabel(job.jenis_bukti_hasil ?? inferJobOutput(job.kategori_job, job.ada_sampel))} final, Billing menerbitkan invoice yang direkonsiliasi dengan penerimaan ini.</AlertDescription></Alert>}
       {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
     </div>
   </section>

@@ -27,6 +27,7 @@ import { use_query } from "@/lib/api/use_query";
 import { apiErrorMessage, envelopeData, envelopeRows, requestHrisApi, unwrapEnvelope, uploadHrisFile } from "@/lib/hris/api";
 import { browserIdentity } from "@/lib/hris/identity";
 import { createClientId } from "@/lib/utils/client-id";
+import { inferJobOutput, jobNeedsSampleAnswer, jobWorkflowIsComplete, sampleForJobOutput } from "@/lib/pengujian/job-workflow";
 import type { JobDraft, JobMetadataField, KategoriJob, ProjectForm, RoDraft, TerminDraft } from "@/components/proyek/project-form.types";
 
 type Workflow = ProjectWorkflowAction;
@@ -62,7 +63,7 @@ const blankProjectForm = (): ProjectForm => ({
   total_margin: "",
 });
 const blankRevisionRo = (unitId = ""): RoDraft => ({ key: createClientId(), mak_id: "", id_unit_koordinator: unitId, plafon: 0, plafonText: "", detailMode: "later", no_kontrak: "", pj: "", unit_kolaborasi_ids: [] });
-const blankRevisionJob = (unitId = ""): JobDraft => ({ key: createClientId(), nama_job: "", kategori_job: "", ros: [blankRevisionRo(unitId)] });
+const blankRevisionJob = (unitId = ""): JobDraft => ({ key: createClientId(), nama_job: "", kategori_job: "", ada_sampel: null, jenis_bukti_hasil: null, ros: [blankRevisionRo(unitId)] });
 const blankRevisionTerm = (percentage = ""): TerminDraft => ({ key: createClientId(), nomor_termin: 1, persentase: Number(percentage) || 0, persentaseText: percentage });
 const normalizeUnitId = (value: unknown) =>
   String(value ?? "")
@@ -222,6 +223,7 @@ export default function ProyekDetailClientPage({ id }: { id: string }) {
       (job) =>
         job.nama_job.trim() &&
         job.kategori_job &&
+        jobWorkflowIsComplete(job.kategori_job, job.ada_sampel, job.jenis_bukti_hasil) &&
         job.nomor_job &&
         (job.id || job.nomor_job_reservasi_id) &&
         job.ros.length > 0 &&
@@ -329,7 +331,23 @@ export default function ProyekDetailClientPage({ id }: { id: string }) {
     );
   }
   function updateRevisionJob(key: string, field: JobMetadataField, value: string) {
-    setRevisionJobs((current) => current.map((job) => (job.key === key ? { ...job, [field]: value } : job)));
+    setRevisionJobs((current) => current.map((job) => {
+      if (job.key !== key) return job;
+      if (field === "kategori_job") {
+        const category = value as KategoriJob;
+        const sample = jobNeedsSampleAnswer(category) && job.kategori_job === category ? job.ada_sampel : null;
+        return { ...job, kategori_job: category, ada_sampel: sample, jenis_bukti_hasil: inferJobOutput(category, sample) };
+      }
+      if (field === "ada_sampel") {
+        const sample = value === "" ? null : value === "true";
+        return { ...job, ada_sampel: sample, jenis_bukti_hasil: inferJobOutput(job.kategori_job, sample) };
+      }
+      if (field === "jenis_bukti_hasil") {
+        const output = (value || null) as JobDraft["jenis_bukti_hasil"];
+        return { ...job, jenis_bukti_hasil: output, ada_sampel: job.kategori_job === "SPECIAL_CASE" ? sampleForJobOutput(job.kategori_job, output) ?? null : job.ada_sampel };
+      }
+      return { ...job, [field]: value };
+    }));
   }
   function addRevisionJob() {
     setRevisionJobs((current) => [...current, blankRevisionJob(revisionLeadUnitId)]);
@@ -433,6 +451,8 @@ export default function ProyekDetailClientPage({ id }: { id: string }) {
             ...(!job.id && job.nomor_job_reservasi_id ? { nomor_job_reservasi_id: job.nomor_job_reservasi_id } : {}),
             nama_job: job.nama_job.trim(),
             kategori_job: job.kategori_job as KategoriJob,
+            ada_sampel: job.ada_sampel,
+            jenis_bukti_hasil: job.jenis_bukti_hasil || null,
             ro_list: job.ros.map((row) => ({
               ...(row.id ? { id: row.id } : {}),
               mak_id: row.mak_id,
@@ -547,6 +567,8 @@ export default function ProyekDetailClientPage({ id }: { id: string }) {
             nomor_job: job.id ? job.nomor_job : undefined,
             nama_job: job.nama_job ?? "",
             kategori_job: job.kategori_job ?? "",
+            ada_sampel: typeof job.ada_sampel === "boolean" ? job.ada_sampel : null,
+            jenis_bukti_hasil: job.jenis_bukti_hasil ?? null,
             ros: job.ro_list.map((row) => ({
               ...blankRevisionRo(lead),
               id: row.id,
