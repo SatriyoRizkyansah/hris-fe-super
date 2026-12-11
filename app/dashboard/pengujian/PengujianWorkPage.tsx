@@ -12,7 +12,7 @@ import { DocumentUploadField } from "@/components/common/DocumentUploadField";
 import { FilterCombobox } from "@/components/ui/filter-combobox";
 import { Input } from "@/components/ui/input";
 import { DataTable } from "@/components/table/DataTable";
-import { apiErrorMessage, requestHrisApi, uploadHrisFile } from "@/lib/hris/api";
+import { apiErrorMessage, requestHrisApi, requestHrisPdfPreview, uploadHrisFile } from "@/lib/hris/api";
 import { useCurrentUser } from "@/lib/api/hooks";
 import { SatuanSelect } from "@/lib/pengujian/satuan";
 import { WorkflowDiagram, type WorkflowAction, type WorkflowStage } from "@/components/common/WorkflowDiagram";
@@ -25,6 +25,7 @@ type Job = {
   sumber: "PROYEK" | "RETAIL";
   nomor_job: string;
   nama_job?: string | null;
+  nama_pekerjaan?: string | null;
   nama_proyek?: string | null;
   nama_pelanggan?: string | null;
   no_kontrak?: string | null;
@@ -64,15 +65,6 @@ type QueueTableRow = {
 
 const selectControlClass = "h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40";
 const textareaControlClass = "min-h-20 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm leading-5 outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40";
-
-function reportNumberPreview(job: Job) {
-  const jenisLaporan = outputOfJob(job);
-  const unitCode = job.unit?.kode_unit?.trim();
-  const programCode = job.unit?.program_nama?.trim() || "UNKNOWN";
-  const jobNumber = job.nomor_job?.trim();
-  if (job.sumber === "RETAIL" || !jenisLaporan || !unitCode || !jobNumber) return null;
-  return `${jenisLaporan}/${programCode.replace(/\//g, "-")}/JOB/${unitCode.replace(/\//g, "-")}/${jobNumber.replace(/\//g, "-")}`;
-}
 
 function outputOfJob(job: Pick<Job, "kategori_job" | "ada_sampel" | "jenis_bukti_hasil">): JenisBuktiHasilJob | null {
   return job.jenis_bukti_hasil ?? inferJobOutput(job.kategori_job, job.ada_sampel);
@@ -1163,6 +1155,15 @@ function JobCard({
   const [analisId, setAnalisId] = useState("");
   const [reportDate, setReportDate] = useState(dateToday());
   const [reportFile, setReportFile] = useState<File | null>(null);
+  const [reportVerifierId, setReportVerifierId] = useState("");
+  const [lhuPreviewUrl, setLhuPreviewUrl] = useState("");
+  const [lhuPreviewLoading, setLhuPreviewLoading] = useState(false);
+  const [lhuPreviewError, setLhuPreviewError] = useState("");
+  useEffect(() => {
+    return () => {
+      if (lhuPreviewUrl) URL.revokeObjectURL(lhuPreviewUrl);
+    };
+  }, [lhuPreviewUrl]);
   const methodQuery = useQuery({
     queryKey: ["master-pengujian", "METODE_UJI", "AKTIF"],
     enabled: view === "pembagian" && job.ada_sampel === true,
@@ -1193,17 +1194,42 @@ function JobCard({
   const expectedOutput = outputOfJob(job);
   const reportAuthorRole = expectedOutput === "LHU" || expectedOutput === "SERTIFIKAT_KALIBRASI" ? "laboratorium" : "ketua_kelompok";
   const canAuthorReport = currentUserRole === "superadmin" || currentUserRole === reportAuthorRole;
-  const reportNumber = latest?.status === "PERLU_REVISI"
-    ? latest.nomor_laporan
-    : reportNumberPreview(job);
+  const reportNumber = latest?.status === "PERLU_REVISI" ? latest.nomor_laporan : null;
   const reportNumberHint = latest?.status === "PERLU_REVISI"
     ? "Nomor yang sama dipertahankan untuk versi revisi laporan ini."
-    : reportNumber
-      ? "Kode program mengikuti data pada unit kerja. Jika belum tersedia, nomor memakai UNKNOWN."
-      : job.sumber === "RETAIL"
-        ? "Urutan nomor dibuat otomatis saat laporan diajukan. Kode program mengikuti unit kerja, atau UNKNOWN jika belum tersedia."
-        : "Nomor otomatis memerlukan kode unit dan nomor Job yang sudah ditetapkan.";
+    : "Nomor laporan dibuat otomatis saat LHU diajukan.";
+  const reportSamples: AnyRow[] = job.perconto_list ?? [];
+  const reportLabNames = [...new Set<string>((job.proses?.serah_terima_lab_list ?? [])
+    .filter((handoff: AnyRow) => handoff.status === "DITERIMA")
+    .map((handoff: AnyRow) => String(handoff.laboratorium?.nama ?? ""))
+    .filter(Boolean))].join(", ");
+  const approvedReportTasks = tasks.filter((task) => task.status === "DISETUJUI_LAB");
+  const reportIdentity = [
+    ["No. Order / Order Number", job.nomor_order_pilt || job.nomor_job],
+    ["Nomor PK / PO WO", job.no_kontrak || job.referensi_kontrak],
+    ["Satuan Kerja", job.unit?.nama_unit],
+    ["Kelompok / Group", job.unit?.program_nama],
+    ["Nama Pekerjaan / Job", job.nama_job || job.nama_pekerjaan || job.nama_proyek],
+    ["Pelanggan / Customer", job.nama_client || job.nama_pelanggan],
+    ["Nomor Surat Permintaan", job.nomor_surat_permohonan],
+    ["Tanggal Permintaan", job.tanggal_permohonan ? dateLabel(job.tanggal_permohonan) : null],
+    ["Lokasi Pengujian / Place of Testing", reportLabNames || null],
+  ];
   const canMutateJob = isInTechnicalStage(job) && !jobIsTerminal(job);
+  const reportVerifierQuery = useQuery({
+    queryKey: ["pengujian", "verifikator-koordinator", job.sumber, job.id],
+    enabled: view === "laporan" && expectedOutput === "LHU" && canAuthorReport,
+    queryFn: async () => requestHrisApi(`/api/pengujian/jobs/${job.sumber}/${job.id}/verifikator-koordinator`),
+  });
+  const reportVerifiers = rowsOf(reportVerifierQuery.data);
+  const reportVerifierOptions = [
+    { value: "", label: "Pilih Koordinator verifikator" },
+    ...reportVerifiers.map((person) => ({
+      value: String(person.id),
+      label: String(person.nama ?? "Koordinator"),
+      badges: [String(person.unit_kerja?.nama_unit ?? "")].filter(Boolean),
+    })),
+  ];
 
   async function assignTask(event: FormEvent) {
     event.preventDefault();
@@ -1229,18 +1255,40 @@ function JobCard({
 
   async function submitReport(event: FormEvent) {
     event.preventDefault();
-    if (!reportFile) return;
+    if (expectedOutput === "LHU" ? !reportVerifierId : !reportFile) return;
     const path = job.sumber === "PROYEK" ? `/api/proyek/jobs/${job.id}/bukti-hasil` : `/api/retail/jobs/${job.id}/bukti-hasil`;
     await execute(
       `laporan:${job.id}`,
-      () =>
-        uploadHrisFile(path, reportFile, {
-          tanggal_laporan: reportDate,
-        }),
+      () => expectedOutput === "LHU"
+        ? requestHrisApi(path, {
+            method: "POST",
+            body: JSON.stringify({ tanggal_laporan: reportDate, verifikator_koordinator_id: reportVerifierId }),
+          })
+        : uploadHrisFile(path, reportFile!, { tanggal_laporan: reportDate }),
       expectedOutput === "LHU"
         ? "Draf LHU diajukan ke Ketua Kelompok untuk checkpoint."
         : `Dokumen ${jobOutputLabel(expectedOutput)} diajukan langsung ke Koordinator untuk verifikasi.`,
     );
+  }
+
+  async function previewLhu() {
+    if (!reportDate || !reportVerifierId) return;
+    setLhuPreviewLoading(true);
+    setLhuPreviewError("");
+    try {
+      const path = job.sumber === "PROYEK"
+        ? "/api/proyek/jobs/" + job.id + "/bukti-hasil/preview"
+        : "/api/retail/jobs/" + job.id + "/bukti-hasil/preview";
+      const blob = await requestHrisPdfPreview(path, {
+        tanggal_laporan: reportDate,
+        verifikator_koordinator_id: reportVerifierId,
+      });
+      setLhuPreviewUrl(URL.createObjectURL(blob));
+    } catch (error) {
+      setLhuPreviewError(apiErrorMessage(error, "Pratinjau PDF LHU gagal dibuat."));
+    } finally {
+      setLhuPreviewLoading(false);
+    }
   }
 
   const showAssignmentForm = view === "pembagian";
@@ -1419,29 +1467,123 @@ function JobCard({
                 <h3 className="font-semibold">Susun {jobOutputLabel(expectedOutput)}</h3>
                 <p className="mt-1 text-sm text-muted-foreground">{expectedOutput === "LHU" ? "Semua hasil tugas Analis telah disetujui Laboratorium. LHU selanjutnya masuk checkpoint Ketua Kelompok, lalu Koordinator." : `${jobOutputLabel(expectedOutput)} diajukan langsung ke Koordinator untuk verifikasi.`} Persetujuan Kepala Balai/Pimpinan dilewati saat ini.</p>
               </div>
+              {expectedOutput === "LHU" && (
+                <section className="rounded-xl border bg-white p-3 md:col-span-2 xl:col-span-3">
+                  <div>
+                    <h4 className="font-semibold">Data LHU dari Job</h4>
+                    <p className="mt-1 text-xs text-muted-foreground">Identitas order, pelanggan, perconto, dan hasil Analis akan terisi otomatis dari data yang sudah dicatat.</p>
+                  </div>
+                  <dl className="mt-3 grid gap-x-5 gap-y-3 sm:grid-cols-2 xl:grid-cols-3">
+                    {reportIdentity.map(([label, value]) => (
+                      <div key={label} className="min-w-0 border-b pb-2">
+                        <dt className="text-[11px] text-muted-foreground">{label}</dt>
+                        <dd className="mt-1 break-words text-sm font-medium">{String(value ?? "Belum tersedia")}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                  <p className="mt-2 text-xs text-muted-foreground">Alamat, telepon, dan faks pelanggan diambil dari Master Client bila tersedia. Data yang tidak tercatat akan tampil kosong pada PDF.</p>
+                  <details className="mt-3 rounded-lg border bg-slate-50/70 p-3">
+                    <summary className="cursor-pointer text-sm font-medium">Periksa perconto dan hasil Analis ({reportSamples.length} perconto · {approvedReportTasks.length} tugas disetujui)</summary>
+                    <div className="mt-3 space-y-4">
+                      <div>
+                        <h5 className="text-xs font-semibold uppercase tracking-wide text-slate-600">Perconto</h5>
+                        {reportSamples.length ? (
+                          <div className="mt-2 divide-y rounded-lg border bg-white">
+                            {reportSamples.map((sample: AnyRow) => (
+                              <div key={sample.id ?? sample.nomor_perconto} className="flex flex-wrap justify-between gap-2 px-3 py-2 text-xs">
+                                <span className="font-medium">{sample.nomor_perconto} · {sample.sifat_perconto}</span>
+                                <span className="text-muted-foreground">{sample.jumlah} {sample.satuan} · diterima {dateLabel(sample.tanggal_diterima)}</span>
+                              </div>
+                            ))}
+                          </div>
+                        ) : <p className="mt-2 text-xs text-muted-foreground">Daftar perconto akan diambil dari penerimaan Job.</p>}
+                      </div>
+                      <div>
+                        <h5 className="text-xs font-semibold uppercase tracking-wide text-slate-600">Hasil tugas Analis</h5>
+                        {approvedReportTasks.length ? (
+                          <div className="mt-2 divide-y rounded-lg border bg-white">
+                            {approvedReportTasks.map((task: AnyRow) => (
+                              <div key={task.id} className="grid gap-1 px-3 py-2 text-xs sm:grid-cols-2">
+                                <span className="font-medium">{task.nama_tugas} · {task.analis?.nama ?? "Analis"}</span>
+                                <span className="text-muted-foreground">{[task.parameter_uji, task.metode_uji].filter(Boolean).join(" · ") || "Metode belum dicatat"}</span>
+                                <span className="sm:col-span-2">{task.hasil || "Hasil belum dicatat"}</span>
+                              </div>
+                            ))}
+                          </div>
+                        ) : <p className="mt-2 text-xs text-muted-foreground">Hasil yang sudah disetujui Laboratorium akan muncul di sini.</p>}
+                      </div>
+                    </div>
+                  </details>
+                </section>
+              )}
               <label className="grid gap-1 text-sm">
-                Nomor {expectedOutput} · dibuat otomatis
-                <Input readOnly value={reportNumber ?? "Nomor urut dibuat saat laporan diajukan"} className="h-10 bg-muted" />
+                Nomor Laporan (LHU) / Report Number
+                <Input readOnly value={reportNumber ?? "Dibuat saat disimpan."} className="h-10 bg-muted" />
                 <span className="text-xs leading-5 text-muted-foreground">{reportNumberHint}</span>
               </label>
               <label className="grid gap-1 text-sm">
-                Tanggal laporan *
-                <Input required type="date" value={reportDate} onChange={(event) => setReportDate(event.target.value)} className="h-10" />
+                Tanggal Penerbitan / Date of Issued *
+                <Input required type="date" value={reportDate} onChange={(event) => { setReportDate(event.target.value); setLhuPreviewUrl(""); setLhuPreviewError(""); }} className="h-10" />
               </label>
-              <DocumentUploadField
-                label="File PDF *"
-                accept=".pdf"
-                value={reportFile}
-                onChange={setReportFile}
-                disabled={busy === `laporan:${job.id}`}
-                className="min-w-0 border-0 bg-transparent p-0 shadow-none md:col-span-2 xl:col-span-1"
-              />
+              {expectedOutput === "LHU" ? (
+                <div className="grid gap-2 md:col-span-2 xl:col-span-3">
+                  <label className="grid gap-1 text-sm">
+                    Koordinator verifikator *
+                    <FilterCombobox
+                      options={reportVerifierOptions}
+                      value={reportVerifierId}
+                      onValueChange={(value) => { setReportVerifierId(value); setLhuPreviewUrl(""); setLhuPreviewError(""); }}
+                      label="Pilih Koordinator verifikator"
+                      disabled={reportVerifierQuery.isLoading || reportVerifiers.length === 0 || busy === `laporan:${job.id}`}
+                    />
+                  </label>
+                  {reportVerifierQuery.isLoading ? (
+                    <p className="text-xs text-muted-foreground">Memuat Koordinator pada unit Job ini…</p>
+                  ) : reportVerifierQuery.isError ? (
+                    <p className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{apiErrorMessage(reportVerifierQuery.error, "Daftar Koordinator gagal dimuat.")}</p>
+                  ) : reportVerifiers.length === 0 ? (
+                    <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Belum ada akun Koordinator aktif yang terhubung ke unit Job ini. Hubungkan akun Koordinator terlebih dahulu agar LHU bisa diajukan.</p>
+                  ) : (
+                    <p className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm leading-5 text-sky-950">
+                      Sistem menyusun PDF LHU dari data Job, perconto, metode, dan hasil yang sudah disetujui Laboratorium. File hasil yang diunggah Analis dilampirkan setelah halaman laporan. LHU lebih dulu melewati checkpoint Ketua Kelompok, lalu masuk ke Koordinator yang dipilih.
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <DocumentUploadField
+                  label="File PDF *"
+                  accept=".pdf"
+                  value={reportFile}
+                  onChange={setReportFile}
+                  disabled={busy === `laporan:${job.id}`}
+                  className="min-w-0 border-0 bg-transparent p-0 shadow-none md:col-span-2 xl:col-span-1"
+                />
+              )}
               <div className="flex items-end justify-end md:col-span-2 xl:col-span-3">
-                <Button type="submit" disabled={!reportFile || busy === `laporan:${job.id}`}>
+                {expectedOutput === "LHU" && (
+                <Button type="button" variant="outline" onClick={() => void previewLhu()} disabled={!reportDate || !reportVerifierId || lhuPreviewLoading || reportVerifierQuery.isLoading || busy === `laporan:${job.id}`}>
+                    <FileText className="mr-2 h-4 w-4" />
+                    {lhuPreviewLoading ? "Membuat pratinjau..." : "Pratinjau PDF LHU"}
+                  </Button>
+                )}
+                <Button type="submit" disabled={(expectedOutput === "LHU" ? !reportVerifierId || reportVerifierQuery.isLoading : !reportFile) || busy === `laporan:${job.id}`}>
                   <FileText className="mr-2 h-4 w-4" />
                   Ajukan {expectedOutput}
                 </Button>
               </div>
+              {lhuPreviewError && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-900 md:col-span-2 xl:col-span-3">{lhuPreviewError}</p>}
+              {expectedOutput === "LHU" && lhuPreviewUrl && (
+                <section className="overflow-hidden rounded-xl border bg-white md:col-span-2 xl:col-span-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-slate-50 px-4 py-3">
+                    <div>
+                      <h4 className="text-sm font-semibold">Pratinjau LHU</h4>
+                      <p className="mt-1 text-xs text-muted-foreground">Periksa isi laporan dan tanggal penerbitan sebelum mengajukan.</p>
+                    </div>
+                    <a href={lhuPreviewUrl} target="_blank" rel="noreferrer" className="text-sm font-medium text-primary underline">Buka PDF penuh</a>
+                  </div>
+                  <iframe title="Pratinjau PDF LHU" src={lhuPreviewUrl} className="h-[70vh] min-h-[520px] w-full bg-slate-100" />
+                </section>
+              )}
             </form>
           )}
           {view !== "lab-perconto" && expectedOutput === "LHU" && tasks.length > 0 && <TaskList tasks={tasks} requiresSample={Boolean(job.ada_sampel)} />}
@@ -2706,12 +2848,19 @@ function ReportReview({
           <p className="mt-1 text-sm text-muted-foreground">
             Antrean: {stage} · diunggah {dateLabel(evidence.diunggah_pada)} oleh {evidence.pengunggah?.nama ?? "Laboratorium"}
           </p>
+          {evidence.jenis_laporan === "LHU" && evidence.verifikator_koordinator?.nama && (
+            <p className="mt-1 text-xs text-muted-foreground">Koordinator tujuan verifikasi: {evidence.verifikator_koordinator.nama}{evidence.verifikator_koordinator.unit_kerja?.nama_unit ? ` · ${evidence.verifikator_koordinator.unit_kerja.nama_unit}` : ""}</p>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <StatusBadge status={evidence.status} />
-          <a className="rounded-lg border bg-white px-3 py-2 text-sm text-primary hover:underline" href={uploadedFileUrl(evidence.file_path)} target="_blank" rel="noreferrer">
-            Buka PDF
-          </a>
+          {evidence.jenis_laporan === "LHU" ? (
+            <Link className="rounded-lg border bg-white px-3 py-2 text-sm font-medium text-primary hover:underline" href={`/dashboard/pengujian/laporan/${job.sumber.toLowerCase()}/${job.id}/${evidence.id}`}>
+              Lihat Laporan
+            </Link>
+          ) : evidence.file_path ? (
+            <a className="rounded-lg border bg-white px-3 py-2 text-sm text-primary hover:underline" href={uploadedFileUrl(evidence.file_path)} target="_blank" rel="noreferrer">Buka PDF</a>
+          ) : null}
         </div>
       </div>
       {canReview && !isUploader ? <label className="mt-4 grid gap-1 text-sm">
@@ -2885,7 +3034,9 @@ function JobDetail({ job }: { job: Job }) {
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <StatusBadge status={latestReport.status} />
-                {latestReport.file_path && <a className="rounded-lg border bg-white px-3 py-2 text-sm font-medium text-primary hover:underline" href={uploadedFileUrl(latestReport.file_path)} target="_blank" rel="noreferrer">Buka dokumen</a>}
+                {latestReport.jenis_laporan === "LHU" ? (
+                  <Link className="rounded-lg border bg-white px-3 py-2 text-sm font-medium text-primary hover:underline" href={`/dashboard/pengujian/laporan/${job.sumber.toLowerCase()}/${job.id}/${latestReport.id}`}>Lihat Laporan</Link>
+                ) : latestReport.file_path ? <a className="rounded-lg border bg-white px-3 py-2 text-sm font-medium text-primary hover:underline" href={uploadedFileUrl(latestReport.file_path)} target="_blank" rel="noreferrer">Buka dokumen</a> : null}
               </div>
             </div>
             <p className="mt-2 text-xs text-muted-foreground">Tanggal laporan {dateLabel(latestReport.tanggal_laporan)} · diunggah {dateLabel(latestReport.diunggah_pada)} oleh {latestReport.pengunggah?.nama ?? "—"}</p>
@@ -2919,7 +3070,9 @@ function JobDetail({ job }: { job: Job }) {
                     <p className="text-sm font-medium">{evidence.jenis_laporan} {evidence.nomor_laporan} · versi {evidence.versi}</p>
                     <div className="flex flex-wrap items-center gap-2">
                       <StatusBadge status={evidence.status} />
-                      {evidence.file_path && <a className="text-sm text-primary underline" href={uploadedFileUrl(evidence.file_path)} target="_blank" rel="noreferrer">Buka dokumen</a>}
+                      {evidence.jenis_laporan === "LHU" ? (
+                        <Link className="text-sm text-primary underline" href={`/dashboard/pengujian/laporan/${job.sumber.toLowerCase()}/${job.id}/${evidence.id}`}>Lihat Laporan</Link>
+                      ) : evidence.file_path ? <a className="text-sm text-primary underline" href={uploadedFileUrl(evidence.file_path)} target="_blank" rel="noreferrer">Buka dokumen</a> : null}
                     </div>
                   </div>
                   <p className="mt-1 text-xs text-muted-foreground">Tanggal {dateLabel(evidence.tanggal_laporan)} · diunggah {dateLabel(evidence.diunggah_pada)} oleh {evidence.pengunggah?.nama ?? "—"}</p>

@@ -2,10 +2,11 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Check, ChevronRight, FolderTree, LoaderCircle, Plus, RotateCcw, Save, Search, Send, Trash2 } from "lucide-react";
+import { Check, ChevronRight, FolderTree, LoaderCircle, Plus, RotateCcw, Search, Send, Trash2 } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/input";
+import { MoneyInput } from "@/components/ui/money-input";
 import { Modal } from "@/components/modal/Modal";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { DocumentUploadField } from "@/components/common/DocumentUploadField";
@@ -113,14 +114,13 @@ export function RetailCommercialWorkflow({ job, role, onChanged }: { job: Row; r
     return existing.length ? existing.map((line: Row) => ({ tarif_retail_id: String(line.tarif_retail_id ?? ""), metode_uji_id: String(line.metode_uji_id ?? ""), tarif_disepakati: String(line.tarif ?? ""), jumlah: String(line.jumlah ?? 1), catatan: String(line.catatan ?? "") })) : [blankLine()];
   });
   const [reviewNote, setReviewNote] = useState("");
+  const [workName, setWorkName] = useState(String(job.nama_pekerjaan ?? ""));
+  const [discountAmount, setDiscountAmount] = useState(String(job.diskon_nominal ?? "0"));
   const [advanceDate, setAdvanceDate] = useState(today());
   const [advanceMethod, setAdvanceMethod] = useState<"TRANSFER" | "EDC">("TRANSFER");
   const [advanceAmount, setAdvanceAmount] = useState("");
   const [advanceReference, setAdvanceReference] = useState("");
   const [advanceFile, setAdvanceFile] = useState<File | null>(null);
-  const [contractRef, setContractRef] = useState(String(job.referensi_kontrak ?? ""));
-  const [contractFile, setContractFile] = useState<File | null>(null);
-  const [requestFile, setRequestFile] = useState<File | null>(null);
   const [tariffPickerIndex, setTariffPickerIndex] = useState<number | null>(null);
   const [tariffSearch, setTariffSearch] = useState("");
   const [tariffPath, setTariffPath] = useState<string[]>([]);
@@ -142,6 +142,10 @@ export function RetailCommercialWorkflow({ job, role, onChanged }: { job: Row; r
   const activePayments = payments.filter((payment) => payment.status === "TERCATAT");
   const receivedGross = activePayments.reduce((sum, payment) => sum + money(payment.nominal_bruto), 0);
   const quoteNet = money(job.nilai_layanan);
+  const quoteBeforeDiscount = money(job.nilai_sebelum_diskon || job.nilai_layanan);
+  const discountValue = Math.max(0, Number(discountAmount) || 0);
+  const agreedValue = Math.max(0, quoteBeforeDiscount - discountValue);
+  const contractSaved = Boolean(job.kontrak_retail?.id || (job.referensi_kontrak && job.tanggal_kontrak && job.mulai_kontrak && job.berakhir_kontrak));
   const taxDpp = quoteNet > 0 ? Math.round((quoteNet * 11) / 12) : 0;
   const taxPpn = quoteNet > 0 ? Math.round((taxDpp * 12) / 100) : 0;
   const requiredGross = quoteNet + taxPpn;
@@ -216,7 +220,7 @@ export function RetailCommercialWorkflow({ job, role, onChanged }: { job: Row; r
       return;
     }
     const saved = await run(() => requestHrisApi(`/api/retail/jobs/${job.id}/validasi-teknis`, {
-      method: "POST", body: JSON.stringify({ keputusan: decision, catatan: reviewNote.trim() || undefined }),
+      method: "POST", body: JSON.stringify({ keputusan: decision, catatan: reviewNote.trim() || undefined, ...(decision === "DISETUJUI" ? { nama_pekerjaan: workName.trim(), diskon_nominal: Number(discountAmount || 0) } : {}) }),
     }));
     if (saved) setReviewNote("");
   }
@@ -233,17 +237,6 @@ export function RetailCommercialWorkflow({ job, role, onChanged }: { job: Row; r
       ...(advanceReference.trim() ? { referensi: advanceReference.trim() } : {}),
     }));
     if (saved) { setAdvanceAmount(""); setAdvanceReference(""); setAdvanceFile(null); }
-  }
-
-  async function saveContractReference() {
-    await run(() => requestHrisApi(`/api/retail/jobs/${job.id}`, { method: "PATCH", body: JSON.stringify({ referensi_kontrak: contractRef.trim() || undefined }) }));
-  }
-
-  async function uploadDocument(kind: "KONTRAK" | "PERMOHONAN") {
-    const file = kind === "KONTRAK" ? contractFile : requestFile;
-    if (!file) return;
-    const saved = await run(() => uploadHrisFile(`/api/retail/jobs/${job.id}/documents/${kind}`, file));
-    if (saved) { if (kind === "KONTRAK") setContractFile(null); else setRequestFile(null); }
   }
 
   async function requestRefund(paymentId: string) {
@@ -282,7 +275,9 @@ export function RetailCommercialWorkflow({ job, role, onChanged }: { job: Row; r
         <div><h3 className="font-semibold">Rincian layanan yang ditawarkan</h3><p className="mt-1 text-xs text-muted-foreground">Tarif dan subtotal disalin dari master saat Pemtek mengirim penawaran.</p></div>
         <div className="divide-y rounded-lg border">
           {job.rincian_layanan.map((line: Row, index: number) => <div key={line.id ?? index} className="flex flex-wrap items-center justify-between gap-3 p-3 text-sm"><div><p className="font-medium">{line.nama_layanan}</p><p className="mt-1 text-xs text-muted-foreground">{line.jumlah} {line.satuan} · Tarif {formatRupiah(line.tarif)}{line.parameter_uji ? ` · Analisa ${line.parameter_uji}` : ""}{line.metode_uji ? ` · Metode ${line.metode_uji}` : ""}</p></div><p className="font-semibold tabular-nums">{formatRupiah(line.subtotal)}</p></div>)}
-          <div className="flex flex-wrap justify-between gap-2 bg-muted/30 p-3 text-sm"><span>Nilai jasa sebelum pajak</span><strong>{formatRupiah(quoteNet)}</strong></div>
+          <div className="flex flex-wrap justify-between gap-2 bg-muted/30 p-3 text-sm"><span>Nilai sebelum diskon</span><strong>{formatRupiah(quoteBeforeDiscount)}</strong></div>
+          {money(job.diskon_nominal) > 0 && <div className="flex flex-wrap justify-between gap-2 p-3 text-sm"><span>Diskon Ketua Kelompok</span><strong>− {formatRupiah(job.diskon_nominal)}</strong></div>}
+          <div className="flex flex-wrap justify-between gap-2 border-t p-3 text-sm"><span>Nilai jasa setelah diskon</span><strong>{formatRupiah(quoteNet)}</strong></div>
           <div className="flex flex-wrap justify-between gap-2 p-3 text-sm"><span>Uang muka bruto yang harus lunas (termasuk PPN {12}%)</span><strong>{formatRupiah(requiredGross)}</strong></div>
         </div>
       </section>}
@@ -308,7 +303,7 @@ export function RetailCommercialWorkflow({ job, role, onChanged }: { job: Row; r
                 <label className="grid min-w-0 gap-1 text-xs">Analisa / metode uji<FilterCombobox options={methodOptions} value={line.metode_uji_id} onValueChange={(value) => setLines((current) => current.map((item, row) => row === index ? { ...item, metode_uji_id: value } : item))} label="Analisa / metode uji" />{methodsQuery.isError && <span className="text-[11px] text-amber-700">Master metode belum dapat dimuat.</span>}</label>
                 <div className={`grid gap-3 ${hasPriceRange ? "sm:grid-cols-2" : "sm:grid-cols-1"}`}>
                   <label className="grid gap-1 text-xs">Jumlah *<Input className="w-full min-w-0" type="number" min="1" step="1" value={line.jumlah} onChange={(event) => setLines((current) => current.map((item, row) => row === index ? { ...item, jumlah: event.target.value } : item))} />{selectedTariff?.satuan && <span className="text-[11px] font-normal text-muted-foreground">Satuan: {selectedTariff.satuan}</span>}</label>
-                  {hasPriceRange && <label className="grid gap-1 text-xs">Tarif disepakati *<Input className="w-full min-w-0" inputMode="numeric" value={line.tarif_disepakati} onChange={(event) => setLines((current) => current.map((item, row) => row === index ? { ...item, tarif_disepakati: event.target.value.replace(/\D/g, "") } : item))} placeholder={`${priceMin}–${priceMax}`} /><span className="text-[11px] font-normal text-muted-foreground">Rentang master: {formatRupiah(priceMin)}–{formatRupiah(priceMax)}</span></label>}
+                  {hasPriceRange && <label className="grid gap-1 text-xs">Tarif disepakati *<MoneyInput className="w-full min-w-0" value={line.tarif_disepakati} onValueChange={(value) => setLines((current) => current.map((item, row) => row === index ? { ...item, tarif_disepakati: value } : item))} placeholder={`${priceMin}–${priceMax}`} /><span className="text-[11px] font-normal text-muted-foreground">Rentang master: {formatRupiah(priceMin)}–{formatRupiah(priceMax)}</span></label>}
                 </div>
               </div>
               <label className="grid min-w-0 gap-1 text-xs">Catatan layanan<textarea className="min-h-16 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm font-normal" value={line.catatan} onChange={(event) => setLines((current) => current.map((item, row) => row === index ? { ...item, catatan: event.target.value } : item))} placeholder="Catatan khusus untuk rincian layanan (opsional)" /></label>
@@ -319,9 +314,13 @@ export function RetailCommercialWorkflow({ job, role, onChanged }: { job: Row; r
       </section>}
 
       {canKetua && techStatus === "MENUNGGU_KETUA_KELOMPOK" && <section className="space-y-3 rounded-xl border border-amber-200 bg-amber-50/30 p-4">
-        <div><h3 className="font-semibold">Tinjau penawaran</h3><p className="mt-1 text-sm text-muted-foreground">Pastikan layanan, tarif, DPM tujuan, dan jalur hasil sudah sesuai sebelum pembayaran dimuka.</p></div>
+        <div><h3 className="font-semibold">Tinjau KJL dan tetapkan kesepakatan</h3><p className="mt-1 text-sm text-muted-foreground">Ketua Kelompok menetapkan nama pekerjaan dan diskon final. Nilai setelah diskon menjadi dasar kontrak dan uang muka.</p></div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="grid gap-1.5 text-sm">Nama pekerjaan *<Input value={workName} onChange={(event) => setWorkName(event.target.value)} maxLength={200} placeholder="Nama pekerjaan pada KJL/kontrak" /></label>
+          <label className="grid gap-1.5 text-sm">Diskon nominal<MoneyInput value={discountAmount} onValueChange={setDiscountAmount} placeholder="Rp0" /><span className="text-xs text-muted-foreground">Nilai penawaran: {formatRupiah(quoteBeforeDiscount)} · Setelah diskon: {formatRupiah(agreedValue)}</span></label>
+        </div>
         <textarea className="min-h-16 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={reviewNote} onChange={(event) => setReviewNote(event.target.value)} placeholder="Catatan untuk revisi, penolakan, atau subkontrak" />
-        <div className="flex flex-wrap justify-end gap-2"><Button variant="outline" disabled={busy} onClick={() => void decide("PERLU_PERBAIKAN")}><RotateCcw size={15} /> Minta perbaikan</Button><Button variant="outline" disabled={busy} onClick={() => void decide("DITOLAK")}>Tolak</Button><Button variant="outline" disabled={busy} onClick={() => void decide("SUBKONTRAK")}>Tandai subkontrak</Button><Button disabled={busy} onClick={() => void decide("DISETUJUI")}><Check size={15} /> Setujui penawaran</Button></div>
+        <div className="flex flex-wrap justify-end gap-2"><Button variant="outline" disabled={busy} onClick={() => void decide("PERLU_PERBAIKAN")}><RotateCcw size={15} /> Minta perbaikan</Button><Button variant="outline" disabled={busy} onClick={() => void decide("DITOLAK")}>Tolak</Button><Button variant="outline" disabled={busy} onClick={() => void decide("SUBKONTRAK")}>Tandai subkontrak</Button><Button disabled={busy || !workName.trim() || discountValue >= quoteBeforeDiscount} onClick={() => void decide("DISETUJUI")}><Check size={15} /> Setujui KJL</Button></div>
       </section>}
 
       {Array.isArray(job.validasi_teknis) && job.validasi_teknis.length > 0 && <section className="space-y-3 rounded-xl border p-4">
@@ -334,19 +333,13 @@ export function RetailCommercialWorkflow({ job, role, onChanged }: { job: Row; r
         </ol>
       </section>}
 
-      {canPilt && ["DISETUJUI", "SUBKONTRAK"].includes(techStatus) && <section className="space-y-3 rounded-xl border p-4">
-        <div><h3 className="font-semibold">Referensi kontrak dan dokumen order</h3><p className="mt-1 text-sm text-muted-foreground">Lengkapi nomor referensi setelah penawaran disetujui. Dokumen disimpan sebagai riwayat order.</p></div>
-        <div className="flex flex-wrap gap-2"><Input className="max-w-xl" value={contractRef} onChange={(event) => setContractRef(event.target.value)} placeholder="Nomor referensi / kontrak" /><Button variant="outline" disabled={busy} onClick={() => void saveContractReference()}><Save size={15} /> Simpan referensi</Button></div>
-        <DocumentUploadField label="Dokumen kontrak" accept=".pdf,.jpg,.jpeg,.png" value={contractFile} onChange={setContractFile} onUpload={() => void uploadDocument("KONTRAK")} pending={busy} actionLabel="Simpan dokumen" />
+      {canPilt && ["DISETUJUI", "SUBKONTRAK"].includes(techStatus) && <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-200 bg-indigo-50/30 p-4">
+        <div><h3 className="font-semibold">Kontrak Retail · PILT Customer Service</h3><p className="mt-1 text-sm text-muted-foreground">{contractSaved ? "Kontrak sudah tercatat. Kasir PILT dapat melanjutkan pencatatan uang muka." : "Buat kontrak dari KJL yang disetujui. Karena nilainya di bawah Rp50 juta, uang muka wajib lunas sebelum pekerjaan teknis dimulai; tidak ada pilihan termin."}</p></div>
+        <Link href={job.kontrak_retail?.id ? `/dashboard/kontrak-retail/${job.kontrak_retail.id}` : "/dashboard/kontrak-retail"}><Button variant={contractSaved ? "outline" : "default"}>{contractSaved ? "Buka detail kontrak" : "Buat kontrak Retail"}</Button></Link>
       </section>}
 
-      {canPilt && <section className="space-y-3 rounded-xl border p-4">
-        <div><h3 className="font-semibold">Dokumen permohonan</h3><p className="mt-1 text-sm text-muted-foreground">Lampirkan surat permohonan klien pada order ini.</p></div>
-        <DocumentUploadField label="Surat permohonan" accept=".pdf,.jpg,.jpeg,.png" value={requestFile} onChange={setRequestFile} onUpload={() => void uploadDocument("PERMOHONAN")} pending={busy} actionLabel="Simpan dokumen" />
-      </section>}
-
-      {canKasir && ["DISETUJUI", "SUBKONTRAK"].includes(techStatus) && paymentStatus !== "LUNAS" && !["REFUND_DIAJUKAN", "REFUND_SELESAI"].includes(paymentStatus) && <section className="space-y-4 rounded-xl border border-emerald-200 bg-emerald-50/30 p-4">
-        <div><h3 className="font-semibold">Catat pembayaran dimuka</h3><p className="mt-1 text-sm text-muted-foreground">Penerimaan dapat dicicil. Pekerjaan teknis terbuka setelah total bruto lunas.</p></div>
+      {canKasir && ["DISETUJUI", "SUBKONTRAK"].includes(techStatus) && contractSaved && paymentStatus !== "LUNAS" && !["REFUND_DIAJUKAN", "REFUND_SELESAI"].includes(paymentStatus) && <section className="space-y-4 rounded-xl border border-emerald-200 bg-emerald-50/30 p-4">
+        <div><h3 className="font-semibold">Catat pembayaran di muka</h3><p className="mt-1 text-sm text-muted-foreground">Penerimaan dapat dicatat satu kali atau beberapa kali, tetapi seluruh nilai bruto wajib lunas sebelum pekerjaan teknis dimulai. Tidak ada jadwal termin.</p></div>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <label className="grid gap-1 text-xs">Tanggal diterima<Input type="date" value={advanceDate} onChange={(event) => setAdvanceDate(event.target.value)} /></label>
           <label className="grid gap-1 text-xs">Cara bayar<select className="h-10 rounded-md border border-input bg-background px-3 text-sm" value={advanceMethod} onChange={(event) => setAdvanceMethod(event.target.value as "TRANSFER" | "EDC")}><option value="TRANSFER">Transfer bank</option><option value="EDC">EDC</option></select></label>
@@ -356,6 +349,7 @@ export function RetailCommercialWorkflow({ job, role, onChanged }: { job: Row; r
         <div className="flex flex-wrap justify-between gap-2 rounded-lg bg-background px-3 py-2 text-sm"><span>{formatRupiah(receivedGross)} diterima · sisa uang muka {formatRupiah(outstandingGross)}</span><strong>Total harus lunas sebelum mulai teknis</strong></div>
         <DocumentUploadField label="Bukti transfer / struk EDC *" accept=".pdf,.jpg,.jpeg,.png" value={advanceFile} onChange={setAdvanceFile} onUpload={() => void collectAdvance()} pending={busy} actionLabel="Catat penerimaan" pendingLabel="Mencatat..." />
       </section>}
+      {canKasir && ["DISETUJUI", "SUBKONTRAK"].includes(techStatus) && !contractSaved && paymentStatus !== "LUNAS" && <Alert><AlertDescription>Menunggu PILT Customer Service membuat kontrak di menu Kontrak Retail. Kasir PILT baru dapat mencatat pembayaran dimuka setelah kontrak tercatat.</AlertDescription></Alert>}
 
       <section className="space-y-3 rounded-xl border p-4">
         <div><h3 className="font-semibold">Riwayat uang muka</h3><p className="mt-1 text-sm text-muted-foreground">Nomor kwitansi dibuat otomatis. Nilai masuk kas dicatat sekali saat diterima.</p></div>

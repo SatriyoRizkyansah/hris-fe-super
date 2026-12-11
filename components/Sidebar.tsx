@@ -79,6 +79,7 @@ const sections = [
     items: [
       { href: "/dashboard/proyek", label: "Proyek", icon: BriefcaseBusiness, roles: ["superadmin", "pilt", "koordinator", "subkoor", "keuangan", "keu_billing", "keu_karwas", "pimpinan", "laboratorium", "ketua_kelompok"] },
       { href: "/dashboard/retail", label: "Proyek Retail", icon: ClipboardCheck, roles: ["superadmin", "pilt", "pilt_pemtek", "pilt_kasir", "ketua_kelompok", "laboratorium", "analis", "pju_admin", "koordinator", "subkoor", "keuangan", "keu_billing", "keu_bendahara", "keu_bendahara_pendapatan", "keu_karwas"] },
+      { href: "/dashboard/kontrak-retail", label: "Kontrak Retail", icon: FileText, roles: ["superadmin", "pilt", "pilt_pemtek", "pilt_kasir", "ketua_kelompok", "laboratorium", "analis", "pju_admin", "koordinator", "subkoor", "keuangan", "keu_billing", "keu_bendahara", "keu_bendahara_pendapatan", "keu_karwas"] },
       { href: "/dashboard/penyewaan", label: "Penyewaan", icon: Building2, roles: ["superadmin", "pilt", "pilt_pemtek", "pju_admin", "keuangan", "keu_billing", "keu_bendahara_pendapatan"] },
       { href: "/dashboard/karwas/perpanjangan-proyek", label: "Perpanjangan SK Proyek", icon: FileClock, roles: ["superadmin", "keu_karwas"] },
       { href: "/dashboard/ro", label: "RO", icon: ClipboardCheck, roles: ["superadmin", "koordinator", "subkoor", "keuangan", "keu_karwas"] },
@@ -161,6 +162,7 @@ const allowedPath: Record<string, string[]> = {
   "/dashboard/invoice": ["superadmin", "keuangan", "keu_billing", "keu_bendahara", "keu_bendahara_pendapatan", "pimpinan", "spi"],
   "/dashboard/piutang": ["superadmin", "keu_bendahara_pendapatan"],
   "/dashboard/retail": ["superadmin", "pilt", "pilt_pemtek", "pilt_kasir", "ketua_kelompok", "laboratorium", "analis", "pju_admin", "koordinator", "subkoor", "keuangan", "keu_billing", "keu_bendahara", "keu_bendahara_pendapatan", "keu_karwas"],
+  "/dashboard/kontrak-retail": ["superadmin", "pilt", "pilt_pemtek", "pilt_kasir", "ketua_kelompok", "laboratorium", "analis", "pju_admin", "koordinator", "subkoor", "keuangan", "keu_billing", "keu_bendahara", "keu_bendahara_pendapatan", "keu_karwas"],
   "/dashboard/penyewaan/master": ["superadmin"],
   "/dashboard/penyewaan": ["superadmin", "pilt", "pilt_pemtek", "pju_admin", "keuangan", "keu_billing", "keu_bendahara_pendapatan"],
   "/dashboard/pengajuan-belanja": ["superadmin", "koordinator", "subkoor", "keu_bendahara", "keu_bendahara_pengeluaran", "keu_karwas", "pimpinan", "spi"],

@@ -38,7 +38,6 @@ type Row = Record<string, any>;
 type OrderForm = {
   unit_pelaksana_id: string;
   client_id: string;
-  nomor_surat_permohonan: string;
   kategori_job: string;
   ada_sampel: boolean | null;
   jenis_bukti_hasil: string | null;
@@ -47,10 +46,11 @@ type OrderForm = {
 };
 
 const retailWorkflowStages: WorkflowStage[] = [
-  { title: "Terima permohonan", owner: "PILT", icon: PackageCheck, color: "sky", summary: "Catat klien, DPM tujuan, jenis pekerjaan, kebutuhan sampel bila berlaku, dan dokumen permohonan.", result: "MENUNGGU_PEMTEK", next: "Order masuk antrean penetapan ruang lingkup teknis." },
+  { title: "Catat KJL", owner: "PILT Customer Service", icon: PackageCheck, color: "sky", summary: "Catat klien, DPM tujuan, jenis pekerjaan, dan kebutuhan sampel bila berlaku.", result: "MENUNGGU_PEMTEK", next: "KJL masuk antrean penetapan ruang lingkup teknis." },
   { title: "Tetapkan layanan dan tarif", owner: "Pemtek (PILT)", icon: FileText, color: "violet", summary: "Pilih layanan dari master tarif. Sistem menghitung total otomatis.", result: "MENUNGGU_KETUA_KELOMPOK", next: "Nilai layanan harus di bawah Rp50 juta sebelum pajak." },
-  { title: "Validasi penawaran", owner: "Ketua Kelompok", icon: FileUp, color: "indigo", summary: "Setujui, minta perbaikan, tolak, atau tandai subkontrak.", result: "DISETUJUI", next: "Setelah disetujui, pembayaran dimuka dapat dicatat." },
-  { title: "Pembayaran dimuka", owner: "Kasir PILT", icon: CircleDollarSign, color: "amber", summary: "Catat transfer atau EDC. Pembayaran boleh dicicil, tetapi harus lunas sebelum teknis dimulai.", result: "LUNAS", next: "Penerimaan masuk kas satu kali; invoice akhir hanya merekonsiliasi uang muka." },
+  { title: "Validasi KJL dan diskon", owner: "Ketua Kelompok", icon: FileUp, color: "indigo", summary: "Tetapkan nama pekerjaan, diskon, lalu setujui atau kembalikan KJL.", result: "DISETUJUI", next: "Setelah disetujui, PILT Customer Service membuat kontrak." },
+  { title: "Buat kontrak", owner: "PILT Customer Service", icon: FileText, color: "violet", summary: "Buat dan cetak kontrak dari KJL yang sudah disetujui.", result: "KONTRAK TERCATAT", next: "Kasir PILT dapat mencatat pembayaran dimuka." },
+  { title: "Pembayaran di muka", owner: "Kasir PILT", icon: CircleDollarSign, color: "amber", summary: "Skema otomatis untuk nilai di bawah Rp50 juta. Catat penerimaan satu atau beberapa kali sampai lunas sebelum pekerjaan teknis dimulai; tanpa termin.", result: "LUNAS", next: "Penerimaan masuk kas saat diterima; invoice akhir merekonsiliasi uang muka." },
   { title: "Pekerjaan dan dokumen hasil", owner: "PJU · Laboratorium · Analis · Ketua Kelompok · Koordinator", icon: FileUp, color: "sky", summary: "Pekerjaan mengikuti kategori dan keluaran hasil pada Job. Tugas Analis dan perpindahan sampel hanya dipakai untuk keluaran LHU.", result: "SIAP_DITAGIH", next: "LHU melalui pemeriksaan tugas Analis; keluaran lain langsung ke Koordinator." },
   { title: "Invoice akhir dan serah hasil", owner: "Billing · PILT", icon: Printer, color: "emerald", summary: "Invoice dibuat setelah laporan final, menggunakan uang muka yang sudah diterima.", result: "SELESAI", next: "Invoice tidak membuat transaksi kas kedua." },
 ];
@@ -61,7 +61,6 @@ const today = () => {
 const blankOrder = (): OrderForm => ({
   unit_pelaksana_id: "",
   client_id: "",
-  nomor_surat_permohonan: "",
   kategori_job: "",
   ada_sampel: null,
   jenis_bukti_hasil: null,
@@ -355,6 +354,7 @@ export default function RetailClientPage() {
         <p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted-foreground">Kelola order Retail dari penetapan jenis pekerjaan dan sampel hingga dokumen hasil, invoice, dan serah terima.</p>
       </div>
       <div className="flex flex-wrap gap-2">
+        <Link href="/dashboard/kontrak-retail"><Button variant="outline"><FileText size={16} /> Kontrak Retail</Button></Link>
         {canManageTariffs && <Button variant="outline" render={<Link href="/dashboard/katalog-analisis" />}><Settings2 size={16} /> Katalog & Tarif</Button>}
         {canCreateOrder && <Button onClick={openOrderForm}><Plus size={16} /> Inisiasi Order</Button>}
       </div>
@@ -458,12 +458,11 @@ export default function RetailClientPage() {
           onSampleChange={(value) => setOrderForm((current) => ({ ...current, ada_sampel: value, jenis_bukti_hasil: inferJobOutput(current.kategori_job, value) }))}
           onOutputChange={(value) => setOrderForm((current) => ({ ...current, jenis_bukti_hasil: value, ada_sampel: current.kategori_job === "SPECIAL_CASE" ? sampleForJobOutput(current.kategori_job, value) ?? null : current.ada_sampel }))}
         /></div>
-        <label className="grid min-w-0 gap-1.5 text-sm">Nomor surat permohonan<Input className="w-full min-w-0" maxLength={100} value={orderForm.nomor_surat_permohonan} onChange={(event) => setOrderForm((current) => ({ ...current, nomor_surat_permohonan: event.target.value }))} placeholder="Nomor surat dari klien, bila ada" /></label>
         <label className="grid min-w-0 gap-1.5 text-sm">Tanggal permohonan *<Input className="w-full min-w-0" type="date" value={orderForm.tanggal_permohonan} onChange={(event) => setOrderForm((current) => ({ ...current, tanggal_permohonan: event.target.value }))} /></label>
         <label className="grid min-w-0 gap-1.5 text-sm sm:col-span-2">Keterangan permohonan / perconto<textarea className="min-h-20 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm" maxLength={2000} value={orderForm.detail_perconto} onChange={(event) => setOrderForm((current) => ({ ...current, detail_perconto: event.target.value }))} placeholder="Ruang lingkup awal, keterangan sampel, atau catatan permohonan" /></label>
       </div>
       {orderForm.ada_sampel === true && <div className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-950">Perconto dapat diterima setelah order dicatat. PILT mencatat penerimaan fisiknya pada tahap Penerimaan Sampel.</div>}
-      <div className="rounded-lg border bg-muted/30 p-3 text-sm text-muted-foreground">Nilai layanan tidak diisi di tahap ini. Pemtek memilih master tarif, lalu Ketua Kelompok memvalidasi penawaran sebelum Kasir PILT mencatat pembayaran dimuka.</div>
+      <div className="rounded-lg border bg-muted/30 p-3 text-sm text-muted-foreground">Nilai layanan belum diisi di tahap ini. Setelah Pemtek memilih tarif, Ketua Kelompok menetapkan nama pekerjaan dan diskon. PILT Customer Service lalu mencatat kontrak sebelum Kasir PILT menerima pembayaran dimuka.</div>
       {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
     </Modal>
 

@@ -97,8 +97,9 @@ const flowSteps = [
 
 const jltRetailSteps = [
   { title: "Susun layanan", role: "PILT / Pemtek", detail: "Pemtek memilih layanan dari katalog, mengisi jumlah dan metode bila sudah diketahui, lalu mengirim penawaran." },
-  { title: "Validasi teknis", role: "Ketua Kelompok", detail: "Ketua Kelompok meninjau ruang lingkup dan nilai penawaran sebelum pekerjaan dilanjutkan." },
-  { title: "Pembayaran dimuka", role: "Kasir PILT", detail: "Pembayaran dicatat sampai lunas. Pekerjaan teknis terbuka setelah uang muka terpenuhi." },
+  { title: "Validasi KJL dan diskon", role: "Ketua Kelompok", detail: "Ketua menetapkan nama pekerjaan dan diskon, lalu menyetujui atau meminta perbaikan KJL." },
+  { title: "Buat kontrak", role: "PILT Customer Service", detail: "PILT Customer Service mencatat data kontrak dari KJL yang disetujui dan dapat mencetaknya dalam Bahasa Indonesia atau Inggris." },
+  { title: "Pembayaran di muka", role: "Kasir PILT", detail: "Nilai Retail di bawah Rp50 juta otomatis wajib dibayar di muka. Penerimaan boleh tercatat satu atau beberapa kali, tetapi harus lunas sebelum pekerjaan teknis dimulai; tidak memakai termin." },
   { title: "Pekerjaan dan dokumen hasil", role: "Pelaksana teknis / reviewer", detail: "Pekerjaan diselesaikan dan dokumen sesuai keluaran Job diajukan melalui tahapan yang berlaku." },
   { title: "Proforma dan invoice", role: "PJU Admin → Billing", detail: "PJU Admin mengajukan proforma. Billing memeriksa dan menerbitkan invoice akhir dengan rekonsiliasi uang muka." },
   { title: "Serah terima hasil", role: "PILT", detail: "Setelah tagihan selesai, PILT menyerahkan laporan hasil kepada klien dan mencatat buktinya." },
@@ -181,18 +182,19 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
   const resultFile = latestReport?.file_path ?? job.file_lhu;
   const technicalStatus = String(job.status_validasi_teknis ?? "");
   const advanceIsPaid = advanceRequiredGross > 0 && advanceReceived >= advanceRequiredGross;
+  const contractRecorded = Boolean(job.referensi_kontrak && job.tanggal_kontrak && job.mulai_kontrak && job.berakhir_kontrak);
   const retailFlowIndex = handoverDocument
     ? jltRetailSteps.length
     : latestInvoiceRequest?.status === "INVOICE_TERBIT" || invoice.id
-      ? 5
+      ? 6
       : ["DIAJUKAN", "PROFORMA_TERBIT"].includes(String(latestInvoiceRequest?.status ?? "")) || status === "SIAP_DITAGIH" || latestReport?.status === "FINAL_VERIFIED"
-        ? 4
+        ? 5
         : latestReport && latestReport.status !== "FINAL_VERIFIED"
-          ? 3
+          ? 4
           : advanceIsPaid
-            ? 3
+            ? 4
             : ["DISETUJUI", "SUBKONTRAK"].includes(technicalStatus)
-              ? 2
+              ? contractRecorded ? 3 : 2
               : technicalStatus === "MENUNGGU_KETUA_KELOMPOK"
                 ? 1
                 : 0;
@@ -408,7 +410,7 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
           <p className="mt-1 text-sm text-muted-foreground">Ikuti tahap dari penawaran sampai hasil diserahkan. Status berwarna menunjukkan posisi order ini sekarang.</p>
         </div>
         {status === "DIBATALKAN" ? <div className="p-5"><Alert variant="destructive"><AlertDescription>Order dibatalkan dan tidak dapat dilanjutkan.</AlertDescription></Alert></div> : <>
-          <ol className="grid gap-2 p-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 sm:p-5">
+          <ol className="grid gap-2 p-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-7 sm:p-5">
             {jltRetailSteps.map((step, index) => {
               const complete = index < retailFlowIndex;
               const active = index === retailFlowIndex && retailFlowIndex < jltRetailSteps.length;
@@ -425,8 +427,9 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
               <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Yang perlu dilakukan sekarang</p>
               <p className="mt-1 text-sm font-semibold">{jltRetailSteps[retailFlowIndex]?.role}: {[
                 "Pilih tarif/layanan pada katalog, lengkapi jumlah, lalu kirim penawaran teknis.",
-                "Tinjau rincian layanan dan putuskan apakah penawaran disetujui atau perlu diperbaiki.",
-                "Catat pembayaran dimuka beserta bukti sampai nominal yang diwajibkan terpenuhi.",
+                "Tetapkan nama pekerjaan dan diskon, lalu setujui KJL atau minta perbaikan.",
+                "PILT Customer Service isi nomor, tanggal, masa, dan mata uang kontrak; setelah disimpan kontrak dapat dicetak.",
+                "Catat pembayaran di muka beserta bukti sampai seluruh nilai bruto lunas.",
                 `Selesaikan pengujian dan ajukan ${expectedReport} untuk pemeriksaan teknis.`,
                 latestInvoiceRequest?.status === "DIAJUKAN" ? "Tunggu pemeriksaan Billing; jika dikembalikan, PJU Admin memperbaiki dan mengirim ulang." : latestInvoiceRequest?.status === "PERLU_PERBAIKAN" ? "Billing meminta perbaikan. PJU Admin lengkapi koreksi lalu kirim ulang pengajuan proforma." : "PJU Admin ajukan proforma; Billing memeriksa dan menerbitkan invoice akhir.",
                 `Catat serah terima ${expectedReport} kepada klien setelah tagihan dinyatakan selesai.`,

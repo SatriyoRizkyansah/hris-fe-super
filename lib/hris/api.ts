@@ -99,3 +99,24 @@ export async function requestHrisApi<T = unknown>(path: string, init: RequestIni
   if (!response.ok) throw new HrisApiError(body?.message ?? "Permintaan gagal diproses.", response.status);
   return body as T;
 }
+
+export async function requestHrisPdfPreview(path: string, payload: unknown): Promise<Blob> {
+  const token = browserToken();
+  const response = await fetch((process.env.NEXT_PUBLIC_API_BASE_URL ?? "") + path, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: "Bearer " + token } : {}),
+    },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new HrisApiError(body?.message ?? "Pratinjau PDF LHU gagal dibuat.", response.status);
+  }
+  const contentType = response.headers.get("content-type") ?? "";
+  if (!contentType.toLowerCase().includes("application/pdf")) {
+    throw new HrisApiError("Server tidak mengembalikan PDF pratinjau.", response.status);
+  }
+  return response.blob();
+}
