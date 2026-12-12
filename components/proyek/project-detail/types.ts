@@ -13,19 +13,6 @@ export type ProjectRevisionRow = {
   diajukan_ulang_oleh_id?: string | null;
   diajukan_ulang_pada?: string | null;
 };
-export type ProjectExtensionRow = {
-  id: string;
-  berakhir_sk_sebelumnya: string;
-  berakhir_sk_baru: string;
-  alasan: string;
-  file_dokumen: string;
-  status: string;
-  diajukan_pada: string;
-  diajukan_oleh?: { nama?: string } | null;
-  diperiksa_pada?: string | null;
-  diperiksa_oleh?: { nama?: string } | null;
-  catatan_pemeriksa?: string | null;
-};
 export type ActiveRoRevisionStatus =
   | "MENUNGGU_ALOKASI_DPM"
   | "MENUNGGU_VALIDASI_LAYANAN"
@@ -143,7 +130,6 @@ export type ProjectDetail = Omit<ProyekItemDto, "nama_client" | "client_id" | "c
   pakai_alokasi_job_termin?: boolean;
   selesai_oleh_id?: string | null;
   selesai_pada?: string | null;
-  perpanjangan_list?: ProjectExtensionRow[];
   revisi_aktif_list?: ActiveRoRevisionRow[];
   alur_proyek_version?: number;
   riwayat_revisi?: ProjectRevisionRow[];

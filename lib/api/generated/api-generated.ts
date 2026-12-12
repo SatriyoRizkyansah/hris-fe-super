@@ -308,23 +308,6 @@ export interface ProyekJobDto {
   ro_list?: ProyekRoAlokasiDto[];
 }
 
-export interface ProyekExtensionItemDto {
-  id: string;
-  /** @format date-time */
-  berakhir_sk_sebelumnya: string;
-  /** @format date-time */
-  berakhir_sk_baru: string;
-  alasan: string;
-  file_dokumen: string;
-  status: "DIAJUKAN" | "DISETUJUI_KARWAS" | "DITOLAK_KARWAS";
-  /** @format date-time */
-  diajukan_pada: string;
-  diajukan_oleh?: object | null;
-  diperiksa_pada?: object | null;
-  diperiksa_oleh?: object | null;
-  catatan_pemeriksa?: object | null;
-}
-
 export interface ProyekItemDto {
   id: string;
   /** Nomor order awal dari PILT untuk proyek */
@@ -393,7 +376,6 @@ export interface ProyekItemDto {
   mulai_kontrak?: object | null;
   /** Tanggal akhir kontrak proyek, diwariskan oleh seluruh RO */
   berakhir_kontrak?: object | null;
-  perpanjangan_list?: ProyekExtensionItemDto[];
   /** @format date-time */
   created_at?: string;
   /** @format date-time */
@@ -637,22 +619,6 @@ export interface ProyekValidationDto {
    */
   minta_revisi?: boolean;
   /** @example "Dokumen sudah sesuai" */
-  catatan?: string;
-}
-
-export interface CreateProyekExtensionDto {
-  /**
-   * Tanggal akhir SK baru
-   * @example "2027-03-31"
-   */
-  berakhir_sk_baru: string;
-  /** @example "Pekerjaan pengujian belum selesai dan mendapat persetujuan perpanjangan dari klien." */
-  alasan: string;
-}
-
-export interface ReviewProyekExtensionDto {
-  disetujui: boolean;
-  /** @maxLength 1000 */
   catatan?: string;
 }
 
@@ -3044,82 +3010,6 @@ export class Api<
         secure: true,
         type: ContentType.Json,
         format: "json",
-        ...params,
-      }),
-
-    /**
-     * No description
-     *
-     * @tags Master - Proyek
-     * @name ProyekExtensionCreateControllerCreate
-     * @summary Ajukan perpanjangan masa SK proyek (Superadmin, Koordinator)
-     * @request POST:/api/proyek/{id}/perpanjangan
-     * @secure
-     */
-    proyekExtensionCreateControllerCreate: (
-      id: string,
-      data: CreateProyekExtensionDto,
-      params: RequestParams = {},
-    ) =>
-      this.request<void, any>({
-        path: `/api/proyek/${id}/perpanjangan`,
-        method: "POST",
-        body: data,
-        secure: true,
-        type: ContentType.FormData,
-        ...params,
-      }),
-
-    /**
-     * No description
-     *
-     * @tags Master - Proyek
-     * @name ProyekExtensionReviewControllerReview
-     * @summary Tinjau perpanjangan masa SK proyek (Superadmin, Keuangan - Penguji)
-     * @request PATCH:/api/proyek/{id}/perpanjangan/{perpanjanganId}/review
-     * @secure
-     */
-    proyekExtensionReviewControllerReview: (
-      id: string,
-      perpanjanganId: string,
-      data: ReviewProyekExtensionDto,
-      params: RequestParams = {},
-    ) =>
-      this.request<void, any>({
-        path: `/api/proyek/${id}/perpanjangan/${perpanjanganId}/review`,
-        method: "PATCH",
-        body: data,
-        secure: true,
-        type: ContentType.Json,
-        ...params,
-      }),
-
-    /**
-     * No description
-     *
-     * @tags Master - Proyek
-     * @name ProyekExtensionQueueControllerGetQueue
-     * @summary Daftar antrean perpanjangan masa SK proyek (Superadmin, Keuangan - Penguji)
-     * @request GET:/api/proyek/perpanjangan/antrean
-     * @secure
-     */
-    proyekExtensionQueueControllerGetQueue: (
-      query?: {
-        /** Pencarian / filter bebas */
-        query?: string;
-        /** @default 10 */
-        limit?: number;
-        /** @default 1 */
-        page?: number;
-        status?: "DIAJUKAN" | "DISETUJUI_KARWAS" | "DITOLAK_KARWAS";
-      },
-      params: RequestParams = {},
-    ) =>
-      this.request<void, any>({
-        path: `/api/proyek/perpanjangan/antrean`,
-        method: "GET",
-        query: query,
-        secure: true,
         ...params,
       }),
 

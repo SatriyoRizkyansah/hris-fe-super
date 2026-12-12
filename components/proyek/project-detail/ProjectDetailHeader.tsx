@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowLeft, FileClock, Upload } from "lucide-react";
+import { ArrowLeft, Upload } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
 import { StatusBadge } from "@/components/common/StatusBadge";
@@ -20,19 +20,13 @@ export function ProjectDetailHeader({
   project,
   status,
   hasActions,
-  canExtend,
-  pendingExtension,
   isSubmitter,
-  onExtend,
   onWorkflow,
 }: {
   project: ProjectDetail;
   status: string;
   hasActions: boolean;
-  canExtend: boolean;
-  pendingExtension: boolean;
   isSubmitter: boolean;
-  onExtend: () => void;
   onWorkflow: (action: "bast") => void;
 }) {
   const clientName = project.client?.nama?.trim() || project.nama_client?.trim() || "";
@@ -82,17 +76,11 @@ export function ProjectDetailHeader({
         <div className="flex flex-wrap items-center justify-between gap-3">
           {hasActions && (
             <div className="flex flex-wrap items-center gap-2">
-              {canExtend && (
-                <Button type="button" size="sm" variant="outline" onClick={onExtend}>
-                  <FileClock size={15} /> Ajukan perpanjangan kontrak
-                </Button>
-              )}
               {isSubmitter && status === "DISETUJUI_PIMPINAN" && (
                 <Button type="button" size="sm" onClick={() => onWorkflow("bast")}>
                   <Upload size={15} /> Unggah BAST untuk menyelesaikan
                 </Button>
               )}
-              {pendingExtension && isSubmitter && <span className="rounded-md bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800">Perpanjangan kontrak sedang diperiksa Keuangan - Penguji</span>}
             </div>
           )}
           {status !== "MENUNGGU_ALOKASI_DPM" && (

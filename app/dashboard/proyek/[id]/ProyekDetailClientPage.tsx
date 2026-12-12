@@ -12,14 +12,13 @@ import { ProjectDetailHeader } from "@/components/proyek/project-detail/ProjectD
 import { ProjectApprovalSection } from "@/components/proyek/project-detail/ProjectApprovalSection";
 import { ProjectDpmAllocationSection } from "@/components/proyek/project-detail/ProjectDpmAllocationSection";
 import { ProjectPendingValueSummary } from "@/components/proyek/project-detail/ProjectPendingValueSummary";
-import { ProjectExtensionSection } from "@/components/proyek/project-detail/ProjectExtensionSection";
 import { ActiveRoRevisionSection } from "@/components/proyek/project-detail/ActiveRoRevisionSection";
 import { ProjectDocumentsSection } from "@/components/proyek/project-detail/ProjectDocumentsSection";
 import { ProjectMarginSection } from "@/components/proyek/project-detail/ProjectMarginSection";
 import { ProjectInvoiceRequestSection } from "@/components/proyek/project-detail/ProjectInvoiceRequestSection";
 import { ProjectJobEvidenceSection } from "@/components/proyek/project-detail/ProjectJobEvidenceSection";
 import { ProjectDetailActionDialogs, type ProjectWorkflowAction } from "@/components/proyek/project-detail/ProjectDetailActionDialogs";
-import type { ProjectDetail, ProjectExtensionRow, ProjectDetailRow as Row } from "@/components/proyek/project-detail/types";
+import type { ProjectDetail, ProjectDetailRow as Row } from "@/components/proyek/project-detail/types";
 import { browserApi } from "@/lib/api/browser-client";
 import { setBrowserToken } from "@/lib/api/hooks";
 import { use_mutation } from "@/lib/api/use_mutation";
@@ -71,19 +70,6 @@ const normalizeUnitId = (value: unknown) =>
     .toLocaleLowerCase("en-US");
 const financeOf = (row: Row): Row => (row.balance && typeof row.balance === "object" ? (row.balance as Row) : {});
 const dateKey = (value: unknown) => String(value ?? "").slice(0, 10);
-const statusIsApproved = (value?: string) => value === "DISETUJUI_PIMPINAN";
-
-function jakartaToday() {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Jakarta",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(new Date());
-  const part = (name: string) => parts.find((item) => item.type === name)?.value ?? "";
-  return `${part("year")}-${part("month")}-${part("day")}`;
-}
-
 export default function ProyekDetailClientPage({ id }: { id: string }) {
   const [identity, setIdentity] = useState<ReturnType<typeof browserIdentity>>({ role: null, userId: "", unitKerjaId: "", token: "" });
   const [workflow, setWorkflow] = useState<Workflow>(null);
@@ -106,15 +92,6 @@ export default function ProyekDetailClientPage({ id }: { id: string }) {
   const [expandedRos, setExpandedRos] = useState<Record<string, boolean>>({});
   const [roDetails, setRoDetails] = useState<Record<string, Row>>({});
   const [roLoading, setRoLoading] = useState<Record<string, boolean>>({});
-  const [extensionOpen, setExtensionOpen] = useState(false);
-  const [extensionEndDate, setExtensionEndDate] = useState("");
-  const [extensionReason, setExtensionReason] = useState("");
-  const [extensionFile, setExtensionFile] = useState<File | null>(null);
-  const [extensionError, setExtensionError] = useState("");
-  const [reviewingExtension, setReviewingExtension] = useState<ProjectExtensionRow | null>(null);
-  const [extensionApproved, setExtensionApproved] = useState(true);
-  const [extensionReviewNote, setExtensionReviewNote] = useState("");
-  const [extensionReviewError, setExtensionReviewError] = useState("");
 
   useEffect(() => {
     setIdentity(browserIdentity());
@@ -267,12 +244,6 @@ export default function ProyekDetailClientPage({ id }: { id: string }) {
       if (!job.id && !job.nomor_job_reservasi_id) void reserveRevisionJobNumber(job.key);
     }
   }, [revisionOpen, revisionJobs]);
-  const isKarwas = identity.role === "keu_penguji" || identity.role === "superadmin";
-  const extensionRows = project?.perpanjangan_list ?? [];
-  const pendingExtension = extensionRows.find((item) => item.status === "DIAJUKAN");
-  const projectEndDate = dateKey(project?.berakhir_kontrak);
-  const extensionOpenForSubmission = Boolean(isSubmitter && statusIsApproved(project?.status_proyek) && projectEndDate && jakartaToday() <= projectEndDate);
-
   const invalidate = async (): Promise<void> => {
     await Promise.all([detail.refetch(), ros.refetch(), terms.refetch(), distribution.refetch()]);
   };
@@ -474,44 +445,6 @@ export default function ProyekDetailClientPage({ id }: { id: string }) {
     },
     successMessage: "Pengajuan proyek berhasil diajukan ulang dan dikirim ke pemeriksaan Koordinator Layanan.",
   });
-  const extensionMutation = use_mutation<unknown, Error, { endDate: string; reason: string; file: File }>({
-    tag: "masterProyek",
-    method: "extension-create",
-    mutationFn: async ({ endDate, reason, file: document }) => {
-      setBrowserToken();
-      return uploadHrisFile(`/api/proyek/${id}/perpanjangan`, document, {
-        berakhir_sk_baru: endDate,
-        alasan: reason,
-      });
-    },
-    onSuccess: async () => {
-      await invalidate();
-      setExtensionOpen(false);
-      setExtensionEndDate("");
-      setExtensionReason("");
-      setExtensionFile(null);
-      setExtensionError("");
-    },
-    successMessage: "Pengajuan perpanjangan SK proyek berhasil dikirim ke Keuangan - Penguji.",
-  });
-  const extensionReviewMutation = use_mutation<unknown, Error, { extensionId: string; approved: boolean; note: string }>({
-    tag: "masterProyek",
-    method: "extension-review",
-    mutationFn: async ({ extensionId, approved: decision, note: reviewNote }) => {
-      setBrowserToken();
-      return requestHrisApi(`/api/proyek/${id}/perpanjangan/${extensionId}/review`, {
-        method: "PATCH",
-        body: JSON.stringify({ disetujui: decision, catatan: reviewNote.trim() || undefined }),
-      });
-    },
-    onSuccess: async () => {
-      await invalidate();
-      setReviewingExtension(null);
-      setExtensionReviewNote("");
-      setExtensionReviewError("");
-    },
-    successMessage: (_response, variables) => (variables.approved ? "Perpanjangan masa SK proyek berhasil disetujui." : "Pengajuan perpanjangan masa SK proyek ditolak."),
-  });
   function openWorkflow(action: Exclude<Workflow, null>) {
     setWorkflow(action);
     setApproved(true);
@@ -633,43 +566,6 @@ export default function ProyekDetailClientPage({ id }: { id: string }) {
       setActionError(apiErrorMessage(error));
     }
   }
-  async function submitExtension() {
-    setExtensionError("");
-    if (!extensionFile) {
-      setExtensionError("Lampirkan dokumen pendukung perpanjangan SK.");
-      return;
-    }
-    if (!extensionEndDate || extensionEndDate <= projectEndDate) {
-      setExtensionError("Tanggal akhir SK baru harus setelah tanggal akhir SK saat ini.");
-      return;
-    }
-    if (extensionReason.trim().length < 10) {
-      setExtensionError("Jelaskan alasan perpanjangan minimal 10 karakter.");
-      return;
-    }
-    try {
-      await extensionMutation.mutateAsync({ endDate: extensionEndDate, reason: extensionReason.trim(), file: extensionFile });
-    } catch (error) {
-      setExtensionError(apiErrorMessage(error));
-    }
-  }
-  async function submitExtensionReview() {
-    if (!reviewingExtension) return;
-    setExtensionReviewError("");
-    if (!extensionApproved && !extensionReviewNote.trim()) {
-      setExtensionReviewError("Catatan pemeriksa wajib diisi saat menolak pengajuan.");
-      return;
-    }
-    try {
-      await extensionReviewMutation.mutateAsync({
-        extensionId: reviewingExtension.id,
-        approved: extensionApproved,
-        note: extensionReviewNote,
-      });
-    } catch (error) {
-      setExtensionReviewError(apiErrorMessage(error));
-    }
-  }
   if (detail.isLoading) return <div className="p-6 text-sm text-muted-foreground">Memuat proyek...</div>;
   if (!project)
     return (
@@ -692,7 +588,7 @@ export default function ProyekDetailClientPage({ id }: { id: string }) {
   const isRevisionPending = status.startsWith("PERLU_REVISI_");
   const isDpmAllocationPending = status === "MENUNGGU_ALOKASI_DPM";
   const isNotulenUploader = isSubmitter || (workflowVersion >= 2 && isLayanan);
-  const hasProjectActions = (extensionOpenForSubmission && !pendingExtension) || (isSubmitter && statusIsApproved(status)) || Boolean(pendingExtension && isSubmitter);
+  const hasProjectActions = isSubmitter && status === "DISETUJUI_PIMPINAN";
   const roPlan = roRows.reduce((total, row) => total + (Number(row.nilai_rencana) || Number(row.total_plafon) || 0), 0);
   const filledRoCount = roRows.filter((row) => (Number(row.nilai_rencana) || Number(row.total_plafon) || 0) > 0).length;
   const approvedRoBudget = roRows.reduce((total, row) => total + (Number(financeOf(row).pagu_disetujui) || 0), 0);
@@ -732,13 +628,7 @@ export default function ProyekDetailClientPage({ id }: { id: string }) {
         project={project}
         status={status}
         hasActions={hasProjectActions}
-        canExtend={extensionOpenForSubmission && !pendingExtension}
-        pendingExtension={Boolean(pendingExtension)}
         isSubmitter={isSubmitter}
-        onExtend={() => {
-          setExtensionError("");
-          setExtensionOpen(true);
-        }}
         onWorkflow={openWorkflow}
       />
       {isDpmAllocationPending ? (
@@ -773,21 +663,6 @@ export default function ProyekDetailClientPage({ id }: { id: string }) {
             isPimpinan={identity.role === "pimpinan" || identity.role === "superadmin"}
             onWorkflow={openWorkflow}
             onRevision={openRevisionForm}
-          />
-          <ProjectExtensionSection
-            rows={extensionRows}
-            isKarwas={isKarwas}
-            isSubmitter={isSubmitter}
-            extensionOpenForSubmission={extensionOpenForSubmission}
-            pendingExtension={Boolean(pendingExtension)}
-            projectEndDate={projectEndDate}
-            isExpired={Boolean(projectEndDate && jakartaToday() > projectEndDate)}
-            onReview={(item) => {
-              setReviewingExtension(item);
-              setExtensionApproved(true);
-              setExtensionReviewNote("");
-              setExtensionReviewError("");
-            }}
           />
           <ProjectFinancialSections
             summary={{ contract, directCost, margin, marginDistributed, roPlan, approvedRoBudget, roUsed, roCashReceived, roCashPosition, roRemainingRight, usedPercent, marginPercent }}
@@ -887,27 +762,6 @@ export default function ProyekDetailClientPage({ id }: { id: string }) {
         actionError={actionError}
         workflowPending={workflowMutation.isPending}
         submitWorkflow={() => void submitWorkflow()}
-        extensionOpen={extensionOpen}
-        setExtensionOpen={setExtensionOpen}
-        projectEndDate={projectEndDate}
-        extensionEndDate={extensionEndDate}
-        setExtensionEndDate={setExtensionEndDate}
-        extensionReason={extensionReason}
-        setExtensionReason={setExtensionReason}
-        extensionFile={extensionFile}
-        setExtensionFile={setExtensionFile}
-        extensionError={extensionError}
-        extensionPending={extensionMutation.isPending}
-        submitExtension={() => void submitExtension()}
-        reviewingExtension={reviewingExtension}
-        setReviewingExtension={setReviewingExtension}
-        extensionApproved={extensionApproved}
-        setExtensionApproved={setExtensionApproved}
-        extensionReviewNote={extensionReviewNote}
-        setExtensionReviewNote={setExtensionReviewNote}
-        extensionReviewError={extensionReviewError}
-        extensionReviewPending={extensionReviewMutation.isPending}
-        submitExtensionReview={() => void submitExtensionReview()}
       />
     </section>
   );
