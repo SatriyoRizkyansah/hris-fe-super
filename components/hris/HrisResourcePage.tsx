@@ -66,7 +66,11 @@ export function HrisResourcePage({ title, description, group, method, requestSty
   const currentUser = useCurrentUser();
   const role = currentUser.data?.role?.toLowerCase();
   useEffect(() => setMounted(true), []);
-  const canCreate = mounted && (role === "superadmin" || role === "keuangan");
+  const canCreate = mounted && (
+    role === "superadmin" ||
+    (group === "masterMak" && role === "keu_subkoor") ||
+    (group === "masterRekeningBank" && role === "keu_bendahara_pendapatan")
+  );
   const createMutation = use_mutation<unknown, Error, Record<string, string>>({
     tag: group,
     method: create?.method ?? "create",

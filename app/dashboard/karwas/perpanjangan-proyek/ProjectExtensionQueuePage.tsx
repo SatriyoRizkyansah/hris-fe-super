@@ -36,7 +36,7 @@ type ExtensionRequest = {
 type QueueParams = { page: number; limit: number; query: string; status: string };
 
 const statusTone = (status: ExtensionStatus) => status === "DISETUJUI_KARWAS" ? "ok" : status === "DITOLAK_KARWAS" ? "danger" : "warn";
-const statusLabel = (status: ExtensionStatus) => status === "DIAJUKAN" ? "Menunggu KARWAS" : status === "DISETUJUI_KARWAS" ? "Disetujui" : "Ditolak";
+const statusLabel = (status: ExtensionStatus) => status === "DIAJUKAN" ? "Menunggu Keuangan - Penguji" : status === "DISETUJUI_KARWAS" ? "Disetujui" : "Ditolak";
 
 export default function ProjectExtensionQueuePage() {
   const [page, setPage] = useState(1);
@@ -149,9 +149,9 @@ export default function ProjectExtensionQueuePage() {
       <Card className="border-slate-200 bg-gradient-to-r from-white to-amber-50/60 shadow-none">
         <CardContent className="flex flex-col justify-between gap-3 p-5 sm:flex-row sm:items-center">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-amber-800">Management Proyek · KARWAS</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-amber-800">Management Proyek · Keuangan - Penguji</p>
             <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-950">Perpanjangan SK Proyek</h1>
-            <p className="mt-1 max-w-3xl text-sm text-muted-foreground">Tinjau alasan dan dokumen perpanjangan. Tanggal akhir SK hanya berubah setelah disetujui KARWAS.</p>
+            <p className="mt-1 max-w-3xl text-sm text-muted-foreground">Tinjau alasan dan dokumen perpanjangan. Tanggal akhir SK hanya berubah setelah disetujui Keuangan - Penguji.</p>
           </div>
           <div className="flex shrink-0 items-center gap-2 rounded-lg border border-amber-200 bg-white/80 px-3 py-2 text-sm text-amber-950"><Clock3 size={16} /><span>{pagination?.total_datas ?? rows.length} {queueCountLabel}</span></div>
         </CardContent>
@@ -173,7 +173,7 @@ export default function ProjectExtensionQueuePage() {
               onSearchChange={(value) => { setSearch(value); setPage(1); }}
               remoteSearch
               filters={[{ field: "status", label: "Status pengajuan", options: [
-                { value: "DIAJUKAN", label: "Menunggu KARWAS" },
+                { value: "DIAJUKAN", label: "Menunggu Keuangan - Penguji" },
                 { value: "DISETUJUI_KARWAS", label: "Disetujui" },
                 { value: "DITOLAK_KARWAS", label: "Ditolak" },
               ] }]}
@@ -231,11 +231,11 @@ export default function ProjectExtensionQueuePage() {
               <DocumentLinks documents={[{ label: "Dokumen perpanjangan SK", path: reviewing.file_dokumen }]} columns={1} />
             </section>
 
-            {reviewing.catatan_pemeriksa && <Alert><AlertDescription><strong>Catatan KARWAS:</strong> {reviewing.catatan_pemeriksa}</AlertDescription></Alert>}
+            {reviewing.catatan_pemeriksa && <Alert><AlertDescription><strong>Catatan Keuangan - Penguji:</strong> {reviewing.catatan_pemeriksa}</AlertDescription></Alert>}
 
             {reviewing.status === "DIAJUKAN" && <>
               <fieldset className="grid gap-2 sm:grid-cols-2">
-                <legend className="mb-2 text-sm font-semibold">Keputusan KARWAS</legend>
+                <legend className="mb-2 text-sm font-semibold">Keputusan Keuangan - Penguji</legend>
                 <label className={`flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 transition-colors ${approved ? "border-emerald-300 bg-emerald-50/70" : "bg-background hover:bg-muted/40"}`}>
                   <input type="radio" name="extension-decision" checked={approved} onChange={() => setApproved(true)} className="mt-0.5 accent-emerald-700" />
                   <span><span className="block text-sm font-medium">Setujui</span><span className="mt-0.5 block text-xs leading-4 text-muted-foreground">Perbarui tanggal akhir SK.</span></span>

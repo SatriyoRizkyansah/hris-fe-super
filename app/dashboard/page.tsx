@@ -56,7 +56,7 @@ export default function DashboardPage() {
   const currentUser = useCurrentUser({}, sessionRole === "koordinator");
   const canSeeOperationalFunds =
     hasMounted &&
-    (["superadmin", "keuangan", "keu_bendahara", "keu_karwas"].includes(sessionRole) ||
+    (["superadmin", "keu_penguji", "keu_subkoor", "keu_kasubag"].includes(sessionRole) ||
       (sessionRole === "koordinator" && currentUser.data?.unitKerjaKode === "5.01.00"));
 
   const stats = use_query({

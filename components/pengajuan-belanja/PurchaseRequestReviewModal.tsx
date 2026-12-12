@@ -25,7 +25,7 @@ type Props = {
   reviewLedger: Row[];
   reviewContextQuery: { isLoading: boolean; isError: boolean; refetch: () => unknown };
   reviewMutation: { isPending: boolean };
-  reviewStage: "karwas" | "keuangan" | "kabag";
+  reviewStage: "karwas" | "keuangan" | "kasubag" | "kabag";
   review: (approved: boolean) => void;
   note: string;
   setNote: Dispatch<SetStateAction<string>>;
@@ -55,7 +55,7 @@ export function PurchaseRequestReviewModal({
     <Modal
       open={Boolean(reviewing)}
       onClose={() => setReviewing(null)}
-      title={reviewStage === "karwas" ? "Validasi KARWAS" : reviewStage === "keuangan" ? "Validasi Keuangan" : "Persetujuan Kabag"}
+      title={reviewStage === "karwas" ? "Validasi Keuangan - Penguji" : reviewStage === "keuangan" ? "Validasi Subkoor Keuangan" : reviewStage === "kasubag" ? "Validasi Kasubag Keuangan" : "Persetujuan Kepala Bagian Umum"}
       description={
         reviewing
           ? `${String(reviewRequest.nomor_pengajuan ?? reviewing.nomor_pengajuan ?? "")} · ${String(reviewRequest.nama_kegiatan ?? reviewing.nama_kegiatan)} · Tinjau rincian dan posisi anggaran sebelum memberi keputusan.`
@@ -76,7 +76,7 @@ export function PurchaseRequestReviewModal({
             onClick={() => review(true)}
           >
             {reviewMutation.isPending ? <LoaderCircle className="animate-spin" size={16} /> : <Check size={16} />}{" "}
-            {reviewStage === "karwas" ? "Setujui & Reservasi Pagu" : reviewStage === "keuangan" ? "Setujui Validasi Keuangan" : "Setujui sebagai Kabag"}
+            {reviewStage === "karwas" ? "Setujui & Reservasi Pagu" : reviewStage === "keuangan" ? "Setujui Validasi Keuangan" : reviewStage === "kasubag" ? "Setujui sebagai Kasubag" : "Setujui sebagai Kepala Bagian Umum"}
           </Button>
         </>
       }
@@ -137,27 +137,35 @@ export function PurchaseRequestReviewModal({
             <div className="divide-y rounded-lg border bg-white px-3">
               {[
                 {
-                  title: "Validasi KARWAS",
+                  title: "Validasi Keuangan - Penguji",
                   user: reviewRequest.pemeriksa?.nama,
                   date: reviewRequest.diperiksa_pada,
                   note: reviewRequest.catatan_pemeriksa,
-                  complete: ["DISETUJUI_KARWAS", "DISETUJUI_KEUANGAN", "DISETUJUI_KABAG", "DIBAYAR"].includes(String(reviewRequest.status)),
+                  complete: Boolean(reviewRequest.diperiksa_pada) || ["DISETUJUI_KARWAS", "DISETUJUI_KEUANGAN", "DISETUJUI_KASUBAG", "DISETUJUI_KABAG", "DIBAYAR", "DITOLAK_KEUANGAN", "DITOLAK_KASUBAG", "DITOLAK_KABAG"].includes(String(reviewRequest.status)),
                   rejected: reviewRequest.status === "DITOLAK_KARWAS",
                 },
                 {
-                  title: "Validasi Keuangan",
+                  title: "Validasi Subkoordinator Keuangan",
                   user: reviewRequest.validator_keuangan?.nama,
                   date: reviewRequest.divalidasi_keuangan_pada,
                   note: reviewRequest.catatan_keuangan,
-                  complete: ["DISETUJUI_KEUANGAN", "DISETUJUI_KABAG", "DIBAYAR"].includes(String(reviewRequest.status)),
+                  complete: Boolean(reviewRequest.divalidasi_keuangan_pada) || ["DISETUJUI_KEUANGAN", "DISETUJUI_KASUBAG", "DISETUJUI_KABAG", "DIBAYAR", "DITOLAK_KASUBAG", "DITOLAK_KABAG"].includes(String(reviewRequest.status)),
                   rejected: reviewRequest.status === "DITOLAK_KEUANGAN",
                 },
                 {
-                  title: "Persetujuan Kabag",
+                  title: "Validasi Kasubag Keuangan",
+                  user: reviewRequest.validator_kasubag?.nama,
+                  date: reviewRequest.divalidasi_kasubag_pada,
+                  note: reviewRequest.catatan_kasubag,
+                  complete: Boolean(reviewRequest.divalidasi_kasubag_pada) || ["DISETUJUI_KASUBAG", "DISETUJUI_KABAG", "DIBAYAR", "DITOLAK_KABAG"].includes(String(reviewRequest.status)),
+                  rejected: reviewRequest.status === "DITOLAK_KASUBAG",
+                },
+                {
+                  title: "Persetujuan Kepala Bagian Umum",
                   user: reviewRequest.validator_kabag?.nama,
                   date: reviewRequest.divalidasi_kabag_pada,
                   note: reviewRequest.catatan_kabag,
-                  complete: ["DISETUJUI_KABAG", "DIBAYAR"].includes(String(reviewRequest.status)),
+                  complete: Boolean(reviewRequest.divalidasi_kabag_pada) || ["DISETUJUI_KABAG", "DIBAYAR"].includes(String(reviewRequest.status)),
                   rejected: reviewRequest.status === "DITOLAK_KABAG",
                 },
               ].map((item) => (
@@ -391,7 +399,7 @@ export function PurchaseRequestReviewModal({
         </>
       )}
       <label className="grid gap-1 text-sm">
-        {reviewStage === "karwas" ? "Catatan KARWAS" : reviewStage === "keuangan" ? "Catatan validasi Keuangan" : "Catatan persetujuan Kabag"}
+            {reviewStage === "karwas" ? "Catatan Keuangan - Penguji" : reviewStage === "keuangan" ? "Catatan validasi Subkoordinator Keuangan" : reviewStage === "kasubag" ? "Catatan validasi Kasubag Keuangan" : "Catatan persetujuan Kepala Bagian Umum"}
         <textarea
           className="min-h-24 rounded-md border border-input bg-background px-3 py-2 text-sm"
           maxLength={500}

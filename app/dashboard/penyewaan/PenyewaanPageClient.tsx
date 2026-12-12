@@ -112,7 +112,7 @@ export default function PenyewaanPageClient() {
   const user = useCurrentUser();
   const role = user.data?.role?.toLowerCase() ?? "";
   const canCreate = ["superadmin", "pilt", "pilt_pemtek", "pju_admin"].includes(role);
-  const canBill = ["superadmin", "keu_billing", "keuangan"].includes(role);
+  const canBill = ["superadmin", "keu_billing"].includes(role);
   const canReceiveAdvance = ["superadmin", "pilt_kasir"].includes(role);
   const canReviewContract = ["superadmin", "ketua_kelompok"].includes(role);
   const thresholdInfo = use_query({ tag: "penyewaan", method: "options", params: {}, queryFn: () => requestHrisApi("/api/penyewaan/options") });

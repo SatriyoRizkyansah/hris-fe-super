@@ -188,7 +188,7 @@ export function PurchaseRequestDetailModals(props: Props) {
                         <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{step.description}</p>
                         {index === 1 && detailRequest.catatan_pemeriksa && (
                           <p className="mt-2 rounded-md bg-muted/50 px-2.5 py-2 text-xs">
-                            <strong>Catatan KARWAS:</strong> {String(detailRequest.catatan_pemeriksa)}
+                            <strong>Catatan Keuangan - Penguji:</strong> {String(detailRequest.catatan_pemeriksa)}
                           </p>
                         )}
                       </div>
@@ -222,7 +222,7 @@ export function PurchaseRequestDetailModals(props: Props) {
               </ModalSection>
             )}
             {detailRequest.panjar && (
-              <ModalSection title="Panjar perjalanan" description="KARWAS memeriksa pertanggungjawaban. Bendahara mencairkan dana tambahan atau mencatat pengembalian sisa ke kamar dana tujuan.">
+              <ModalSection title="Panjar perjalanan" description="Keuangan - Penguji memeriksa pertanggungjawaban. Bendahara mencairkan dana tambahan atau mencatat pengembalian sisa ke kamar dana tujuan.">
                 <ModalDetailGrid>
                   <ModalDetailItem label="Status" value={String(detailRequest.panjar.status ?? "—").replaceAll("_", " ")} />
                   <ModalDetailItem label="Kamar sumber" value={`${String(detailRequest.panjar.dana_sumber?.kategori_kamar ?? "—").replaceAll("_", " ")} · TA ${detailRequest.panjar.dana_sumber?.tahun_fiscal ?? "—"}`} />
@@ -246,7 +246,7 @@ export function PurchaseRequestDetailModals(props: Props) {
                     />
                   </div>
                 )}
-                {detailRequest.panjar.catatan_karwas && <p className="mt-2 text-xs text-muted-foreground">Catatan KARWAS: {String(detailRequest.panjar.catatan_karwas)}</p>}
+                {detailRequest.panjar.catatan_karwas && <p className="mt-2 text-xs text-muted-foreground">Catatan Keuangan - Penguji: {String(detailRequest.panjar.catatan_karwas)}</p>}
                 {canSubmitPanjar(detailRequest) && ["DIBAYARKAN", "DITOLAK_KARWAS", "DITOLAK_KEUANGAN"].includes(String(detailRequest.panjar.status)) && (
                   <Button className="mt-3" onClick={() => onStartPanjar(detailRequest)}>
                     {detailRequest.panjar.status === "DIBAYARKAN" ? "Ajukan pertanggungjawaban" : "Perbaiki pertanggungjawaban"}
@@ -340,13 +340,13 @@ export function PurchaseRequestDetailModals(props: Props) {
               </dl>
               {retailDetailRequest.catatan_pemeriksa && (
                 <p className="mt-3 rounded-md bg-muted/50 px-3 py-2 text-xs leading-relaxed">
-                  <strong>Catatan KARWAS:</strong> {String(retailDetailRequest.catatan_pemeriksa)}
+                  <strong>Catatan Keuangan - Penguji:</strong> {String(retailDetailRequest.catatan_pemeriksa)}
                 </p>
               )}
             </ModalSection>
 
             <ModalSection
-              title={retailDetailStatus === "DIAJUKAN" ? "Validasi KARWAS" : retailDetailStatus === "DISETUJUI_KARWAS" ? "Validasi Keuangan" : retailDetailStatus === "DISETUJUI_KEUANGAN" ? "Persetujuan Kabag" : "Riwayat persetujuan"}
+              title={retailDetailStatus === "DIAJUKAN" ? "Validasi Keuangan - Penguji" : retailDetailStatus === "DISETUJUI_KARWAS" ? "Validasi Keuangan" : retailDetailStatus === "DISETUJUI_KEUANGAN" ? "Persetujuan Kabag" : "Riwayat persetujuan"}
               description="Informasi dan catatan setiap tahap ditampilkan dengan format yang sama agar alur keputusan mudah ditinjau."
             >
               <div
@@ -354,15 +354,15 @@ export function PurchaseRequestDetailModals(props: Props) {
               >
                 <p className="font-semibold">
                   {retailDetailStatus === "DIAJUKAN"
-                    ? "Menunggu pemeriksaan KARWAS"
+                    ? "Menunggu pemeriksaan Keuangan - Penguji"
                     : retailDetailRejected
-                      ? "Pengajuan ditolak KARWAS"
+                      ? "Pengajuan ditolak Keuangan - Penguji"
                       : retailDetailCanceled
                         ? "Pengajuan dibatalkan"
                         : retailDetailPaid
                           ? "Validasi selesai · pembayaran tercatat"
                           : retailDetailStatus === "DISETUJUI_KARWAS"
-                            ? "Disetujui KARWAS · menunggu validasi Keuangan"
+                            ? "Disetujui Keuangan - Penguji · menunggu validasi Keuangan"
                             : retailDetailStatus === "DISETUJUI_KEUANGAN"
                               ? "Disetujui Keuangan · menunggu persetujuan Kabag"
                               : retailDetailStatus === "DISETUJUI_KABAG"
@@ -371,20 +371,20 @@ export function PurchaseRequestDetailModals(props: Props) {
                 </p>
                 <p className="mt-1 text-xs leading-relaxed">
                   {retailDetailStatus === "DIAJUKAN"
-                    ? "Bendahara dapat memproses pembayaran setelah KARWAS menyetujui pengajuan dan mereservasi saldo OPS_KANTOR."
+                    ? "Bendahara dapat memproses pembayaran setelah Keuangan - Penguji menyetujui pengajuan dan mereservasi saldo OPS_KANTOR."
                     : retailDetailRejected
                       ? `Ditolak${retailDetailRequest.pemeriksa?.nama ? ` oleh ${retailDetailRequest.pemeriksa.nama}` : ""} pada ${formatDateTime(retailDetailRequest.diperiksa_pada)}.`
                       : retailDetailCanceled
                         ? "Pengajuan ini tidak diteruskan ke proses pembayaran."
                         : retailDetailPaid
-                          ? `Disetujui${retailDetailRequest.pemeriksa?.nama ? ` oleh ${retailDetailRequest.pemeriksa.nama}` : " oleh KARWAS"} pada ${formatDateTime(retailDetailRequest.diperiksa_pada)}.`
-                          : `Disetujui${retailDetailRequest.pemeriksa?.nama ? ` oleh ${retailDetailRequest.pemeriksa.nama}` : " oleh KARWAS"} pada ${formatDateTime(retailDetailRequest.diperiksa_pada)}. Bendahara dapat melanjutkan pencatatan pembayaran.`}
+                          ? `Disetujui${retailDetailRequest.pemeriksa?.nama ? ` oleh ${retailDetailRequest.pemeriksa.nama}` : " oleh Keuangan - Penguji"} pada ${formatDateTime(retailDetailRequest.diperiksa_pada)}.`
+                          : `Disetujui${retailDetailRequest.pemeriksa?.nama ? ` oleh ${retailDetailRequest.pemeriksa.nama}` : " oleh Keuangan - Penguji"} pada ${formatDateTime(retailDetailRequest.diperiksa_pada)}. Bendahara dapat melanjutkan pencatatan pembayaran.`}
                 </p>
               </div>
               {((canReviewKarwas && retailDetailStatus === "DIAJUKAN") || (canReviewKeuangan && retailDetailStatus === "DISETUJUI_KARWAS") || (canReviewKabag && retailDetailStatus === "DISETUJUI_KEUANGAN")) && (
                 <>
                   <label className="grid gap-1.5 text-sm">
-                    {retailDetailStatus === "DIAJUKAN" ? "Catatan KARWAS" : retailDetailStatus === "DISETUJUI_KARWAS" ? "Catatan validasi Keuangan" : "Catatan persetujuan Kabag"}
+                    {retailDetailStatus === "DIAJUKAN" ? "Catatan Keuangan - Penguji" : retailDetailStatus === "DISETUJUI_KARWAS" ? "Catatan validasi Keuangan" : "Catatan persetujuan Kabag"}
                     <span className="text-xs text-muted-foreground">Opsional saat menyetujui, wajib diisi jika menolak.</span>
                     <textarea
                       className="min-h-24 rounded-md border border-input bg-background px-3 py-2 text-sm"
@@ -403,7 +403,7 @@ export function PurchaseRequestDetailModals(props: Props) {
               )}
             </ModalSection>
 
-            <ModalSection title="Posisi dana OPS_KANTOR" description="Perkiraan saldo setelah pengajuan ini disetujui. Persetujuan KARWAS akan mereservasi nominal pengajuan.">
+            <ModalSection title="Posisi dana OPS_KANTOR" description="Perkiraan saldo setelah pengajuan ini disetujui. Persetujuan Keuangan - Penguji akan mereservasi nominal pengajuan.">
               <MoneyFlow
                 items={[
                   { label: "Saldo tersedia", amount: retailDetailRequest.saldo_ops_tersedia },

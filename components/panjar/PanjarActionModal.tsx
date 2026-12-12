@@ -41,9 +41,9 @@ export function panjarModeOf(request: Row | null): PanjarMode {
 
 export const PANJAR_STATUS_LABELS: Record<string, string> = {
   DIBAYARKAN: "Menunggu pertanggungjawaban",
-  DIAJUKAN_PERTANGGUNGJAWAN: "Menunggu tinjauan KARWAS",
-  DIAJUKAN_PERTANGGUNGJAWABAN: "Menunggu tinjauan KARWAS",
-  DITOLAK_KARWAS: "Ditolak KARWAS",
+  DIAJUKAN_PERTANGGUNGJAWAN: "Menunggu tinjauan Keuangan - Penguji",
+  DIAJUKAN_PERTANGGUNGJAWABAN: "Menunggu tinjauan Keuangan - Penguji",
+  DITOLAK_KARWAS: "Ditolak Keuangan - Penguji",
   MENUNGGU_VALIDASI_KEUANGAN: "Menunggu validasi Keuangan",
   DITOLAK_KEUANGAN: "Ditolak Keuangan",
   MENUNGGU_DANA_TAMBAHAN: "Menunggu dana tambahan",
@@ -57,7 +57,7 @@ type Props = {
   onCompleted?: () => void | Promise<void>;
 };
 
-/** Modal for every panjar step: pemohon accountability, KARWAS review, Bendahara disbursement dana tambahan/refund. */
+/** Modal for every panjar step: pemohon accountability, Keuangan - Penguji review, Bendahara disbursement dana tambahan/refund. */
 export function PanjarActionModal({ request, onClose, onCompleted }: Props) {
   const [file, setFile] = useState<File | null>(null);
   const [form, setForm] = useState({ jumlah_realisasi: "", jumlah_pengembalian: "", nomor_penerimaan: "", tanggal_diterima: today(), dana_tujuan_id: "", catatan: "" });
@@ -112,7 +112,7 @@ export function PanjarActionModal({ request, onClose, onCompleted }: Props) {
     method: "submitTravelAdvanceAccountability",
     invalidateKeys: [apiQueryKeys.resource("keuanganPengajuanBelanja"), apiQueryKeys.resource("masterDanaOperasional")],
     mutationFn: ({ id, file: uploadFile, jumlah_realisasi, catatan }) => uploadHrisFile(`/api/pengajuan-belanja/${id}/panjar/pertanggungjawaban`, uploadFile, { jumlah_realisasi: String(jumlah_realisasi), catatan }),
-    successMessage: "Pertanggungjawaban panjar berhasil diajukan ke KARWAS.",
+    successMessage: "Pertanggungjawaban panjar berhasil diajukan ke Keuangan - Penguji.",
     onSuccess: async () => {
       await onCompleted?.();
       onClose();
@@ -128,7 +128,7 @@ export function PanjarActionModal({ request, onClose, onCompleted }: Props) {
       setBrowserToken();
       return requestHrisApi(`/api/pengajuan-belanja/${id}/panjar/review`, { method: "POST", body: JSON.stringify(data) });
     },
-    successMessage: "Keputusan KARWAS atas panjar berhasil disimpan.",
+    successMessage: "Keputusan Keuangan - Penguji atas panjar berhasil disimpan.",
     onSuccess: async () => {
       await onCompleted?.();
       onClose();
@@ -253,7 +253,7 @@ export function PanjarActionModal({ request, onClose, onCompleted }: Props) {
           ) : (
             <Button disabled={pending} onClick={() => void submit()}>
               {(submitMutation.isPending || topupMutation.isPending || refundMutation.isPending) && <LoaderCircle className="animate-spin" size={15} />}
-              {mode === "refund" ? "Simpan Penerimaan" : mode === "topup" ? "Catat Pencairan" : "Kirim ke KARWAS"}
+              {mode === "refund" ? "Simpan Penerimaan" : mode === "topup" ? "Catat Pencairan" : "Kirim ke Keuangan - Penguji"}
             </Button>
           )}
         </>
@@ -283,12 +283,12 @@ export function PanjarActionModal({ request, onClose, onCompleted }: Props) {
           </div>
           {autoShortfall > 0 && (
             <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-3 text-xs leading-relaxed text-amber-900">
-              Realisasi melebihi panjar. Setelah KARWAS menyetujui, kekurangan ini langsung dicairkan Bendahara Pengeluaran sebagai <strong>dana tambahan (reimburse)</strong>.
+              Realisasi melebihi panjar. Setelah Keuangan - Penguji menyetujui, kekurangan ini langsung dicairkan Bendahara Pengeluaran sebagai <strong>dana tambahan (reimburse)</strong>.
             </div>
           )}
           <DocumentUploadField label="Bukti pertanggungjawaban (PDF) *" accept=".pdf" value={file} onChange={setFile} disabled={pending} className="p-3 sm:p-3" />
           <label className="grid gap-1 text-sm">
-            Catatan untuk KARWAS
+            Catatan untuk Keuangan - Penguji
             <textarea className="min-h-20 rounded-md border border-input bg-background px-3 py-2 text-sm" maxLength={500} value={form.catatan} onChange={(event) => setForm((current) => ({ ...current, catatan: event.target.value }))} />
           </label>
         </>
@@ -329,7 +329,7 @@ export function PanjarActionModal({ request, onClose, onCompleted }: Props) {
       {request && mode === "topup" && (
         <>
           <div className="rounded-lg border border-amber-200 bg-amber-50/60 p-3 text-sm text-amber-950">
-            KARWAS menyetujui realisasi <strong>{formatRupiah(request.panjar?.jumlah_realisasi)}</strong>. Kekurangan biaya yang perlu dicairkan sebesar <strong>{formatRupiah(panjarShortfall)}</strong>. Catat pencairannya melalui kamar dana
+            Keuangan - Penguji menyetujui realisasi <strong>{formatRupiah(request.panjar?.jumlah_realisasi)}</strong>. Kekurangan biaya yang perlu dicairkan sebesar <strong>{formatRupiah(panjarShortfall)}</strong>. Catat pencairannya melalui kamar dana
             yang dipilih.
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -367,7 +367,7 @@ export function PanjarActionModal({ request, onClose, onCompleted }: Props) {
       {request && mode === "refund" && (
         <>
           <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-3 text-sm text-emerald-950">
-            KARWAS menyetujui pengembalian sebesar <strong>{formatRupiah(request.panjar?.jumlah_pengembalian)}</strong>. Pilih kamar tujuan sesuai bukti penerimaan aktual.
+            Keuangan - Penguji menyetujui pengembalian sebesar <strong>{formatRupiah(request.panjar?.jumlah_pengembalian)}</strong>. Pilih kamar tujuan sesuai bukti penerimaan aktual.
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="grid gap-1 text-sm">

@@ -343,8 +343,8 @@ export default function InvoicePageClient() {
   useEffect(() => setMounted(true), []);
   // Seluruh flag berbasis role harus menunggu `mounted` agar render server dan
   // render pertama di klien identik (mencegah React hydration mismatch).
-  const canCreate = mounted && ["superadmin", "keuangan", "keu_billing"].includes(role);
-  const canSettle = mounted && ["superadmin", "keuangan", "keu_bendahara_pendapatan"].includes(role);
+  const canCreate = mounted && ["superadmin", "keu_billing"].includes(role);
+  const canSettle = mounted && ["superadmin", "keu_bendahara_pendapatan"].includes(role);
   const canPosting = mounted && ["superadmin", "keu_bendahara_pendapatan"].includes(role);
   useEffect(() => {
     if (!canCreate) return;

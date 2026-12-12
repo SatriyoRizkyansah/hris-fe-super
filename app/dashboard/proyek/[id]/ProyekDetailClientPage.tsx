@@ -241,13 +241,8 @@ export default function ProyekDetailClientPage({ id }: { id: string }) {
   const revisionContractDatesRequired = revisionRoRows.some((row) => row.detailMode === "detail");
   const revisionContractDatesValid =
     (!revisionForm.mulai_kontrak && !revisionForm.berakhir_kontrak && !revisionContractDatesRequired) || Boolean(revisionForm.mulai_kontrak && revisionForm.berakhir_kontrak && revisionForm.berakhir_kontrak >= revisionForm.mulai_kontrak);
-  const serviceUnitCode = (process.env.NEXT_PUBLIC_UNIT_KODE_LAYANAN ?? "").trim().toLocaleUpperCase("id-ID");
-  const umumUnitCode = (process.env.NEXT_PUBLIC_UNIT_KODE_KABAG ?? "").trim().toLocaleUpperCase("id-ID");
-  const currentUnitCode = String(currentUnit?.kode_unit ?? coordinatorCode)
-    .trim()
-    .toLocaleUpperCase("id-ID");
-  const isLayanan = identity.role === "superadmin" || (identity.role === "koordinator" && Boolean(serviceUnitCode) && currentUnitCode === serviceUnitCode);
-  const isUmum = identity.role === "superadmin" || (identity.role === "koordinator" && Boolean(umumUnitCode) && currentUnitCode === umumUnitCode);
+  const isLayanan = ["superadmin", "ro_verifikator_teknis"].includes(identity.role ?? "");
+  const isUmum = ["superadmin", "kepala_bagian_umum"].includes(identity.role ?? "");
   const isSubmitter = identity.role === "superadmin" || (["koordinator", "subkoor"].includes(identity.role ?? "") && identity.userId === String(project?.diajukan_oleh_id ?? ""));
 
   async function reserveRevisionJobNumber(jobKey: string) {
@@ -272,7 +267,7 @@ export default function ProyekDetailClientPage({ id }: { id: string }) {
       if (!job.id && !job.nomor_job_reservasi_id) void reserveRevisionJobNumber(job.key);
     }
   }, [revisionOpen, revisionJobs]);
-  const isKarwas = identity.role === "keu_karwas" || identity.role === "superadmin";
+  const isKarwas = identity.role === "keu_penguji" || identity.role === "superadmin";
   const extensionRows = project?.perpanjangan_list ?? [];
   const pendingExtension = extensionRows.find((item) => item.status === "DIAJUKAN");
   const projectEndDate = dateKey(project?.berakhir_kontrak);
@@ -497,7 +492,7 @@ export default function ProyekDetailClientPage({ id }: { id: string }) {
       setExtensionFile(null);
       setExtensionError("");
     },
-    successMessage: "Pengajuan perpanjangan SK proyek berhasil dikirim ke KARWAS.",
+    successMessage: "Pengajuan perpanjangan SK proyek berhasil dikirim ke Keuangan - Penguji.",
   });
   const extensionReviewMutation = use_mutation<unknown, Error, { extensionId: string; approved: boolean; note: string }>({
     tag: "masterProyek",

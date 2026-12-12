@@ -1064,7 +1064,7 @@ export interface UserItemDto {
   nama: string;
   role: string;
   nama_role?: object | null;
-  /** @example ["SUPERADMIN","KEUANGAN"] */
+  /** @example ["SUPERADMIN","KEU_PENGUJI"] */
   roles: any[][];
   roles_detail?: any[][];
   id_unit_kerja?: object | null;
@@ -1091,7 +1091,8 @@ export interface CreateUserDto {
     | "SUPERADMIN"
     | "KOORDINATOR"
     | "SUBKOOR"
-    | "PILT"
+    | "PILT_CS"
+    | "PILT_MANAGER_OPERASIONAL"
     | "PILT_PENERIMAAN_SAMPEL"
     | "PILT_PEMTEK"
     | "PILT_KASIR"
@@ -1100,12 +1101,14 @@ export interface CreateUserDto {
     | "ANALIS"
     | "KETUA_KELOMPOK"
     | "KARYAWAN"
-    | "KEUANGAN"
     | "KEU_BILLING"
-    | "KEU_BENDAHARA"
     | "KEU_BENDAHARA_PENGELUARAN"
     | "KEU_BENDAHARA_PENDAPATAN"
-    | "KEU_KARWAS"
+    | "KEU_PENGUJI"
+    | "KEU_SUBKOOR"
+    | "KEU_KASUBAG"
+    | "KEPALA_BAGIAN_UMUM"
+    | "RO_VERIFIKATOR_TEKNIS"
     | "PIMPINAN"
     | "SPI";
   /** Role tambahan selain role default */
@@ -1113,7 +1116,8 @@ export interface CreateUserDto {
     | "SUPERADMIN"
     | "KOORDINATOR"
     | "SUBKOOR"
-    | "PILT"
+    | "PILT_CS"
+    | "PILT_MANAGER_OPERASIONAL"
     | "PILT_PENERIMAAN_SAMPEL"
     | "PILT_PEMTEK"
     | "PILT_KASIR"
@@ -1122,12 +1126,14 @@ export interface CreateUserDto {
     | "ANALIS"
     | "KETUA_KELOMPOK"
     | "KARYAWAN"
-    | "KEUANGAN"
     | "KEU_BILLING"
-    | "KEU_BENDAHARA"
     | "KEU_BENDAHARA_PENGELUARAN"
     | "KEU_BENDAHARA_PENDAPATAN"
-    | "KEU_KARWAS"
+    | "KEU_PENGUJI"
+    | "KEU_SUBKOOR"
+    | "KEU_KASUBAG"
+    | "KEPALA_BAGIAN_UMUM"
+    | "RO_VERIFIKATOR_TEKNIS"
     | "PIMPINAN"
     | "SPI"
   )[];
@@ -1146,7 +1152,8 @@ export interface UpdateUserDto {
     | "SUPERADMIN"
     | "KOORDINATOR"
     | "SUBKOOR"
-    | "PILT"
+    | "PILT_CS"
+    | "PILT_MANAGER_OPERASIONAL"
     | "PILT_PENERIMAAN_SAMPEL"
     | "PILT_PEMTEK"
     | "PILT_KASIR"
@@ -1155,12 +1162,14 @@ export interface UpdateUserDto {
     | "ANALIS"
     | "KETUA_KELOMPOK"
     | "KARYAWAN"
-    | "KEUANGAN"
     | "KEU_BILLING"
-    | "KEU_BENDAHARA"
     | "KEU_BENDAHARA_PENGELUARAN"
     | "KEU_BENDAHARA_PENDAPATAN"
-    | "KEU_KARWAS"
+    | "KEU_PENGUJI"
+    | "KEU_SUBKOOR"
+    | "KEU_KASUBAG"
+    | "KEPALA_BAGIAN_UMUM"
+    | "RO_VERIFIKATOR_TEKNIS"
     | "PIMPINAN"
     | "SPI";
   /** Daftar role (termasuk default). Jika diisi, akan sync UserRole */
@@ -1168,7 +1177,8 @@ export interface UpdateUserDto {
     | "SUPERADMIN"
     | "KOORDINATOR"
     | "SUBKOOR"
-    | "PILT"
+    | "PILT_CS"
+    | "PILT_MANAGER_OPERASIONAL"
     | "PILT_PENERIMAAN_SAMPEL"
     | "PILT_PEMTEK"
     | "PILT_KASIR"
@@ -1177,12 +1187,14 @@ export interface UpdateUserDto {
     | "ANALIS"
     | "KETUA_KELOMPOK"
     | "KARYAWAN"
-    | "KEUANGAN"
     | "KEU_BILLING"
-    | "KEU_BENDAHARA"
     | "KEU_BENDAHARA_PENGELUARAN"
     | "KEU_BENDAHARA_PENDAPATAN"
-    | "KEU_KARWAS"
+    | "KEU_PENGUJI"
+    | "KEU_SUBKOOR"
+    | "KEU_KASUBAG"
+    | "KEPALA_BAGIAN_UMUM"
+    | "RO_VERIFIKATOR_TEKNIS"
     | "PIMPINAN"
     | "SPI"
   )[];
@@ -2513,7 +2525,7 @@ export class Api<
      *
      * @tags Master - Proyek
      * @name ProyekGetDataControllerGetData
-     * @summary Get daftar proyek (Superadmin, Koordinator, Subkoordinator, PILT / Front Office, Keuangan (Legacy), Keuangan - KARWAS, Pimpinan, Laboratorium, Ketua Kelompok Pengujian)
+     * @summary Get daftar proyek (Superadmin, Koordinator, Subkoordinator, PILT / Front Office, Keuangan - Penguji, Pimpinan, Laboratorium, Ketua Kelompok Pengujian)
      * @request GET:/api/proyek
      * @secure
      */
@@ -2603,7 +2615,7 @@ export class Api<
      *
      * @tags Master - Proyek
      * @name ProyekGetTerminQueueControllerGetTerminQueue
-     * @summary Get antrean termin proyek untuk Billing dan Keuangan (Legacy) (Superadmin, Keuangan (Legacy), Keuangan - Billing)
+     * @summary Get antrean termin proyek untuk Billing dan Keuangan (Legacy) (Superadmin, Keuangan - Billing)
      * @request GET:/api/proyek/termin-queue
      * @secure
      */
@@ -2622,7 +2634,7 @@ export class Api<
      *
      * @tags Master - Proyek
      * @name ProyekGetDetailControllerGetDetail
-     * @summary Get detail proyek (Superadmin, Koordinator, Subkoordinator, Keuangan (Legacy), Keuangan - KARWAS, Pimpinan, Laboratorium, Ketua Kelompok Pengujian)
+     * @summary Get detail proyek (Superadmin, Koordinator, Subkoordinator, Keuangan - Penguji, Pimpinan, Laboratorium, Ketua Kelompok Pengujian)
      * @request GET:/api/proyek/{id}
      * @secure
      */
@@ -2694,7 +2706,7 @@ export class Api<
      *
      * @tags Master - Proyek
      * @name ProyekGetTerminControllerGetTermin
-     * @summary Get daftar termin proyek (Superadmin, Koordinator, Subkoordinator, Keuangan (Legacy), Pimpinan)
+     * @summary Get daftar termin proyek (Superadmin, Koordinator, Subkoordinator, Pimpinan)
      * @request GET:/api/proyek/{id}/termin
      * @secure
      */
@@ -2723,7 +2735,7 @@ export class Api<
      *
      * @tags Master - Proyek
      * @name ProyekGetDistribusiControllerGetDistribusi
-     * @summary Get distribusi margin proyek (Superadmin, Koordinator, Subkoordinator, Keuangan (Legacy), Pimpinan)
+     * @summary Get distribusi margin proyek (Superadmin, Koordinator, Subkoordinator, Pimpinan)
      * @request GET:/api/proyek/{id}/distribusi
      * @secure
      */
@@ -3063,7 +3075,7 @@ export class Api<
      *
      * @tags Master - Proyek
      * @name ProyekExtensionReviewControllerReview
-     * @summary Tinjau perpanjangan masa SK proyek (Superadmin, Keuangan - KARWAS)
+     * @summary Tinjau perpanjangan masa SK proyek (Superadmin, Keuangan - Penguji)
      * @request PATCH:/api/proyek/{id}/perpanjangan/{perpanjanganId}/review
      * @secure
      */
@@ -3087,7 +3099,7 @@ export class Api<
      *
      * @tags Master - Proyek
      * @name ProyekExtensionQueueControllerGetQueue
-     * @summary Daftar antrean perpanjangan masa SK proyek (Superadmin, Keuangan - KARWAS)
+     * @summary Daftar antrean perpanjangan masa SK proyek (Superadmin, Keuangan - Penguji)
      * @request GET:/api/proyek/perpanjangan/antrean
      * @secure
      */
@@ -3404,7 +3416,7 @@ export class Api<
      *
      * @tags Master - RO
      * @name RoGetDataControllerGetData
-     * @summary Get daftar RO (Superadmin, Koordinator, Subkoordinator, Keuangan (Legacy), Pimpinan)
+     * @summary Get daftar RO (Superadmin, Koordinator, Subkoordinator, Pimpinan)
      * @request GET:/api/ro
      * @secure
      */
@@ -3481,7 +3493,7 @@ export class Api<
      *
      * @tags Master - RO
      * @name RoGetDetailControllerGetDetail
-     * @summary Get detail RO (Superadmin, Koordinator, Subkoordinator, Keuangan (Legacy), Pimpinan)
+     * @summary Get detail RO (Superadmin, Koordinator, Subkoordinator, Pimpinan)
      * @request GET:/api/ro/{id}
      * @secure
      */
@@ -3718,7 +3730,7 @@ export class Api<
      *
      * @tags Master - Dana Operasional
      * @name DanaOperasionalGetDataControllerGetData
-     * @summary Get daftar dana operasional (Superadmin, Koordinator, Keuangan (Legacy), Keuangan - Bendahara, Keuangan - KARWAS)
+     * @summary Get daftar dana operasional (Superadmin, Koordinator, Keuangan - Penguji)
      * @request GET:/api/dana-operasional
      * @secure
      */
@@ -3802,7 +3814,7 @@ export class Api<
      *
      * @tags Master - Dana Operasional
      * @name DanaOperasionalGetDetailControllerGetDetail
-     * @summary Get detail dana operasional (Superadmin, Koordinator, Keuangan (Legacy), Keuangan - Bendahara, Keuangan - KARWAS, Pimpinan)
+     * @summary Get detail dana operasional (Superadmin, Koordinator, Keuangan - Penguji, Pimpinan)
      * @request GET:/api/dana-operasional/{id}
      * @secure
      */
@@ -3877,7 +3889,7 @@ export class Api<
      *
      * @tags Master - Dana Operasional
      * @name DanaOperasionalGetLedgerControllerGetLedger
-     * @summary Get ledger Dana Operasional (Superadmin, Koordinator, Keuangan (Legacy), Keuangan - Bendahara, Keuangan - KARWAS)
+     * @summary Get ledger Dana Operasional (Superadmin, Koordinator, Keuangan - Penguji)
      * @request GET:/api/dana-operasional/{id}/ledger
      * @secure
      */
@@ -3904,7 +3916,7 @@ export class Api<
      *
      * @tags Master - Dana Transaksi
      * @name DanaTransaksiListControllerList
-     * @summary List transaksi dana (Superadmin, Koordinator, Keuangan (Legacy), Keuangan - KARWAS)
+     * @summary List transaksi dana (Superadmin, Koordinator, Keuangan - Penguji)
      * @request GET:/api/dana-operasional/{id}/transaksi
      * @secure
      */
@@ -4011,7 +4023,7 @@ export class Api<
      *
      * @tags Dashboard
      * @name DashboardGetSuperadminDashboardControllerGetSuperadminDashboard
-     * @summary Dashboard keuangan (Superadmin, Keuangan (Legacy), Keuangan - Billing, Keuangan - Bendahara, Keuangan - KARWAS)
+     * @summary Dashboard keuangan (Superadmin, Keuangan - Billing, Keuangan - Penguji)
      * @request GET:/api/dashboard/superadmin
      * @secure
      */
@@ -4035,7 +4047,7 @@ export class Api<
      *
      * @tags Dashboard
      * @name DashboardGetMonevControllerGetMonev
-     * @summary Monev keuangan KARWAS (Superadmin, Keuangan - KARWAS)
+     * @summary Monev keuangan Keuangan - Penguji (Superadmin, Keuangan - Penguji)
      * @request GET:/api/dashboard/monev
      * @secure
      */
@@ -4102,7 +4114,8 @@ export class Api<
           | "SUPERADMIN"
           | "KOORDINATOR"
           | "SUBKOOR"
-          | "PILT"
+          | "PILT_CS"
+    | "PILT_MANAGER_OPERASIONAL"
           | "PILT_PENERIMAAN_SAMPEL"
           | "PILT_PEMTEK"
           | "PILT_KASIR"
@@ -4111,12 +4124,14 @@ export class Api<
           | "ANALIS"
           | "KETUA_KELOMPOK"
           | "KARYAWAN"
-          | "KEUANGAN"
           | "KEU_BILLING"
-          | "KEU_BENDAHARA"
           | "KEU_BENDAHARA_PENGELUARAN"
           | "KEU_BENDAHARA_PENDAPATAN"
-          | "KEU_KARWAS"
+          | "KEU_PENGUJI"
+    | "KEU_SUBKOOR"
+    | "KEU_KASUBAG"
+    | "KEPALA_BAGIAN_UMUM"
+    | "RO_VERIFIKATOR_TEKNIS"
           | "PIMPINAN"
           | "SPI";
         status?: "AKTIF" | "NONAKTIF";
@@ -4210,7 +4225,7 @@ export class Api<
      *
      * @tags My Profile
      * @name MyProfileGetProfileControllerGetProfile
-     * @summary Profil saya (Superadmin, Koordinator, Subkoordinator, Keuangan (Legacy), Keuangan - Billing, Keuangan - Bendahara, Keuangan - KARWAS, Pimpinan, Satuan Pengawasan Intern (SPI), Karyawan)
+     * @summary Profil saya (Superadmin, Koordinator, Subkoordinator, Keuangan - Billing, Keuangan - Penguji, Pimpinan, Satuan Pengawasan Intern (SPI), Karyawan)
      * @request GET:/api/my/profile
      * @secure
      */
@@ -4315,7 +4330,7 @@ export class Api<
      *
      * @tags Master - Pengaturan Margin
      * @name PengaturanMarginGetDataControllerGetData
-     * @summary Get daftar pengaturan margin (Superadmin, Koordinator, Keuangan (Legacy), Pimpinan)
+     * @summary Get daftar pengaturan margin (Superadmin, Koordinator, Pimpinan)
      * @request GET:/api/pengaturan-margin
      * @secure
      */
@@ -4356,7 +4371,7 @@ export class Api<
      *
      * @tags Master - Rekening Bank
      * @name MasterRekeningFindAllControllerFindAll
-     * @summary Get daftar rekening bank (Superadmin, Koordinator, Keuangan (Legacy), Keuangan - Bendahara, Bendahara Pendapatan)
+     * @summary Get daftar rekening bank (Superadmin, Koordinator, Bendahara Pendapatan)
      * @request GET:/api/master-rekening
      * @secure
      */
@@ -4395,7 +4410,7 @@ export class Api<
      *
      * @tags Master - Rekening Bank
      * @name MasterRekeningFindOneControllerFindOne
-     * @summary Get detail rekening bank (Superadmin, Keuangan (Legacy), Keuangan - Bendahara, Bendahara Pendapatan)
+     * @summary Get detail rekening bank (Superadmin, Bendahara Pendapatan)
      * @request GET:/api/master-rekening/{id}
      * @secure
      */
@@ -4459,7 +4474,7 @@ export class Api<
      *
      * @tags Rekonsiliasi Bank
      * @name RekonsiliasiBankGetSaldoSistemControllerGetSaldoSistem
-     * @summary Hitung saldo kas virtual sistem (Superadmin, Keuangan (Legacy), Bendahara Pendapatan)
+     * @summary Hitung saldo kas virtual sistem (Superadmin, Bendahara Pendapatan)
      * @request GET:/api/rekonsiliasi/saldo-sistem
      * @secure
      */
@@ -4485,7 +4500,7 @@ export class Api<
      *
      * @tags Rekonsiliasi Bank
      * @name RekonsiliasiBankFindAllControllerFindAll
-     * @summary Get riwayat rekonsiliasi bank (Superadmin, Keuangan (Legacy), Bendahara Pendapatan)
+     * @summary Get riwayat rekonsiliasi bank (Superadmin, Bendahara Pendapatan)
      * @request GET:/api/rekonsiliasi
      * @secure
      */
@@ -4511,7 +4526,7 @@ export class Api<
      *
      * @tags Rekonsiliasi Bank
      * @name RekonsiliasiBankCreateControllerCreate
-     * @summary Buat rekonsiliasi bank (Superadmin, Keuangan (Legacy), Bendahara Pendapatan)
+     * @summary Buat rekonsiliasi bank (Superadmin, Bendahara Pendapatan)
      * @request POST:/api/rekonsiliasi
      * @secure
      */
@@ -4534,7 +4549,7 @@ export class Api<
      *
      * @tags Master - MAK
      * @name MasterMakFindAllControllerFindAll
-     * @summary Get daftar MAK (Superadmin, Keuangan (Legacy), Koordinator, Subkoordinator)
+     * @summary Get daftar MAK (Superadmin, Koordinator, Subkoordinator)
      * @request GET:/api/master-mak
      * @secure
      */
@@ -4634,7 +4649,7 @@ export class Api<
      *
      * @tags Keuangan - Pengajuan Belanja
      * @name PengajuanBelanjaListControllerList
-     * @summary Daftar pengajuan belanja (Superadmin, Koordinator, Subkoordinator, Keuangan (Legacy), Keuangan - KARWAS, Keuangan - Bendahara, Bendahara Pengeluaran, Bendahara Pendapatan, Pimpinan, Satuan Pengawasan Intern (SPI))
+     * @summary Daftar pengajuan belanja (Superadmin, Koordinator, Subkoordinator, Keuangan - Penguji, Bendahara Pengeluaran, Bendahara Pendapatan, Pimpinan, Satuan Pengawasan Intern (SPI))
      * @request GET:/api/pengajuan-belanja
      * @secure
      */
@@ -4692,7 +4707,7 @@ export class Api<
      *
      * @tags Keuangan - Pengajuan Belanja
      * @name PengajuanBelanjaFilterOptionsControllerFilterOptions
-     * @summary Opsi filter pengajuan belanja (Superadmin, Koordinator, Subkoordinator, Keuangan (Legacy), Keuangan - KARWAS, Keuangan - Bendahara, Bendahara Pengeluaran, Bendahara Pendapatan, Pimpinan, Satuan Pengawasan Intern (SPI))
+     * @summary Opsi filter pengajuan belanja (Superadmin, Koordinator, Subkoordinator, Keuangan - Penguji, Bendahara Pengeluaran, Bendahara Pendapatan, Pimpinan, Satuan Pengawasan Intern (SPI))
      * @request GET:/api/pengajuan-belanja/filter-options
      * @secure
      */
@@ -4711,7 +4726,7 @@ export class Api<
      *
      * @tags Keuangan - Pengajuan Belanja
      * @name PengajuanBelanjaReviewContextControllerReviewContext
-     * @summary Konteks finansial untuk review KARWAS (Superadmin, Keuangan - KARWAS, Keuangan (Legacy), Koordinator, Subkoordinator)
+     * @summary Konteks finansial untuk review Keuangan - Penguji (Superadmin, Keuangan - Penguji, Koordinator, Subkoordinator)
      * @request GET:/api/pengajuan-belanja/{id}/review-context
      * @secure
      */
@@ -4731,7 +4746,7 @@ export class Api<
      *
      * @tags Keuangan - Pengajuan Belanja
      * @name PengajuanBelanjaDetailControllerGetDetail
-     * @summary Detail pengajuan belanja (Superadmin, Koordinator, Subkoordinator, Keuangan (Legacy), Keuangan - KARWAS, Keuangan - Bendahara, Bendahara Pengeluaran, Bendahara Pendapatan, Pimpinan, Satuan Pengawasan Intern (SPI))
+     * @summary Detail pengajuan belanja (Superadmin, Koordinator, Subkoordinator, Keuangan - Penguji, Bendahara Pengeluaran, Bendahara Pendapatan, Pimpinan, Satuan Pengawasan Intern (SPI))
      * @request GET:/api/pengajuan-belanja/{id}
      * @secure
      */
@@ -4751,7 +4766,7 @@ export class Api<
      *
      * @tags Keuangan - Pengajuan Belanja
      * @name PengajuanBelanjaReviewControllerReview
-     * @summary Review KARWAS (Superadmin, Keuangan - KARWAS)
+     * @summary Review Keuangan - Penguji (Superadmin, Keuangan - Penguji)
      * @request POST:/api/pengajuan-belanja/{id}/review
      * @secure
      */
@@ -4835,7 +4850,7 @@ export class Api<
      *
      * @tags Keuangan - Pengajuan Belanja
      * @name PengajuanBelanjaValidasiKabagControllerValidate
-     * @summary Validasi pengajuan oleh Kabag (Superadmin, Keuangan (Legacy), Koordinator)
+     * @summary Validasi pengajuan oleh Kabag (Superadmin, Koordinator)
      * @request POST:/api/pengajuan-belanja/{id}/validasi-kabag
      * @secure
      */
@@ -4911,7 +4926,7 @@ export class Api<
      *
      * @tags Keuangan - Panjar Perjalanan
      * @name PanjarReviewControllerReview
-     * @summary Validasi pertanggungjawaban panjar oleh KARWAS (Superadmin, Keuangan - KARWAS)
+     * @summary Validasi pertanggungjawaban panjar oleh Keuangan - Penguji (Superadmin, Keuangan - Penguji)
      * @request POST:/api/pengajuan-belanja/{id}/panjar/review
      * @secure
      */
@@ -5039,7 +5054,7 @@ export class Api<
      *
      * @tags Keuangan - Invoice dan Settlement
      * @name InvoiceListControllerList
-     * @summary Daftar invoice (Superadmin, Keuangan (Legacy), Keuangan - Billing, Keuangan - Bendahara, Bendahara Pengeluaran, Bendahara Pendapatan, Pimpinan, Satuan Pengawasan Intern (SPI))
+     * @summary Daftar invoice (Superadmin, Keuangan - Billing, Bendahara Pengeluaran, Bendahara Pendapatan, Pimpinan, Satuan Pengawasan Intern (SPI))
      * @request GET:/api/keuangan/invoice
      * @secure
      */
@@ -5074,7 +5089,7 @@ export class Api<
      *
      * @tags Keuangan - Invoice dan Settlement
      * @name InvoiceCreateInvoiceControllerCreateInvoice
-     * @summary Terbitkan invoice (Superadmin, Keuangan (Legacy), Keuangan - Billing)
+     * @summary Terbitkan invoice (Superadmin, Keuangan - Billing)
      * @request POST:/api/keuangan/invoice
      * @secure
      */
@@ -5096,7 +5111,7 @@ export class Api<
      *
      * @tags Keuangan - Invoice dan Settlement
      * @name InvoiceSummaryControllerSummary
-     * @summary Rekap validasi penerimaan invoice (Superadmin, Keuangan (Legacy), Keuangan - Billing, Keuangan - Bendahara, Bendahara Pengeluaran, Bendahara Pendapatan, Pimpinan, Satuan Pengawasan Intern (SPI))
+     * @summary Rekap validasi penerimaan invoice (Superadmin, Keuangan - Billing, Bendahara Pengeluaran, Bendahara Pendapatan, Pimpinan, Satuan Pengawasan Intern (SPI))
      * @request GET:/api/keuangan/invoice/summary
      * @secure
      */
@@ -5125,7 +5140,7 @@ export class Api<
      *
      * @tags Keuangan - Invoice dan Settlement
      * @name InvoiceDetailControllerDetail
-     * @summary Detail invoice (Superadmin, Keuangan (Legacy), Keuangan - Billing, Keuangan - Bendahara, Bendahara Pengeluaran, Bendahara Pendapatan, Pimpinan, Satuan Pengawasan Intern (SPI))
+     * @summary Detail invoice (Superadmin, Keuangan - Billing, Bendahara Pengeluaran, Bendahara Pendapatan, Pimpinan, Satuan Pengawasan Intern (SPI))
      * @request GET:/api/keuangan/invoice/detail/{id}
      * @secure
      */
@@ -5142,7 +5157,7 @@ export class Api<
      *
      * @tags Keuangan - Invoice dan Settlement
      * @name InvoiceTitipanPpnControllerTitipanPpn
-     * @summary Saldo PPN titipan penerimaan (Superadmin, Keuangan (Legacy), Keuangan - Billing, Keuangan - Bendahara, Bendahara Pengeluaran, Bendahara Pendapatan, Pimpinan, Satuan Pengawasan Intern (SPI))
+     * @summary Saldo PPN titipan penerimaan (Superadmin, Keuangan - Billing, Bendahara Pengeluaran, Bendahara Pendapatan, Pimpinan, Satuan Pengawasan Intern (SPI))
      * @request GET:/api/keuangan/invoice/ppn-titipan
      * @secure
      */
@@ -5171,7 +5186,7 @@ export class Api<
      *
      * @tags Keuangan - Invoice dan Settlement
      * @name InvoicePreviewNumberControllerPreviewNumber
-     * @summary Pratinjau nomor invoice (Superadmin, Keuangan (Legacy), Keuangan - Billing)
+     * @summary Pratinjau nomor invoice (Superadmin, Keuangan - Billing)
      * @request GET:/api/keuangan/invoice/nomor-preview
      * @secure
      */
@@ -5241,7 +5256,7 @@ export class Api<
      *
      * @tags Keuangan - Invoice dan Settlement
      * @name MutasiBankListControllerList
-     * @summary Daftar mutasi bank (Superadmin, Keuangan (Legacy), Keuangan - Billing, Keuangan - Bendahara, Bendahara Pendapatan, Pimpinan, Satuan Pengawasan Intern (SPI))
+     * @summary Daftar mutasi bank (Superadmin, Keuangan - Billing, Bendahara Pendapatan, Pimpinan, Satuan Pengawasan Intern (SPI))
      * @request GET:/api/keuangan/mutasi-bank
      * @secure
      */
@@ -5300,7 +5315,7 @@ export class Api<
      *
      * @tags Keuangan - Invoice dan Settlement
      * @name InvoicePostingControllerSiapPosting
-     * @summary Daftar invoice siap diposting lunas (Superadmin, Keuangan (Legacy), Bendahara Pendapatan)
+     * @summary Daftar invoice siap diposting lunas (Superadmin, Bendahara Pendapatan)
      * @request GET:/api/keuangan/invoice/siap-posting
      * @secure
      */
@@ -5421,7 +5436,7 @@ export class Api<
      *
      * @tags Keuangan - Laporan Bendahara Penerimaan
      * @name InvoiceReportControllerSptj
-     * @summary SPTJ Penerimaan (Superadmin, Keuangan (Legacy), Keuangan - Billing, Keuangan - Bendahara, Bendahara Pengeluaran, Bendahara Pendapatan, Pimpinan, Satuan Pengawasan Intern (SPI), Bendahara Pendapatan)
+     * @summary SPTJ Penerimaan (Superadmin, Keuangan - Billing, Bendahara Pengeluaran, Bendahara Pendapatan, Pimpinan, Satuan Pengawasan Intern (SPI), Bendahara Pendapatan)
      * @request GET:/api/keuangan/laporan/sptj
      * @secure
      */
@@ -5460,7 +5475,7 @@ export class Api<
      *
      * @tags Keuangan - Laporan Bendahara Penerimaan
      * @name InvoiceReportControllerExportSptj
-     * @summary Export SPTJ Penerimaan (Excel) (Superadmin, Keuangan (Legacy), Keuangan - Billing, Keuangan - Bendahara, Bendahara Pengeluaran, Bendahara Pendapatan, Pimpinan, Satuan Pengawasan Intern (SPI), Bendahara Pendapatan)
+     * @summary Export SPTJ Penerimaan (Excel) (Superadmin, Keuangan - Billing, Bendahara Pengeluaran, Bendahara Pendapatan, Pimpinan, Satuan Pengawasan Intern (SPI), Bendahara Pendapatan)
      * @request GET:/api/keuangan/laporan/sptj/export
      * @secure
      */
@@ -5499,7 +5514,7 @@ export class Api<
      *
      * @tags Keuangan - Laporan Bendahara Penerimaan
      * @name InvoiceReportControllerRealisasi
-     * @summary Laporan Realisasi Penerimaan per MAK (Superadmin, Keuangan (Legacy), Keuangan - Billing, Keuangan - Bendahara, Bendahara Pengeluaran, Bendahara Pendapatan, Pimpinan, Satuan Pengawasan Intern (SPI), Bendahara Pendapatan)
+     * @summary Laporan Realisasi Penerimaan per MAK (Superadmin, Keuangan - Billing, Bendahara Pengeluaran, Bendahara Pendapatan, Pimpinan, Satuan Pengawasan Intern (SPI), Bendahara Pendapatan)
      * @request GET:/api/keuangan/laporan/realisasi-penerimaan
      * @secure
      */
@@ -5538,7 +5553,7 @@ export class Api<
      *
      * @tags Keuangan - Laporan Bendahara Penerimaan
      * @name InvoiceReportControllerExportRealisasi
-     * @summary Export Laporan Realisasi Penerimaan (Excel) (Superadmin, Keuangan (Legacy), Keuangan - Billing, Keuangan - Bendahara, Bendahara Pengeluaran, Bendahara Pendapatan, Pimpinan, Satuan Pengawasan Intern (SPI), Bendahara Pendapatan)
+     * @summary Export Laporan Realisasi Penerimaan (Excel) (Superadmin, Keuangan - Billing, Bendahara Pengeluaran, Bendahara Pendapatan, Pimpinan, Satuan Pengawasan Intern (SPI), Bendahara Pendapatan)
      * @request GET:/api/keuangan/laporan/realisasi-penerimaan/export
      * @secure
      */
@@ -5577,7 +5592,7 @@ export class Api<
      *
      * @tags Keuangan - Laporan Bendahara Penerimaan
      * @name InvoiceReportControllerMapPendapatan
-     * @summary Daftar MAP penerimaan (Superadmin, Keuangan (Legacy), Keuangan - Billing, Keuangan - Bendahara, Bendahara Pengeluaran, Bendahara Pendapatan, Pimpinan, Satuan Pengawasan Intern (SPI), Bendahara Pendapatan)
+     * @summary Daftar MAP penerimaan (Superadmin, Keuangan - Billing, Bendahara Pengeluaran, Bendahara Pendapatan, Pimpinan, Satuan Pengawasan Intern (SPI), Bendahara Pendapatan)
      * @request GET:/api/keuangan/laporan/map-pendapatan
      * @secure
      */
@@ -5617,7 +5632,7 @@ export class Api<
      *
      * @tags Keuangan - Pengajuan Invoice Job
      * @name InvoiceRequestListControllerList
-     * @summary Daftar pengajuan invoice Job (Superadmin, Koordinator, Subkoordinator, Keuangan (Legacy), Keuangan - Billing)
+     * @summary Daftar pengajuan invoice Job (Superadmin, Koordinator, Subkoordinator, Keuangan - Billing)
      * @request GET:/api/keuangan/pengajuan-invoice
      * @secure
      */
@@ -5648,7 +5663,7 @@ export class Api<
      *
      * @tags Keuangan - Pengajuan Invoice Job
      * @name InvoiceRequestDetailControllerDetail
-     * @summary Detail pengajuan invoice Job (Superadmin, Koordinator, Subkoordinator, Keuangan (Legacy), Keuangan - Billing)
+     * @summary Detail pengajuan invoice Job (Superadmin, Koordinator, Subkoordinator, Keuangan - Billing)
      * @request GET:/api/keuangan/pengajuan-invoice/{id}
      * @secure
      */
@@ -5668,7 +5683,7 @@ export class Api<
      *
      * @tags Keuangan - Pengajuan Invoice Job
      * @name InvoiceRequestCorrectionControllerCorrection
-     * @summary Kembalikan pengajuan invoice untuk perbaikan (Superadmin, Keuangan (Legacy), Keuangan - Billing)
+     * @summary Kembalikan pengajuan invoice untuk perbaikan (Superadmin, Keuangan - Billing)
      * @request POST:/api/keuangan/pengajuan-invoice/{id}/perbaikan
      * @secure
      */
@@ -5714,7 +5729,7 @@ export class Api<
      *
      * @tags Keuangan - Pengajuan Invoice Job
      * @name InvoiceRequestProformaControllerIssueProforma
-     * @summary Terbitkan proforma invoice Job (Superadmin, Keuangan (Legacy), Keuangan - Billing)
+     * @summary Terbitkan proforma invoice Job (Superadmin, Keuangan - Billing)
      * @request POST:/api/keuangan/pengajuan-invoice/{id}/proforma
      * @secure
      */
@@ -5737,7 +5752,7 @@ export class Api<
      *
      * @tags Keuangan - Pengajuan Invoice Job
      * @name InvoiceRequestIssueControllerIssue
-     * @summary Terbitkan invoice resmi dari proforma Job (Superadmin, Keuangan (Legacy), Keuangan - Billing)
+     * @summary Terbitkan invoice resmi dari proforma Job (Superadmin, Keuangan - Billing)
      * @request POST:/api/keuangan/pengajuan-invoice/{id}/terbitkan
      * @secure
      */
@@ -5819,7 +5834,7 @@ export class Api<
      *
      * @tags Keuangan - Pengajuan Proforma Retail
      * @name RetailInvoiceRequestControllerList
-     * @summary Antrean pengajuan proforma Retail untuk PJU Admin dan Billing (Superadmin, Admin Pembagian Job (PJU), Keuangan (Legacy), Keuangan - Billing)
+     * @summary Antrean pengajuan proforma Retail untuk PJU Admin dan Billing (Superadmin, Admin Pembagian Job (PJU), Keuangan - Billing)
      * @request GET:/api/keuangan/pengajuan-invoice-retail
      * @secure
      */
@@ -5850,7 +5865,7 @@ export class Api<
      *
      * @tags Keuangan - Pengajuan Proforma Retail
      * @name RetailInvoiceRequestControllerDetail
-     * @summary Detail pengajuan proforma Retail (Superadmin, Admin Pembagian Job (PJU), Keuangan (Legacy), Keuangan - Billing)
+     * @summary Detail pengajuan proforma Retail (Superadmin, Admin Pembagian Job (PJU), Keuangan - Billing)
      * @request GET:/api/keuangan/pengajuan-invoice-retail/{id}
      * @secure
      */
@@ -5870,7 +5885,7 @@ export class Api<
      *
      * @tags Keuangan - Pengajuan Proforma Retail
      * @name RetailInvoiceRequestControllerCorrection
-     * @summary Billing mengembalikan pengajuan proforma Retail untuk perbaikan (Superadmin, Keuangan (Legacy), Keuangan - Billing)
+     * @summary Billing mengembalikan pengajuan proforma Retail untuk perbaikan (Superadmin, Keuangan - Billing)
      * @request POST:/api/keuangan/pengajuan-invoice-retail/{id}/perbaikan
      * @secure
      */
@@ -5916,7 +5931,7 @@ export class Api<
      *
      * @tags Keuangan - Pengajuan Proforma Retail
      * @name RetailInvoiceRequestControllerIssueProforma
-     * @summary Billing menerbitkan proforma Retail (Superadmin, Keuangan (Legacy), Keuangan - Billing)
+     * @summary Billing menerbitkan proforma Retail (Superadmin, Keuangan - Billing)
      * @request POST:/api/keuangan/pengajuan-invoice-retail/{id}/proforma
      * @secure
      */
@@ -5939,7 +5954,7 @@ export class Api<
      *
      * @tags Keuangan - Pengajuan Proforma Retail
      * @name RetailInvoiceRequestControllerIssueInvoice
-     * @summary Billing menerbitkan invoice akhir Retail dan merekonsiliasi uang muka (Superadmin, Keuangan (Legacy), Keuangan - Billing)
+     * @summary Billing menerbitkan invoice akhir Retail dan merekonsiliasi uang muka (Superadmin, Keuangan - Billing)
      * @request POST:/api/keuangan/pengajuan-invoice-retail/{id}/terbitkan
      * @secure
      */
@@ -5978,7 +5993,7 @@ export class Api<
      *
      * @tags Layanan Retail Non-RO
      * @name RetailUnitsControllerUnits
-     * @summary Daftar unit pelaksana retail (Superadmin, Koordinator, Subkoordinator, PILT / Front Office, Admin Pembagian Job (PJU), Laboratorium, Analis, Ketua Kelompok Pengujian, Pimpinan, Pemtek (PILT), Kasir PILT, Keuangan (Legacy), Keuangan - Billing, Keuangan - Bendahara, Bendahara Pengeluaran, Bendahara Pendapatan, Keuangan - KARWAS)
+     * @summary Daftar unit pelaksana retail (Superadmin, Koordinator, Subkoordinator, PILT / Front Office, Admin Pembagian Job (PJU), Laboratorium, Analis, Ketua Kelompok Pengujian, Pimpinan, Pemtek (PILT), Kasir PILT, Keuangan - Billing, Bendahara Pengeluaran, Bendahara Pendapatan, Keuangan - Penguji)
      * @request GET:/api/retail/units
      * @secure
      */
@@ -5995,7 +6010,7 @@ export class Api<
      *
      * @tags Layanan Retail Non-RO
      * @name RetailListJobsControllerListJobs
-     * @summary Daftar job layanan retail (Superadmin, Koordinator, Subkoordinator, PILT / Front Office, Admin Pembagian Job (PJU), Laboratorium, Analis, Ketua Kelompok Pengujian, Pimpinan, Pemtek (PILT), Kasir PILT, Keuangan (Legacy), Keuangan - Billing, Keuangan - Bendahara, Bendahara Pengeluaran, Bendahara Pendapatan, Keuangan - KARWAS)
+     * @summary Daftar job layanan retail (Superadmin, Koordinator, Subkoordinator, PILT / Front Office, Admin Pembagian Job (PJU), Laboratorium, Analis, Ketua Kelompok Pengujian, Pimpinan, Pemtek (PILT), Kasir PILT, Keuangan - Billing, Bendahara Pengeluaran, Bendahara Pendapatan, Keuangan - Penguji)
      * @request GET:/api/retail/jobs
      * @secure
      */
@@ -6066,7 +6081,7 @@ export class Api<
      *
      * @tags Layanan Retail Non-RO
      * @name RetailGetJobControllerGetJob
-     * @summary Detail job layanan retail (Superadmin, Koordinator, Subkoordinator, PILT / Front Office, Admin Pembagian Job (PJU), Laboratorium, Analis, Ketua Kelompok Pengujian, Pimpinan, Pemtek (PILT), Kasir PILT, Keuangan (Legacy), Keuangan - Billing, Keuangan - Bendahara, Bendahara Pengeluaran, Bendahara Pendapatan, Keuangan - KARWAS)
+     * @summary Detail job layanan retail (Superadmin, Koordinator, Subkoordinator, PILT / Front Office, Admin Pembagian Job (PJU), Laboratorium, Analis, Ketua Kelompok Pengujian, Pimpinan, Pemtek (PILT), Kasir PILT, Keuangan - Billing, Bendahara Pengeluaran, Bendahara Pendapatan, Keuangan - Penguji)
      * @request GET:/api/retail/jobs/{id}
      * @secure
      */
@@ -6106,7 +6121,7 @@ export class Api<
      *
      * @tags Layanan Retail Non-RO
      * @name RetailSummaryControllerSummary
-     * @summary Ringkasan tagihan dan penerimaan layanan retail (Superadmin, Koordinator, Subkoordinator, PILT / Front Office, Admin Pembagian Job (PJU), Laboratorium, Analis, Ketua Kelompok Pengujian, Pimpinan, Pemtek (PILT), Kasir PILT, Keuangan (Legacy), Keuangan - Billing, Keuangan - Bendahara, Bendahara Pengeluaran, Bendahara Pendapatan, Keuangan - KARWAS)
+     * @summary Ringkasan tagihan dan penerimaan layanan retail (Superadmin, Koordinator, Subkoordinator, PILT / Front Office, Admin Pembagian Job (PJU), Laboratorium, Analis, Ketua Kelompok Pengujian, Pimpinan, Pemtek (PILT), Kasir PILT, Keuangan - Billing, Bendahara Pengeluaran, Bendahara Pendapatan, Keuangan - Penguji)
      * @request GET:/api/retail/summary
      * @secure
      */
@@ -6266,7 +6281,7 @@ export class Api<
      *
      * @tags Layanan Retail Non-RO
      * @name RetailListExpensesControllerListExpenses
-     * @summary Daftar pengajuan belanja retail (Superadmin, Koordinator, Subkoordinator, PILT / Front Office, Admin Pembagian Job (PJU), Laboratorium, Analis, Ketua Kelompok Pengujian, Pimpinan, Pemtek (PILT), Kasir PILT, Keuangan (Legacy), Keuangan - Billing, Keuangan - Bendahara, Bendahara Pengeluaran, Bendahara Pendapatan, Keuangan - KARWAS)
+     * @summary Daftar pengajuan belanja retail (Superadmin, Koordinator, Subkoordinator, PILT / Front Office, Admin Pembagian Job (PJU), Laboratorium, Analis, Ketua Kelompok Pengujian, Pimpinan, Pemtek (PILT), Kasir PILT, Keuangan - Billing, Bendahara Pengeluaran, Bendahara Pendapatan, Keuangan - Penguji)
      * @request GET:/api/retail/pengajuan-belanja
      * @secure
      */
@@ -6338,7 +6353,7 @@ export class Api<
      *
      * @tags Layanan Retail Non-RO
      * @name RetailReviewExpenseControllerReviewExpense
-     * @summary Review pengajuan belanja retail (Superadmin, Keuangan - KARWAS)
+     * @summary Review pengajuan belanja retail (Superadmin, Keuangan - Penguji)
      * @request POST:/api/retail/pengajuan-belanja/{id}/review
      * @secure
      */
@@ -6461,7 +6476,7 @@ export class Api<
      *
      * @tags Layanan Retail Non-RO
      * @name RetailValidasiKabagControllerValidate
-     * @summary Validasi pengajuan retail oleh Kabag (Superadmin, Keuangan (Legacy), Koordinator)
+     * @summary Validasi pengajuan retail oleh Kabag (Superadmin, Koordinator)
      * @request POST:/api/retail/pengajuan-belanja/{id}/validasi-kabag
      * @secure
      */
@@ -6485,7 +6500,7 @@ export class Api<
      *
      * @tags Layanan Retail
      * @name RetailCommercialControllerListTariffs
-     * @summary Lihat master tarif retail aktif (Superadmin, Koordinator, Subkoordinator, PILT / Front Office, Admin Pembagian Job (PJU), Laboratorium, Analis, Ketua Kelompok Pengujian, Pimpinan, Pemtek (PILT), Kasir PILT, Keuangan (Legacy), Keuangan - Billing, Keuangan - Bendahara, Bendahara Pengeluaran, Bendahara Pendapatan, Keuangan - KARWAS)
+     * @summary Lihat master tarif retail aktif (Superadmin, Koordinator, Subkoordinator, PILT / Front Office, Admin Pembagian Job (PJU), Laboratorium, Analis, Ketua Kelompok Pengujian, Pimpinan, Pemtek (PILT), Kasir PILT, Keuangan - Billing, Bendahara Pengeluaran, Bendahara Pendapatan, Keuangan - Penguji)
      * @request GET:/api/retail/tarif
      * @secure
      */
@@ -6869,7 +6884,7 @@ export class Api<
      *
      * @tags Master - Klien
      * @name MasterClientFindAllControllerFindAll
-     * @summary Get daftar klien proyek (Superadmin, PILT / Front Office, Koordinator, Subkoordinator, Keuangan (Legacy), Keuangan - Billing, Keuangan - Bendahara, Bendahara Pengeluaran, Bendahara Pendapatan, Keuangan - KARWAS, Pimpinan, Satuan Pengawasan Intern (SPI))
+     * @summary Get daftar klien proyek (Superadmin, PILT / Front Office, Koordinator, Subkoordinator, Keuangan - Billing, Bendahara Pengeluaran, Bendahara Pendapatan, Keuangan - Penguji, Pimpinan, Satuan Pengawasan Intern (SPI))
      * @request GET:/api/master-client
      * @secure
      */

@@ -20,9 +20,9 @@ export function ProjectExtensionSection({ rows, isKarwas, isSubmitter, extension
       <div className="flex flex-wrap items-start justify-between gap-3 border-b bg-muted/30 px-5 py-4">
         <div>
           <h2 className="font-semibold">Perpanjangan SK Proyek</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Perubahan jadwal SK diajukan sebelum tanggal akhir dan berlaku setelah disetujui KARWAS. Nilai kontrak dan alokasi RO tidak berubah.</p>
+          <p className="mt-1 text-sm text-muted-foreground">Perubahan jadwal SK diajukan sebelum tanggal akhir dan berlaku setelah disetujui Keuangan - Penguji. Nilai kontrak dan alokasi RO tidak berubah.</p>
         </div>
-        {pendingExtension && <StatusBadge status="warn">Menunggu pemeriksaan KARWAS</StatusBadge>}
+        {pendingExtension && <StatusBadge status="warn">Menunggu pemeriksaan Keuangan - Penguji</StatusBadge>}
       </div>
       <div className="space-y-3 p-5">
         {!rows.length ? (

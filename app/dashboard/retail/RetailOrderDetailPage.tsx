@@ -74,7 +74,7 @@ function statusInfo(status: string): { label: string; tone: "ok" | "warn" | "dan
 
 function expenseStatus(status: string): { label: string; tone: "ok" | "warn" | "danger" | "neutral" } {
   const map: Record<string, { label: string; tone: "ok" | "warn" | "danger" | "neutral" }> = {
-    DIAJUKAN: { label: "Menunggu KARWAS", tone: "warn" },
+    DIAJUKAN: { label: "Menunggu Keuangan - Penguji", tone: "warn" },
     DISETUJUI_KARWAS: { label: "Menunggu Keuangan", tone: "ok" },
     DISETUJUI_KEUANGAN: { label: "Menunggu Kabag", tone: "ok" },
     DISETUJUI_KABAG: { label: "Menunggu Bendahara Pengeluaran", tone: "ok" },
@@ -91,7 +91,7 @@ const flowSteps = [
   { title: "Terima order / sampel", role: "PILT", detail: "Catat permohonan dan data sampel jika jalurnya menggunakan sampel." },
   { title: "Verifikasi dokumen hasil", role: "Reviewer sesuai keluaran Job", detail: "LHU melewati checkpoint teknis; dokumen hasil lain diajukan langsung ke Koordinator." },
   { title: "Terbitkan invoice", role: "KEU_BILLING", detail: "Invoice menjadi piutang klien." },
-  { title: "Catat penerimaan", role: "KEU_BENDAHARA", detail: "Cocokkan mutasi bank sampai lunas." },
+  { title: "Catat penerimaan", role: "KEU_BENDAHARA_PENDAPATAN", detail: "Cocokkan mutasi bank sampai lunas." },
   { title: "Serah terima hasil", role: "PILT", detail: "Dokumen hasil sesuai keluaran Job diserahkan setelah invoice lunas." },
 ];
 
@@ -140,10 +140,10 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
   const canRecordHandover = canManage;
   const canBill = ["superadmin", "keu_billing"].includes(role);
   const unitCode = user.data?.unitKerjaKode?.trim().toLocaleUpperCase("id-ID") ?? "";
-  const canSettle = ["superadmin", "keu_bendahara_pendapatan", "keu_bendahara"].includes(role);
-  const canReviewKarwas = ["superadmin", "keu_karwas"].includes(role);
-  const canReviewKeuangan = role === "superadmin" || (role === "subkoor" && !!process.env.NEXT_PUBLIC_UNIT_KODE_KEUANGAN && unitCode === process.env.NEXT_PUBLIC_UNIT_KODE_KEUANGAN.trim().toLocaleUpperCase("id-ID"));
-  const canReviewKabag = role === "superadmin" || ((role === "koordinator" || role === "keuangan") && !!process.env.NEXT_PUBLIC_UNIT_KODE_KABAG && unitCode === process.env.NEXT_PUBLIC_UNIT_KODE_KABAG.trim().toLocaleUpperCase("id-ID"));
+  const canSettle = ["superadmin", "keu_bendahara_pendapatan"].includes(role);
+  const canReviewKarwas = ["superadmin", "keu_penguji"].includes(role);
+  const canReviewKeuangan = role === "superadmin" || role === "keu_subkoor";
+  const canReviewKabag = role === "superadmin" || role === "kepala_bagian_umum";
   const canReviewExpense = canReviewKarwas || canReviewKeuangan || canReviewKabag;
   const canPayExpense = ["superadmin", "keu_bendahara_pengeluaran"].includes(role);
   // Pratinjau nomor pembayaran otomatis untuk modal pembayaran belanja retail.
@@ -523,7 +523,7 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
         <div className="mt-5 flex flex-col gap-2 rounded-lg border border-amber-200 bg-amber-50/60 px-4 py-3 sm:flex-row sm:items-center">
           <Wallet className="size-4 shrink-0 text-amber-700" />
           <p className="text-sm leading-relaxed text-amber-950">
-            <strong>Belanja bahan bila diperlukan:</strong> ajukan dari tahap pengujian, KARWAS meninjau dan mencadangkan OPS_KANTOR, lalu Bendahara mencatat pembayaran.
+            <strong>Belanja bahan bila diperlukan:</strong> ajukan dari tahap pengujian, Keuangan - Penguji meninjau dan mencadangkan OPS_KANTOR, lalu Bendahara mencatat pembayaran.
           </p>
         </div>
       </section>}
@@ -797,7 +797,7 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
               Batal
             </Button>
             <Button disabled={createExpenseMutation.isPending} onClick={submitExpense}>
-              {createExpenseMutation.isPending ? <LoaderCircle className="animate-spin" size={16} /> : <Wallet size={15} />} Kirim ke KARWAS
+              {createExpenseMutation.isPending ? <LoaderCircle className="animate-spin" size={16} /> : <Wallet size={15} />} Kirim ke Keuangan - Penguji
             </Button>
           </>
         }
@@ -824,7 +824,7 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
             />
           </label>
         </div>
-        <p className="rounded-lg border bg-muted/30 p-3 text-sm text-muted-foreground">Saldo OPS_KANTOR dicadangkan setelah KARWAS menyetujui. Bendahara mencatat pengeluaran setelah pembayaran dilakukan.</p>
+        <p className="rounded-lg border bg-muted/30 p-3 text-sm text-muted-foreground">Saldo OPS_KANTOR dicadangkan setelah Keuangan - Penguji menyetujui. Bendahara mencatat pengeluaran setelah pembayaran dilakukan.</p>
         {expenseError && (
           <Alert variant="destructive">
             <AlertDescription>{expenseError}</AlertDescription>
@@ -839,7 +839,7 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
           setReviewMode(false);
           setReviewError("");
         }}
-        title={reviewMode ? (expenseDetail?.status === "DIAJUKAN" ? "Validasi KARWAS" : expenseDetail?.status === "DISETUJUI_KARWAS" ? "Validasi Keuangan" : "Persetujuan Kabag") : "Rincian Pengajuan Belanja Retail"}
+        title={reviewMode ? (expenseDetail?.status === "DIAJUKAN" ? "Validasi Keuangan - Penguji" : expenseDetail?.status === "DISETUJUI_KARWAS" ? "Validasi Keuangan" : "Persetujuan Kabag") : "Rincian Pengajuan Belanja Retail"}
         description={expenseDetail ? `${expenseDetail.nomor_pengajuan} · ${job.nomor_job} · ${job.nama_pelanggan}` : undefined}
         size="lg"
         bodyClassName="space-y-4"
@@ -917,7 +917,7 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
             <ModalSection title="Riwayat persetujuan dan pembayaran" description="Rincian pemeriksa, catatan keputusan, dan pembayaran untuk setiap tahap.">
               <dl className="grid gap-x-6 sm:grid-cols-2">
                 <div className="border-b py-2.5">
-                  <dt className="text-xs text-muted-foreground">Validasi KARWAS</dt>
+                  <dt className="text-xs text-muted-foreground">Validasi Keuangan - Penguji</dt>
                   <dd className="mt-1 text-sm font-medium">{expenseDetail.pemeriksa?.nama ? `${expenseDetail.pemeriksa.nama} · ${dateLabel(expenseDetail.diperiksa_pada)}` : "Belum diproses"}</dd>
                   <dd className="mt-1 text-xs text-muted-foreground">{expenseDetail.catatan_pemeriksa || "Tidak ada catatan."}</dd>
                 </div>
@@ -961,7 +961,7 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
             </ModalSection>
             {reviewMode && (
               <label className="grid gap-1 text-sm">
-                {expenseDetail.status === "DIAJUKAN" ? "Catatan KARWAS" : expenseDetail.status === "DISETUJUI_KARWAS" ? "Catatan validasi Keuangan" : "Catatan persetujuan Kabag"}
+                {expenseDetail.status === "DIAJUKAN" ? "Catatan Keuangan - Penguji" : expenseDetail.status === "DISETUJUI_KARWAS" ? "Catatan validasi Keuangan" : "Catatan persetujuan Kabag"}
                 <span className="text-xs text-muted-foreground">Wajib diisi jika pengajuan ditolak.</span>
                 <textarea
                   className="min-h-20 rounded-md border border-input bg-background px-3 py-2 text-sm"

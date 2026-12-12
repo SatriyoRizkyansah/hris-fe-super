@@ -132,7 +132,7 @@ export default function TerminQueuePage() {
   const [detail, setDetail] = useState<TerminRow | null>(null);
   const currentUser = useCurrentUser();
   const role = currentUser.data?.role?.toLowerCase() ?? "";
-  const canReviewJobInvoice = ["superadmin", "keuangan", "keu_billing"].includes(role);
+  const canReviewJobInvoice = ["superadmin", "keu_billing"].includes(role);
   const request = use_query({
     tag: "masterProyek",
     method: "terminQueue",

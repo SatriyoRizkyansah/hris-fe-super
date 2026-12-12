@@ -68,10 +68,12 @@ function formatDateTime(value: unknown) {
 const statusLabels: Record<string, string> = {
   DRAFT: "Draft",
   DIAJUKAN: "Diajukan",
-  DISETUJUI_KARWAS: "Menunggu Keuangan",
-  DITOLAK_KARWAS: "Ditolak KARWAS",
-  DISETUJUI_KEUANGAN: "Menunggu Kabag",
-  DITOLAK_KEUANGAN: "Ditolak Keuangan",
+  DISETUJUI_KARWAS: "Menunggu Subkoor Keuangan",
+  DITOLAK_KARWAS: "Ditolak Keuangan - Penguji",
+  DISETUJUI_KEUANGAN: "Menunggu Kasubag Keuangan",
+  DITOLAK_KEUANGAN: "Ditolak Subkoor Keuangan",
+  DISETUJUI_KASUBAG: "Menunggu Kepala Bagian Umum",
+  DITOLAK_KASUBAG: "Ditolak Kasubag Keuangan",
   DISETUJUI_KABAG: "Menunggu Bendahara Pengeluaran",
   DITOLAK_KABAG: "Ditolak Kabag",
   DIBAYAR: "Dibayar Bendahara Pengeluaran",
@@ -85,9 +87,9 @@ const pbjStatusLabels: Record<string, string> = {
   DIBATALKAN: "Dibatalkan",
 };
 const statusTone = (status?: string): "ok" | "warn" | "danger" | "neutral" => {
-  if (["DIBAYAR", "DISETUJUI_KARWAS", "DISETUJUI_KEUANGAN", "DISETUJUI_KABAG"].includes(status ?? "")) return "ok";
+  if (["DIBAYAR", "DISETUJUI_KARWAS", "DISETUJUI_KEUANGAN", "DISETUJUI_KASUBAG", "DISETUJUI_KABAG"].includes(status ?? "")) return "ok";
   if (status === "DIAJUKAN") return "warn";
-  if (["DITOLAK_KARWAS", "DITOLAK_KEUANGAN", "DITOLAK_KABAG", "DIBATALKAN"].includes(status ?? "")) return "danger";
+  if (["DITOLAK_KARWAS", "DITOLAK_KEUANGAN", "DITOLAK_KASUBAG", "DITOLAK_KABAG", "DIBATALKAN"].includes(status ?? "")) return "danger";
   return "neutral";
 };
 
@@ -99,11 +101,11 @@ const purchaseWorkflowStages: WorkflowStage[] = [
     color: "sky",
     summary: "Kirim kebutuhan dari RO proyek atau order layanan retail.",
     result: "Pengajuan tercatat",
-    next: "Pengajuan masuk ke antrean KARWAS. Sumber dana mengikuti jenisnya: pagu RO untuk proyek atau OPS_KANTOR untuk retail.",
+    next: "Pengajuan masuk ke antrean Keuangan - Penguji. Sumber dana mengikuti jenisnya: pagu RO untuk proyek atau OPS_KANTOR untuk retail.",
   },
   {
     title: "Review & reservasi",
-    owner: "KEU_KARWAS",
+    owner: "KEU_PENGUJI",
     icon: ShieldCheck,
     color: "violet",
     summary: "Periksa kebutuhan, dokumen, dan kecukupan pagu atau saldo.",
@@ -112,16 +114,25 @@ const purchaseWorkflowStages: WorkflowStage[] = [
   },
   {
     title: "Validasi Keuangan",
-    owner: "UNIT_KODE_KEUANGAN",
+    owner: "KEU_SUBKOOR",
     icon: WalletCards,
     color: "emerald",
     summary: "Periksa kelengkapan administrasi dan kesesuaian pembiayaan.",
     result: "Disetujui atau ditolak",
-    next: "Pengajuan yang disetujui diteruskan ke Kabag.",
+    next: "Pengajuan yang disetujui diteruskan ke Kasubag Keuangan.",
   },
   {
-    title: "Persetujuan Kabag",
-    owner: "UNIT_KODE_KABAG",
+    title: "Validasi Kasubag Keuangan",
+    owner: "KEU_KASUBAG",
+    icon: ShieldCheck,
+    color: "amber",
+    summary: "Lakukan pemeriksaan lanjutan sebelum persetujuan Kepala Bagian Umum.",
+    result: "Disetujui atau ditolak",
+    next: "Pengajuan yang disetujui diteruskan ke Kepala Bagian Umum.",
+  },
+  {
+    title: "Persetujuan Kepala Bagian Umum",
+    owner: "KEPALA_BAGIAN_UMUM",
     icon: ShieldCheck,
     color: "amber",
     summary: "Kabag memberi persetujuan akhir sebelum pembayaran.",
@@ -220,12 +231,11 @@ export default function PengajuanBelanjaPageClient() {
   const canCreate = mounted && ["superadmin", "koordinator", "subkoor"].includes(role);
   const isSuperadmin = role === "superadmin";
   const unitCode = user.data?.unitKerjaKode?.trim().toLocaleUpperCase("id-ID") ?? "";
-  const canReviewKarwas = isSuperadmin || role === "keu_karwas";
-  const financeUnit = (process.env.NEXT_PUBLIC_UNIT_KODE_KEUANGAN ?? "").trim().toLocaleUpperCase("id-ID");
-  const kabagUnit = (process.env.NEXT_PUBLIC_UNIT_KODE_KABAG ?? "").trim().toLocaleUpperCase("id-ID");
-  const canReviewKeuangan = isSuperadmin || (role === "subkoor" && !!financeUnit && unitCode === financeUnit);
-  const canReviewKabag = isSuperadmin || ((role === "koordinator" || role === "subkoor") && !!kabagUnit && unitCode === kabagUnit);
-  const canReview = canReviewKarwas || canReviewKeuangan || canReviewKabag;
+  const canReviewKarwas = isSuperadmin || role === "keu_penguji";
+  const canReviewKeuangan = isSuperadmin || role === "keu_subkoor";
+  const canReviewKasubag = isSuperadmin || role === "keu_kasubag";
+  const canReviewKabag = isSuperadmin || role === "kepala_bagian_umum";
+  const canReview = canReviewKarwas || canReviewKeuangan || canReviewKasubag || canReviewKabag;
   const canPay = isSuperadmin || role === "keu_bendahara_pengeluaran";
   const payingPanjar = paying?.jenis === "PANJAR_PERJALANAN";
   // Pratinjau nomor pembayaran otomatis untuk setiap modal pembayaran.
@@ -285,7 +295,7 @@ export default function PengajuanBelanjaPageClient() {
   const detailRejected = detailStatus.startsWith("DITOLAK_");
   const detailCanceled = detailStatus === "DIBATALKAN";
   const detailPaid = detailStatus === "DIBAYAR";
-  const detailApproved = ["DISETUJUI_KARWAS", "DISETUJUI_KEUANGAN", "DISETUJUI_KABAG", "DIBAYAR"].includes(detailStatus);
+  const detailApproved = ["DISETUJUI_KARWAS", "DISETUJUI_KEUANGAN", "DISETUJUI_KASUBAG", "DISETUJUI_KABAG", "DIBAYAR"].includes(detailStatus);
   const detailReviewed = Boolean(detailRequest?.diperiksa_pada) || detailApproved || detailRejected;
   const detailSubmitted = detailStatus !== "DRAFT" && Boolean(detailStatus);
   const detailSteps = detailRequest
@@ -296,24 +306,24 @@ export default function PengajuanBelanjaPageClient() {
           description: detailSubmitted ? `${detailRequest.pembuat?.nama ?? "Pemohon"} · ${formatDateTime(detailRequest.diajukan_pada ?? detailRequest.created_at)}` : "Pengajuan belum dikirim.",
         },
         {
-          title: "Pemeriksaan KARWAS",
-          state: detailRejected ? "rejected" : detailReviewed ? "done" : detailCanceled ? "skipped" : detailSubmitted ? "active" : "waiting",
-          description: detailRejected
+          title: "Pemeriksaan Keuangan - Penguji",
+          state: detailStatus === "DITOLAK_KARWAS" ? "rejected" : detailReviewed ? "done" : detailCanceled ? "skipped" : detailSubmitted ? "active" : "waiting",
+          description: detailStatus === "DITOLAK_KARWAS"
             ? `Ditolak ${detailRequest.pemeriksa?.nama ? `oleh ${detailRequest.pemeriksa.nama} ` : ""}· ${formatDateTime(detailRequest.diperiksa_pada)}${detailRequest.catatan_pemeriksa ? ` · ${detailRequest.catatan_pemeriksa}` : ""}`
             : detailReviewed
               ? `Disetujui ${detailRequest.pemeriksa?.nama ? `oleh ${detailRequest.pemeriksa.nama} ` : ""}· reservasi pagu ${formatRupiah(detailRequest.reservasi?.nominal ?? detailRequest.jumlah)} · ${formatDateTime(detailRequest.diperiksa_pada)}`
               : detailCanceled
                 ? "Proses dihentikan karena pengajuan dibatalkan."
                 : detailSubmitted
-                  ? "Menunggu pemeriksaan dan reservasi pagu oleh KARWAS."
+                  ? "Menunggu pemeriksaan dan reservasi pagu oleh Keuangan - Penguji."
                   : "Menunggu pengajuan dikirim.",
         },
         {
-          title: "Validasi Keuangan",
+          title: "Validasi Subkoor Keuangan",
           state:
             detailStatus === "DITOLAK_KEUANGAN"
               ? "rejected"
-              : ["DISETUJUI_KEUANGAN", "DISETUJUI_KABAG", "DIBAYAR"].includes(detailStatus)
+              : Boolean(detailRequest.divalidasi_keuangan_pada) || ["DISETUJUI_KEUANGAN", "DISETUJUI_KASUBAG", "DISETUJUI_KABAG", "DIBAYAR", "DITOLAK_KASUBAG", "DITOLAK_KABAG"].includes(detailStatus)
                 ? "done"
                 : detailRejected || detailCanceled
                   ? "skipped"
@@ -322,14 +332,21 @@ export default function PengajuanBelanjaPageClient() {
                     : "waiting",
           description: detailRequest.validator_keuangan?.nama
             ? `Diproses oleh ${detailRequest.validator_keuangan.nama} · ${formatDateTime(detailRequest.divalidasi_keuangan_pada)}${detailRequest.catatan_keuangan ? ` · ${detailRequest.catatan_keuangan}` : ""}`
-            : "Menunggu validasi Keuangan.",
+            : "Menunggu validasi Subkoor Keuangan.",
         },
         {
-          title: "Persetujuan Kabag",
-          state: detailStatus === "DITOLAK_KABAG" ? "rejected" : ["DISETUJUI_KABAG", "DIBAYAR"].includes(detailStatus) ? "done" : detailRejected || detailCanceled ? "skipped" : detailStatus === "DISETUJUI_KEUANGAN" ? "active" : "waiting",
+          title: "Validasi Kasubag Keuangan",
+          state: detailStatus === "DITOLAK_KASUBAG" ? "rejected" : Boolean(detailRequest.divalidasi_kasubag_pada) || ["DISETUJUI_KASUBAG", "DISETUJUI_KABAG", "DIBAYAR", "DITOLAK_KABAG"].includes(detailStatus) ? "done" : detailRejected || detailCanceled ? "skipped" : detailStatus === "DISETUJUI_KEUANGAN" ? "active" : "waiting",
+          description: detailRequest.validator_kasubag?.nama
+            ? `Diproses oleh ${detailRequest.validator_kasubag.nama} · ${formatDateTime(detailRequest.divalidasi_kasubag_pada)}${detailRequest.catatan_kasubag ? ` · ${detailRequest.catatan_kasubag}` : ""}`
+            : "Menunggu validasi Kasubag Keuangan.",
+        },
+        {
+          title: "Persetujuan Kepala Bagian Umum",
+          state: detailStatus === "DITOLAK_KABAG" ? "rejected" : Boolean(detailRequest.divalidasi_kabag_pada) || ["DISETUJUI_KABAG", "DIBAYAR"].includes(detailStatus) ? "done" : detailRejected || detailCanceled ? "skipped" : detailStatus === "DISETUJUI_KASUBAG" ? "active" : "waiting",
           description: detailRequest.validator_kabag?.nama
             ? `Diproses oleh ${detailRequest.validator_kabag.nama} · ${formatDateTime(detailRequest.divalidasi_kabag_pada)}${detailRequest.catatan_kabag ? ` · ${detailRequest.catatan_kabag}` : ""}`
-            : "Menunggu persetujuan Kabag.",
+            : "Menunggu persetujuan Kepala Bagian Umum.",
         },
         {
           title: "Pembayaran Bendahara Pengeluaran",
@@ -341,7 +358,7 @@ export default function PengajuanBelanjaPageClient() {
               : detailCanceled
                 ? "Tidak dilanjutkan karena pengajuan dibatalkan."
                 : detailStatus === "DISETUJUI_KABAG"
-                  ? "Disetujui Kabag dan menunggu pembayaran Bendahara Pengeluaran."
+                  ? "Disetujui Kepala Bagian Umum dan menunggu pembayaran Bendahara Pengeluaran."
                   : "Menunggu persetujuan berjenjang.",
         },
       ]
@@ -359,7 +376,7 @@ export default function PengajuanBelanjaPageClient() {
           description: retailDetailStatus ? `${retailDetailRequest.pembuat?.nama ?? "Pemohon"} · ${formatDateTime(retailDetailRequest.diajukan_pada ?? retailDetailRequest.created_at)}` : "Pengajuan belum dikirim.",
         },
         {
-          title: "Pemeriksaan KARWAS",
+          title: "Pemeriksaan Keuangan - Penguji",
           state: retailDetailRejected ? "rejected" : retailDetailApproved ? "done" : retailDetailCanceled ? "skipped" : "active",
           description: retailDetailRejected
             ? `Ditolak${retailDetailRequest.pemeriksa?.nama ? ` oleh ${retailDetailRequest.pemeriksa.nama}` : ""} · ${formatDateTime(retailDetailRequest.diperiksa_pada)}`
@@ -367,7 +384,7 @@ export default function PengajuanBelanjaPageClient() {
               ? `Disetujui${retailDetailRequest.pemeriksa?.nama ? ` oleh ${retailDetailRequest.pemeriksa.nama}` : ""} · ${formatDateTime(retailDetailRequest.diperiksa_pada)}`
               : retailDetailCanceled
                 ? "Tidak dilanjutkan karena pengajuan dibatalkan."
-                : "Menunggu pemeriksaan KARWAS dan reservasi saldo OPS_KANTOR.",
+                : "Menunggu pemeriksaan Keuangan - Penguji dan reservasi saldo OPS_KANTOR.",
         },
         {
           title: "Validasi Keuangan",
@@ -499,7 +516,7 @@ export default function PengajuanBelanjaPageClient() {
     tag: "keuanganPengajuanBelanjaReviewContext",
     method: "pengajuanBelanjaReviewContextControllerReviewContext",
     params: { id: String(reviewing?.id ?? "") },
-    enabled: Boolean(reviewing && canReview && ["DIAJUKAN", "DISETUJUI_KARWAS", "DISETUJUI_KEUANGAN"].includes(String(reviewing.status))),
+    enabled: Boolean(reviewing && canReview && ["DIAJUKAN", "DISETUJUI_KARWAS", "DISETUJUI_KEUANGAN", "DISETUJUI_KASUBAG"].includes(String(reviewing.status))),
     queryFn: async ({ id }) => {
       setBrowserToken();
       return apiData(browserApi.keuanganPengajuanBelanja.pengajuanBelanjaReviewContextControllerReviewContext(id, { format: "json" }));
@@ -583,16 +600,16 @@ export default function PengajuanBelanjaPageClient() {
       setError("");
     },
   });
-  const reviewMutation = use_mutation<unknown, Error, { id: string; data: ReviewPengajuanBelanjaDto; stage: "karwas" | "keuangan" | "kabag" }>({
+  const reviewMutation = use_mutation<unknown, Error, { id: string; data: ReviewPengajuanBelanjaDto; stage: "karwas" | "keuangan" | "kasubag" | "kabag" }>({
     tag: "keuanganPengajuanBelanja",
     method: "pengajuanBelanjaReviewControllerReview",
     invalidateKeys: [apiQueryKeys.resource("keuanganPengajuanBelanja")],
     mutationFn: async ({ id, data, stage }) => {
       setBrowserToken();
-      const path = stage === "karwas" ? "review" : stage === "keuangan" ? "validasi-keuangan" : "validasi-kabag";
+      const path = stage === "karwas" ? "review" : stage === "keuangan" ? "validasi-keuangan" : stage === "kasubag" ? "validasi-kasubag" : "validasi-kabag";
       return requestHrisApi(`/api/pengajuan-belanja/${id}/${path}`, { method: "POST", body: JSON.stringify(data) });
     },
-    successMessage: "Reservasi pagu berhasil disimpan.",
+    successMessage: "Keputusan validasi pengajuan berhasil disimpan.",
     onSuccess: () => {
       setReviewing(null);
       setNote("");
@@ -623,7 +640,7 @@ export default function PengajuanBelanjaPageClient() {
     method: "submitTravelAdvanceAccountability",
     invalidateKeys: [apiQueryKeys.resource("keuanganPengajuanBelanja"), apiQueryKeys.resource("masterDanaOperasional")],
     mutationFn: ({ id, file, jumlah_realisasi, catatan }) => uploadHrisFile(`/api/pengajuan-belanja/${id}/panjar/pertanggungjawaban`, file, { jumlah_realisasi: String(jumlah_realisasi), catatan }),
-    successMessage: "Pertanggungjawaban panjar berhasil diajukan ke KARWAS.",
+    successMessage: "Pertanggungjawaban panjar berhasil diajukan ke Keuangan - Penguji.",
     onSuccess: async () => {
       await refreshPanjarDetail();
       setPanjarAction(null);
@@ -639,7 +656,7 @@ export default function PengajuanBelanjaPageClient() {
       setBrowserToken();
       return requestHrisApi(`/api/pengajuan-belanja/${id}/panjar/review`, { method: "POST", body: JSON.stringify(data) });
     },
-    successMessage: "Keputusan KARWAS atas panjar berhasil disimpan.",
+    successMessage: "Keputusan Keuangan - Penguji atas panjar berhasil disimpan.",
     onSuccess: async () => {
       await refreshPanjarDetail();
       setPanjarAction(null);
@@ -706,7 +723,7 @@ export default function PengajuanBelanjaPageClient() {
       setRetailReviewNote("");
       setRetailReviewError("");
       const responseMessage = response && typeof response === "object" && "message" in response && typeof response.message === "string" ? response.message : "";
-      const stageLabel = variables.stage === "karwas" ? "KARWAS" : variables.stage === "keuangan" ? "Keuangan" : "Kabag";
+      const stageLabel = variables.stage === "karwas" ? "Keuangan - Penguji" : variables.stage === "keuangan" ? "Keuangan" : "Kabag";
       const fallbackMessage = variables.disetujui ? `Pengajuan belanja retail disetujui pada tahap ${stageLabel}.` : `Pengajuan belanja retail ditolak pada tahap ${stageLabel}.`;
       window.dispatchEvent(new CustomEvent("api:success", { detail: { message: responseMessage || fallbackMessage } }));
     },
@@ -839,7 +856,7 @@ export default function PengajuanBelanjaPageClient() {
   }
   async function review(disetujui: boolean) {
     if (!reviewing) return;
-    const stage = reviewing.status === "DIAJUKAN" ? "karwas" : reviewing.status === "DISETUJUI_KARWAS" ? "keuangan" : "kabag";
+    const stage = reviewing.status === "DIAJUKAN" ? "karwas" : reviewing.status === "DISETUJUI_KARWAS" ? "keuangan" : reviewing.status === "DISETUJUI_KEUANGAN" ? "kasubag" : "kabag";
     try {
       setError("");
       await reviewMutation.mutateAsync({ id: String(reviewing.id), stage, data: { disetujui, catatan: note.trim() || undefined } });
@@ -942,7 +959,7 @@ export default function PengajuanBelanjaPageClient() {
         setOpen(true);
       },
     },
-    { label: "Lihat antrean KARWAS", onClick: () => showPurchaseQueue("DIAJUKAN") },
+    { label: "Lihat antrean Keuangan - Penguji", onClick: () => showPurchaseQueue("DIAJUKAN") },
     { label: "Lihat siap dibayar", onClick: () => showPurchaseQueue("DISETUJUI_KARWAS") },
   ];
 
@@ -971,7 +988,7 @@ export default function PengajuanBelanjaPageClient() {
         description="Pilih tahap untuk memahami proses dan penanggung jawab, atau gunakan tombol untuk membuka antrean terkait."
         stages={purchaseWorkflowStages}
         actions={purchaseWorkflowActions}
-        footerNote="Proyek memakai pagu RO yang disetujui Pimpinan; Proyek Retail memakai saldo OPS_KANTOR. Persetujuan KARWAS mereservasi sumber dana sebelum Bendahara mencatat pembayaran."
+        footerNote="Proyek memakai pagu RO yang disetujui Pimpinan; Proyek Retail memakai saldo OPS_KANTOR. Persetujuan Keuangan - Penguji mereservasi sumber dana sebelum Bendahara mencatat pembayaran."
       />
       <Card id="pengajuan-belanja-list" className="scroll-mt-6">
         <CardContent className="pt-4">
@@ -1149,7 +1166,7 @@ export default function PengajuanBelanjaPageClient() {
                                   <Eye size={15} /> Detail
                                 </Button>
                               )}
-                              {((canReviewKarwas && row.status === "DIAJUKAN") || (canReviewKeuangan && row.status === "DISETUJUI_KARWAS") || (canReviewKabag && row.status === "DISETUJUI_KEUANGAN")) &&
+                              {((canReviewKarwas && row.status === "DIAJUKAN") || (canReviewKeuangan && row.status === "DISETUJUI_KARWAS") || (canReviewKasubag && row.status === "DISETUJUI_KEUANGAN") || (canReviewKabag && row.status === "DISETUJUI_KASUBAG")) &&
                                 row.jenis_sumber !== "LAYANAN_RETAIL" && (
                                   <Button
                                     size="sm"
@@ -1396,7 +1413,7 @@ export default function PengajuanBelanjaPageClient() {
         reviewLedger={reviewLedger}
         reviewContextQuery={reviewContextQuery}
         reviewMutation={reviewMutation}
-        reviewStage={reviewing?.status === "DIAJUKAN" ? "karwas" : reviewing?.status === "DISETUJUI_KARWAS" ? "keuangan" : "kabag"}
+        reviewStage={reviewing?.status === "DIAJUKAN" ? "karwas" : reviewing?.status === "DISETUJUI_KARWAS" ? "keuangan" : reviewing?.status === "DISETUJUI_KEUANGAN" ? "kasubag" : "kabag"}
         review={review}
         note={note}
         setNote={setNote}
@@ -1512,7 +1529,7 @@ export default function PengajuanBelanjaPageClient() {
             ) : (
               <Button disabled={panjarSubmitMutation.isPending || panjarReviewMutation.isPending || panjarRefundMutation.isPending || panjarTopupMutation.isPending} onClick={() => void submitPanjarAction()}>
                 {(panjarSubmitMutation.isPending || panjarRefundMutation.isPending || panjarTopupMutation.isPending) && <LoaderCircle className="animate-spin" size={15} />}
-                {panjarMode === "refund" ? "Simpan Penerimaan" : panjarMode === "topup" ? "Catat Pencairan" : "Kirim ke KARWAS"}
+                {panjarMode === "refund" ? "Simpan Penerimaan" : panjarMode === "topup" ? "Catat Pencairan" : "Kirim ke Keuangan - Penguji"}
               </Button>
             )}
           </>
@@ -1545,7 +1562,7 @@ export default function PengajuanBelanjaPageClient() {
             </div>
             <DocumentUploadField label="Bukti pertanggungjawaban (PDF) *" accept=".pdf" value={panjarFile} onChange={setPanjarFile} disabled={panjarSubmitMutation.isPending} className="p-3 sm:p-3" />
             <label className="grid gap-1 text-sm">
-              Catatan untuk KARWAS
+              Catatan untuk Keuangan - Penguji
               <textarea
                 className="min-h-20 rounded-md border border-input bg-background px-3 py-2 text-sm"
                 maxLength={500}
@@ -1591,7 +1608,7 @@ export default function PengajuanBelanjaPageClient() {
         {panjarAction && panjarMode === "topup" && (
           <>
             <div className="rounded-lg border border-amber-200 bg-amber-50/60 p-3 text-sm text-amber-950">
-              KARWAS menyetujui realisasi <strong>{formatRupiah(panjarAction.panjar?.jumlah_realisasi)}</strong>. Kekurangan biaya yang perlu dicairkan sebesar <strong>{formatRupiah(panjarAction.panjar?.jumlah_kekurangan)}</strong>. Catat
+              Keuangan - Penguji menyetujui realisasi <strong>{formatRupiah(panjarAction.panjar?.jumlah_realisasi)}</strong>. Kekurangan biaya yang perlu dicairkan sebesar <strong>{formatRupiah(panjarAction.panjar?.jumlah_kekurangan)}</strong>. Catat
               pencairannya melalui kamar dana yang dipilih.
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
@@ -1628,7 +1645,7 @@ export default function PengajuanBelanjaPageClient() {
         {panjarAction && panjarMode === "refund" && (
           <>
             <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-3 text-sm text-emerald-950">
-              KARWAS menyetujui pengembalian sebesar <strong>{formatRupiah(panjarAction.panjar?.jumlah_pengembalian)}</strong>. Pilih kamar tujuan sesuai bukti penerimaan aktual.
+              Keuangan - Penguji menyetujui pengembalian sebesar <strong>{formatRupiah(panjarAction.panjar?.jumlah_pengembalian)}</strong>. Pilih kamar tujuan sesuai bukti penerimaan aktual.
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="grid gap-1 text-sm">

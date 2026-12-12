@@ -233,7 +233,7 @@ export default function ProyekClientPage() {
     tag: "masterMak",
     method: "list",
     params: undefined,
-    enabled: activeRole !== "pilt",
+    enabled: !["pilt", "pilt_cs", "pilt_manager_operasional"].includes(activeRole),
     queryFn: async () => {
       setBrowserToken();
       return apiData(browserApi.masterMak.masterMakFindAllControllerFindAll({ format: "json" }));
@@ -246,25 +246,11 @@ export default function ProyekClientPage() {
   const currentUnit = unitOptions.find((unit) => unit.id === identity.unitKerjaId);
   const piltUnitCode = (process.env.NEXT_PUBLIC_PILT_UNIT_CODE ?? process.env.NEXT_PUBLIC_RETAIL_PILT_UNIT_CODE ?? "ORG-UMUM-HUKUM").trim().toLocaleUpperCase("id-ID");
   const activeUnitCode = String(currentUser.data?.unitKerjaKode ?? currentUnit?.kode_unit ?? "").trim().toLocaleUpperCase("id-ID");
-  const canCreate = mounted && (activeRole === "superadmin" || activeRole === "pilt" || (["koordinator", "subkoor"].includes(activeRole) && activeUnitCode === piltUnitCode));
-  const serviceUnitCode = (process.env.NEXT_PUBLIC_UNIT_KODE_LAYANAN ?? "").trim().toLocaleUpperCase("id-ID");
-  const umumUnitCode = (process.env.NEXT_PUBLIC_UNIT_KODE_KABAG ?? "").trim().toLocaleUpperCase("id-ID");
-  const isServiceValidator =
-    identity.role === "superadmin" ||
-    (identity.role === "koordinator" &&
-      Boolean(serviceUnitCode) &&
-      String(currentUnit?.kode_unit ?? "")
-        .trim()
-        .toLocaleUpperCase("id-ID") === serviceUnitCode);
-  const isUmumValidator =
-    identity.role === "superadmin" ||
-    (identity.role === "koordinator" &&
-      Boolean(umumUnitCode) &&
-      String(currentUnit?.kode_unit ?? "")
-        .trim()
-        .toLocaleUpperCase("id-ID") === umumUnitCode);
+  const canCreate = mounted && (activeRole === "superadmin" || ["pilt", "pilt_cs", "pilt_manager_operasional"].includes(activeRole) || (["koordinator", "subkoor"].includes(activeRole) && activeUnitCode === piltUnitCode));
+  const isServiceValidator = ["superadmin", "ro_verifikator_teknis"].includes(identity.role ?? "");
+  const isUmumValidator = ["superadmin", "kepala_bagian_umum"].includes(identity.role ?? "");
   const isPimpinanValidator = identity.role === "superadmin" || identity.role === "pimpinan";
-  const canAccessActiveRoRevision = ["superadmin", "koordinator", "subkoor", "pimpinan"].includes(identity.role ?? "");
+  const canAccessActiveRoRevision = ["superadmin", "koordinator", "subkoor", "ro_verifikator_teknis", "kepala_bagian_umum", "pimpinan"].includes(identity.role ?? "");
   const makComboboxOptions = makOptions.map((option) => ({ value: option.id, label: [option.kode_mak, option.nama_mak, option.tipe_akun ? `(${option.tipe_akun})` : ""].filter(Boolean).join(" — ") }));
   const makNameById = Object.fromEntries(makOptions.map((option) => [option.id, String(option.nama_mak ?? "")]));
   const unitComboboxOptions = unitOptions.map((option) => ({ value: option.id, label: [option.kode_unit, option.nama_unit].filter(Boolean).join(" — ") }));
@@ -634,7 +620,7 @@ export default function ProyekClientPage() {
       }
       setOpen(false);
       resetForm();
-      if (project?.id && activeRole !== "pilt") router.push(`/dashboard/proyek/${project.id}`);
+      if (project?.id && !["pilt", "pilt_cs", "pilt_manager_operasional"].includes(activeRole)) router.push(`/dashboard/proyek/${project.id}`);
       else {
         setStatusProyek("__all");
         setPage(1);
@@ -823,7 +809,7 @@ export default function ProyekClientPage() {
                             <Check size={15} /> Validasi
                           </Button>
                         )}
-                        {activeRole !== "pilt" && (
+                        {!(["pilt", "pilt_cs", "pilt_manager_operasional"].includes(activeRole)) && (
                           <>
                             <ProjectFinalReportButton compact project={row} />
                             <Button variant="ghost" size="sm" render={<Link href={`/dashboard/proyek/${row.id}`} />}>

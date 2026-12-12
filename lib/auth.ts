@@ -1,7 +1,7 @@
 export const SESSION_COOKIE = "lemigas_session";
 const ACCESS_STORAGE_KEY = "lemigas_accesses";
 
-export const HRIS_ROLES = ["superadmin", "koordinator", "subkoor", "pilt", "pilt_penerimaan_sampel", "pju_admin", "laboratorium", "analis", "ketua_kelompok", "keuangan", "keu_billing", "keu_bendahara", "keu_bendahara_pengeluaran", "keu_bendahara_pendapatan", "keu_karwas", "pimpinan", "spi", "karyawan"] as const;
+export const HRIS_ROLES = ["superadmin", "koordinator", "subkoor", "pilt_cs", "pilt_manager_operasional", "pilt_penerimaan_sampel", "pilt_pemtek", "pilt_kasir", "pju_admin", "laboratorium", "analis", "ketua_kelompok", "keu_billing", "keu_bendahara_pengeluaran", "keu_bendahara_pendapatan", "keu_penguji", "keu_subkoor", "keu_kasubag", "kepala_bagian_umum", "ro_verifikator_teknis", "pimpinan", "spi", "karyawan"] as const;
 export type HrisRole = (typeof HRIS_ROLES)[number];
 export function normalizeRole(value: string): HrisRole | null {
   const role = value
@@ -13,18 +13,25 @@ export function normalizeRole(value: string): HrisRole | null {
     koordinator: "koordinator",
     subkoor: "subkoor",
     subkoordinator: "subkoor",
-    pilt: "pilt",
+    pilt: "pilt_cs",
+    piltcs: "pilt_cs",
+    piltmanageroperasional: "pilt_manager_operasional",
     piltpenerimaansampel: "pilt_penerimaan_sampel",
+    piltpemtek: "pilt_pemtek",
+    piltkasir: "pilt_kasir",
     pjuadmin: "pju_admin",
     laboratorium: "laboratorium",
     analis: "analis",
     ketuakelompok: "ketua_kelompok",
-    keuangan: "keuangan",
     keubilling: "keu_billing",
-    keubendahara: "keu_bendahara",
     keubendaharapengeluaran: "keu_bendahara_pengeluaran",
     keubendaharapendapatan: "keu_bendahara_pendapatan",
-    keukarwas: "keu_karwas",
+    keukarwas: "keu_penguji",
+    keupenguji: "keu_penguji",
+    keusubkoor: "keu_subkoor",
+    keukasubag: "keu_kasubag",
+    kepalabagianumum: "kepala_bagian_umum",
+    roverifikatorteknis: "ro_verifikator_teknis",
     pimpinan: "pimpinan",
     spi: "spi",
     karyawan: "karyawan",
@@ -32,12 +39,11 @@ export function normalizeRole(value: string): HrisRole | null {
   return aliases[role] ?? null;
 }
 export function roleHome(role: string): string {
-  if (role === "pilt" || role === "pilt_penerimaan_sampel") return "/dashboard/pengujian/sampel";
-  if (role === "pimpinan" || role === "keu_billing" || role === "keu_karwas") return "/dashboard/proyek";
+  if (["pilt_cs", "pilt_manager_operasional", "pilt_penerimaan_sampel"].includes(role)) return "/dashboard/pengujian/sampel";
+  if (role === "pimpinan" || role === "keu_billing" || role === "keu_penguji") return "/dashboard/proyek";
   if (role === "laboratorium" || role === "ketua_kelompok") return "/dashboard/proyek";
   if (role === "keu_bendahara_pengeluaran") return "/dashboard/buku-kas";
   if (role === "keu_bendahara_pendapatan") return "/dashboard/invoice";
-  if (role === "keuangan" || role === "keu_bendahara") return "/dashboard/termin";
   if (["subkoor", "spi", "karyawan"].includes(role)) return "/dashboard/profil";
   return "/dashboard";
 }

@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { EmptyData } from "@/components/loading/EmptyData";
-import { useUserRoles, useUserWrite, userError, type UserRecord, type UserCommand } from "./user-api";
+import { useUserRoles, useUserWrite, userError, type UserRecord, type UserCommand, type UserRole } from "./user-api";
 import type { CreateUserDto } from "@/lib/api/generated/api-generated";
 
 export default function UserForm({ user, canManage, onClose, onSaved }: { user?: UserRecord; canManage: boolean; onClose: () => void; onSaved: () => void }) {
@@ -84,7 +84,7 @@ export default function UserForm({ user, canManage, onClose, onSaved }: { user?:
         open={canManage}
         onClose={close}
         title={user ? "Ubah pengguna" : "Tambah pengguna"}
-        size="sm"
+        size="lg"
         footer={
           <>
             <Button type="button" variant="outline" disabled={busy} onClick={close}>
@@ -111,24 +111,44 @@ export default function UserForm({ user, canManage, onClose, onSaved }: { user?:
               <Input id="user-password" type="password" required={!user} minLength={6} autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
               <p className="text-xs">Minimal 6 karakter.{user ? " Kosongkan untuk mempertahankan password." : ""}</p>
             </div>
-            <div className="grid gap-2">
-              <Label htmlFor="user-role">Peran</Label>
-              <fieldset id="user-role" disabled={!roles.isSuccess} className="grid gap-2 rounded-md border p-3">
-                <legend className="px-1 text-xs text-muted-foreground">Pilih satu atau lebih peran</legend>
-                {roles.data?.data.map((role) => (
-                  <label key={role.id} className="flex items-center gap-2 text-sm">
-                    <input
-                      type="checkbox"
-                      checked={form.roleIds.includes(role.id)}
-                      onChange={(event) =>
-                        setForm((current) => {
-                          const roleIds = event.target.checked ? [...current.roleIds, role.id] : current.roleIds.filter((id) => id !== role.id);
-                          return { ...current, roleIds, roleId: event.target.checked ? current.roleId || role.id : current.roleId === role.id ? (roleIds[0] ?? "") : current.roleId, vendorId: "" };
-                        })
-                      }
-                    />
-                    {role.nama} ({role.kode})
-                  </label>
+            <div className="grid min-w-0 gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Label htmlFor="user-role">Peran pengguna</Label>
+                {selectedRoles.length > 0 ? <span className="text-xs text-muted-foreground">{selectedRoles.length} dipilih</span> : null}
+              </div>
+              <fieldset id="user-role" disabled={!roles.isSuccess} className="grid min-w-0 gap-3 rounded-xl border bg-muted/10 p-3 sm:p-4">
+                <legend className="sr-only">Pilih satu atau lebih peran</legend>
+                {Object.entries(
+                  (roles.data?.data ?? []).reduce<Record<string, UserRole[]>>((groups, role) => {
+                    const group = role.grup ?? "Lainnya";
+                    (groups[group] ??= []).push(role);
+                    return groups;
+                  }, {}),
+                ).map(([group, groupedRoles]) => (
+                  <section key={group} className="min-w-0 rounded-lg border bg-background p-3">
+                    <h3 className="mb-2 border-b pb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{group}</h3>
+                    <div className="grid min-w-0 gap-1 sm:grid-cols-2">
+                      {groupedRoles.map((role) => (
+                        <label key={role.id} className="grid min-w-0 grid-cols-[1rem_minmax(0,1fr)] items-start gap-2 rounded-md px-2 py-2 text-sm leading-5 hover:bg-muted/50">
+                          <input
+                            type="checkbox"
+                            className="mt-1 size-4 shrink-0 accent-primary"
+                            checked={form.roleIds.includes(role.id)}
+                            onChange={(event) =>
+                              setForm((current) => {
+                                const roleIds = event.target.checked ? [...current.roleIds, role.id] : current.roleIds.filter((id) => id !== role.id);
+                                return { ...current, roleIds, roleId: event.target.checked ? current.roleId || role.id : current.roleId === role.id ? (roleIds[0] ?? "") : current.roleId, vendorId: "" };
+                              })
+                            }
+                          />
+                          <span className="min-w-0">
+                            <span className="block break-words font-medium text-foreground">{role.nama}</span>
+                            <span className="mt-0.5 block break-all text-[10px] leading-4 text-muted-foreground">{role.kode}</span>
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  </section>
                 ))}
                 {roles.isPending && <span className="text-sm text-muted-foreground">Memuat role…</span>}
               </fieldset>

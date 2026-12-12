@@ -4,41 +4,37 @@ const SESSION_COOKIE = "lemigas_session";
 const roleAccess: Record<string, string[]> = {
   "/dashboard/pegawai": ["superadmin", "koordinator"],
   "/dashboard/unit-kerja": ["superadmin", "koordinator"],
-  "/dashboard/proyek": ["superadmin", "pilt", "koordinator", "subkoor", "keuangan", "keu_billing", "keu_karwas", "pimpinan"],
-  "/dashboard/termin": ["superadmin", "keuangan", "keu_billing"],
-  "/dashboard/invoice": ["superadmin", "keuangan", "keu_billing", "keu_bendahara", "keu_bendahara_pendapatan", "pimpinan", "spi"],
+  "/dashboard/proyek": ["superadmin", "pilt_cs", "pilt_manager_operasional", "koordinator", "subkoor", "keu_billing", "keu_penguji", "ro_verifikator_teknis", "kepala_bagian_umum", "pimpinan"],
+  "/dashboard/termin": ["superadmin", "keu_billing"],
+  "/dashboard/invoice": ["superadmin", "keu_billing", "keu_bendahara_pendapatan", "pimpinan", "spi"],
   "/dashboard/piutang": ["superadmin", "keu_bendahara_pendapatan"],
-  "/dashboard/pengajuan-belanja": ["superadmin", "koordinator", "subkoor", "keu_bendahara", "keu_bendahara_pengeluaran", "keu_karwas", "pimpinan", "spi"],
-  "/dashboard/pbj": ["superadmin", "koordinator", "subkoor", "keuangan", "keu_bendahara", "keu_bendahara_pengeluaran", "keu_karwas", "pimpinan", "spi"],
-  "/dashboard/panjar": ["superadmin", "koordinator", "subkoor", "keu_karwas", "keu_bendahara_pengeluaran", "pimpinan", "spi"],
-  "/dashboard/ro": ["superadmin", "koordinator", "subkoor", "keuangan", "keu_karwas"],
-  "/dashboard/karwas": ["superadmin", "keu_karwas"],
-  "/dashboard/dana-operasional": ["superadmin", "koordinator", "keuangan", "keu_bendahara", "keu_karwas"],
-  "/dashboard/rekening": ["superadmin", "keuangan", "keu_bendahara", "keu_bendahara_pendapatan"],
-  "/dashboard/mak": ["superadmin", "keuangan"],
-  "/dashboard/rekonsiliasi-bank": ["superadmin", "keuangan", "keu_bendahara", "keu_bendahara_pendapatan"],
+  "/dashboard/pengajuan-belanja": ["superadmin", "koordinator", "subkoor", "keu_bendahara_pengeluaran", "keu_penguji", "keu_subkoor", "keu_kasubag", "kepala_bagian_umum", "pimpinan", "spi"],
+  "/dashboard/pbj": ["superadmin", "koordinator", "subkoor", "keu_bendahara_pengeluaran", "keu_penguji", "keu_subkoor", "keu_kasubag", "kepala_bagian_umum", "pimpinan", "spi"],
+  "/dashboard/panjar": ["superadmin", "koordinator", "subkoor", "keu_penguji", "keu_subkoor", "keu_kasubag", "kepala_bagian_umum", "keu_bendahara_pengeluaran", "pimpinan", "spi"],
+  "/dashboard/ro": ["superadmin", "koordinator", "subkoor", "keu_penguji", "ro_verifikator_teknis", "kepala_bagian_umum"],
+  "/dashboard/karwas": ["superadmin", "keu_penguji"],
+  "/dashboard/dana-operasional": ["superadmin", "koordinator", "keu_penguji", "keu_subkoor", "keu_kasubag"],
+  "/dashboard/rekening": ["superadmin", "keu_penguji", "keu_bendahara_pendapatan"],
+  "/dashboard/mak": ["superadmin", "koordinator", "subkoor", "keu_penguji", "keu_subkoor"],
+  "/dashboard/rekonsiliasi-bank": ["superadmin", "keu_penguji", "keu_bendahara_pendapatan"],
   "/dashboard/buku-kas": ["superadmin", "keu_bendahara_pengeluaran"],
   "/dashboard/pengguna": ["superadmin"],
   "/dashboard/pengaturan-margin": ["superadmin"],
-  "/dashboard/profil": ["superadmin", "koordinator", "subkoor", "keuangan", "keu_billing", "keu_bendahara", "keu_bendahara_pengeluaran", "keu_bendahara_pendapatan", "keu_karwas", "pimpinan", "spi", "karyawan"],
+  "/dashboard/profil": ["superadmin", "koordinator", "subkoor", "keu_billing", "keu_bendahara_pengeluaran", "keu_bendahara_pendapatan", "keu_penguji", "keu_subkoor", "keu_kasubag", "kepala_bagian_umum", "ro_verifikator_teknis", "pilt_cs", "pilt_manager_operasional", "pimpinan", "spi", "karyawan"],
 };
 const protectedPrefixes = ["/dashboard", ...Object.keys(roleAccess)];
 const roleHome = (role: string) =>
-  role === "pimpinan" || role === "keu_karwas"
+  role === "pimpinan" || role === "keu_penguji"
     ? "/dashboard/proyek"
     : role === "keu_billing"
       ? "/dashboard/termin"
-      : role === "keuangan"
-        ? "/dashboard/invoice"
-        : role === "keu_bendahara"
-          ? "/dashboard/pengajuan-belanja"
-          : role === "keu_bendahara_pengeluaran"
-            ? "/dashboard/buku-kas"
-            : role === "keu_bendahara_pendapatan"
-              ? "/dashboard/invoice"
-            : ["subkoor", "spi", "karyawan"].includes(role)
-              ? "/dashboard/profil"
-              : "/dashboard";
+      : role === "keu_bendahara_pengeluaran"
+        ? "/dashboard/buku-kas"
+        : role === "keu_bendahara_pendapatan"
+          ? "/dashboard/invoice"
+          : ["subkoor", "keu_subkoor", "keu_kasubag", "spi", "karyawan"].includes(role)
+            ? "/dashboard/profil"
+            : "/dashboard";
 
 function readIdentity(cookie?: string): { role?: string } | null {
   if (!cookie) return null;

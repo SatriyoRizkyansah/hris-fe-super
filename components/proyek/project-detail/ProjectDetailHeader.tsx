@@ -92,7 +92,7 @@ export function ProjectDetailHeader({
                   <Upload size={15} /> Unggah BAST untuk menyelesaikan
                 </Button>
               )}
-              {pendingExtension && isSubmitter && <span className="rounded-md bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800">Perpanjangan kontrak sedang diperiksa KARWAS</span>}
+              {pendingExtension && isSubmitter && <span className="rounded-md bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800">Perpanjangan kontrak sedang diperiksa Keuangan - Penguji</span>}
             </div>
           )}
           {status !== "MENUNGGU_ALOKASI_DPM" && (

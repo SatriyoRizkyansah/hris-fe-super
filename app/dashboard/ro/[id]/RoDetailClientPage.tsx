@@ -486,7 +486,7 @@ export default function RoDetailClientPage({ id }: { id: string }) {
                             {String(row.nomor_pengajuan ?? "Pengajuan belanja")} · {formatRupiah(row.jumlah)}
                           </p>
                           <div className="mt-1">
-                            <StatusBadge status={row.status === "DIAJUKAN" ? "warn" : "ok"}>{row.status === "DIAJUKAN" ? "Menunggu KARWAS" : "Disetujui · menunggu pembayaran"}</StatusBadge>
+                            <StatusBadge status={row.status === "DIAJUKAN" ? "warn" : "ok"}>{row.status === "DIAJUKAN" ? "Menunggu Keuangan - Penguji" : "Disetujui · menunggu pembayaran"}</StatusBadge>
                           </div>
                         </>
                       )}

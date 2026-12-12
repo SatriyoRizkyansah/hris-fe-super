@@ -8,7 +8,7 @@ import { apiQueryKeys } from "@/lib/api/query-keys";
 import { getApiErrorMessage } from "@/lib/api/errors";
 import type { CreateUserDto, UpdateUserDto } from "@/lib/api/generated/api-generated";
 
-export type UserRole = { id: string; kode: string; nama: string };
+export type UserRole = { id: string; kode: string; nama: string; grup?: string };
 export type UserRecord = {
   id: string;
   nama: string;
@@ -50,27 +50,30 @@ export function useUserRoles() {
       status: 200,
       message: "Daftar role Keuangan dan layanan pengujian",
       data: [
-        { kode: "SUPERADMIN", nama: "Superadmin" },
-        { kode: "KOORDINATOR", nama: "Koordinator" },
-        { kode: "SUBKOOR", nama: "Subkoordinator" },
-        { kode: "PILT", nama: "PILT / Front Office" },
-        { kode: "PILT_PENERIMAAN_SAMPEL", nama: "Petugas Penerimaan Sampel (PILT)" },
-        { kode: "PILT_PEMTEK", nama: "Pemtek (PILT)" },
-        { kode: "PILT_KASIR", nama: "Kasir PILT" },
-        { kode: "PJU_ADMIN", nama: "Admin Pembagian Job (PJU)" },
-        { kode: "LABORATORIUM", nama: "Laboratorium" },
-        { kode: "ANALIS", nama: "Analis" },
-        { kode: "KETUA_KELOMPOK", nama: "Ketua Kelompok Pengujian" },
-        { kode: "KARYAWAN", nama: "Karyawan" },
-        { kode: "KEUANGAN", nama: "Keuangan (Legacy)" },
-        { kode: "KEU_BILLING", nama: "Keuangan - Billing" },
-        { kode: "KEU_BENDAHARA", nama: "Keuangan - Bendahara" },
-        { kode: "KEU_BENDAHARA_PENGELUARAN", nama: "Bendahara Pengeluaran" },
-        { kode: "KEU_BENDAHARA_PENDAPATAN", nama: "Bendahara Penerimaan" },
-        { kode: "KEU_KARWAS", nama: "Keuangan - KARWAS" },
-        { kode: "PIMPINAN", nama: "Pimpinan" },
-        { kode: "SPI", nama: "Satuan Pengawasan Intern (SPI)" },
-      ].map(({ kode, nama }) => ({ id: kode, kode, nama })),
+        { kode: "SUPERADMIN", nama: "Superadmin", grup: "Administrasi" },
+        { kode: "KOORDINATOR", nama: "Koordinator", grup: "Proyek dan RO" },
+        { kode: "SUBKOOR", nama: "Subkoordinator", grup: "Proyek dan RO" },
+        { kode: "RO_VERIFIKATOR_TEKNIS", nama: "Verifikator RO Teknis", grup: "Proyek dan RO" },
+        { kode: "KEPALA_BAGIAN_UMUM", nama: "Kepala Bagian Umum", grup: "Proyek dan RO" },
+        { kode: "PIMPINAN", nama: "Pimpinan", grup: "Proyek dan RO" },
+        { kode: "PILT_CS", nama: "PILT - Customer Service", grup: "PILT" },
+        { kode: "PILT_MANAGER_OPERASIONAL", nama: "Manager Operasional PILT", grup: "PILT" },
+        { kode: "PILT_PENERIMAAN_SAMPEL", nama: "Petugas Penerimaan Sampel (PILT)", grup: "PILT" },
+        { kode: "PILT_PEMTEK", nama: "Pemtek (PILT)", grup: "PILT" },
+        { kode: "PILT_KASIR", nama: "Kasir PILT", grup: "PILT" },
+        { kode: "KEU_BILLING", nama: "Keuangan - Billing", grup: "Keuangan" },
+        { kode: "KEU_BENDAHARA_PENGELUARAN", nama: "Bendahara Pengeluaran", grup: "Keuangan" },
+        { kode: "KEU_BENDAHARA_PENDAPATAN", nama: "Bendahara Penerimaan", grup: "Keuangan" },
+        { kode: "KEU_PENGUJI", nama: "Keuangan - Penguji", grup: "Keuangan" },
+        { kode: "KEU_SUBKOOR", nama: "Subkoordinator Keuangan", grup: "Keuangan" },
+        { kode: "KEU_KASUBAG", nama: "Kasubag Keuangan", grup: "Keuangan" },
+        { kode: "PJU_ADMIN", nama: "Admin Pembagian Job (PJU)", grup: "Pengujian" },
+        { kode: "LABORATORIUM", nama: "Laboratorium", grup: "Pengujian" },
+        { kode: "ANALIS", nama: "Analis", grup: "Pengujian" },
+        { kode: "KETUA_KELOMPOK", nama: "Ketua Kelompok Pengujian", grup: "Pengujian" },
+        { kode: "KARYAWAN", nama: "Karyawan", grup: "Administrasi" },
+        { kode: "SPI", nama: "Satuan Pengawasan Intern (SPI)", grup: "Administrasi" },
+      ].map(({ kode, nama, grup }) => ({ id: kode, kode, nama, grup })),
     }),
   });
 }

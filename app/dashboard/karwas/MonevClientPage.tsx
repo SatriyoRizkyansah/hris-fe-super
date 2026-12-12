@@ -536,7 +536,7 @@ export default function MonevClientPage() {
       <Card className="border-slate-200 bg-gradient-to-r from-white to-amber-50/70 shadow-none">
         <CardContent className="flex flex-col justify-between gap-4 p-5 sm:flex-row sm:items-center">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-amber-800">Monitoring & Evaluasi · KARWAS</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-amber-800">Monitoring & Evaluasi · Keuangan - Penguji</p>
             <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-950">{title}</h1>
             <p className="mt-1 max-w-3xl text-sm text-muted-foreground">{subtitle}</p>
           </div>

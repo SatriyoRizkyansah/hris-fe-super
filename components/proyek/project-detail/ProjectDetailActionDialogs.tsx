@@ -110,7 +110,7 @@ export function ProjectDetailActionDialogs({ project, workflow, setWorkflow, app
           </div>
           <DialogFooter>
             <Button variant="outline" disabled={extensionPending} onClick={() => setExtensionOpen(false)}>Batal</Button>
-            <Button disabled={extensionPending} onClick={submitExtension}>{extensionPending && <LoaderCircle className="animate-spin" size={16} />} Kirim ke KARWAS</Button>
+            <Button disabled={extensionPending} onClick={submitExtension}>{extensionPending && <LoaderCircle className="animate-spin" size={16} />} Kirim ke Keuangan - Penguji</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -126,7 +126,7 @@ export function ProjectDetailActionDialogs({ project, workflow, setWorkflow, app
               <div className="mt-3"><DocumentLinks documents={[{ label: "Dokumen pendukung perpanjangan", path: reviewingExtension.file_dokumen }]} columns={1} /></div>
             </div>
             <fieldset className="grid gap-2">
-              <legend className="mb-1 text-sm font-medium">Keputusan KARWAS</legend>
+              <legend className="mb-1 text-sm font-medium">Keputusan Keuangan - Penguji</legend>
               <label className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 ${extensionApproved ? "border-primary bg-primary/5" : ""}`}><input type="radio" name="project-extension-decision" checked={extensionApproved} onChange={() => setExtensionApproved(true)} className="mt-1 accent-primary" /><span><span className="block text-sm font-medium">Setujui</span><span className="block text-xs text-muted-foreground">Perbarui tanggal akhir SK proyek.</span></span></label>
               <label className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 ${!extensionApproved ? "border-destructive bg-destructive/5" : ""}`}><input type="radio" name="project-extension-decision" checked={!extensionApproved} onChange={() => setExtensionApproved(false)} className="mt-1 accent-destructive" /><span><span className="block text-sm font-medium">Tolak</span><span className="block text-xs text-muted-foreground">Tanggal akhir SK tetap seperti saat ini.</span></span></label>
             </fieldset>

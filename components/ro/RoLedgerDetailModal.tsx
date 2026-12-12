@@ -52,7 +52,7 @@ export function RoLedgerDetailModal({
             { label: "Nomor kuitansi", value: display(row.no_kuitansi) },
             { label: "Tanggal kebutuhan", value: formatDate(row.tanggal) },
             { label: "Nominal diajukan", value: formatRupiah(row.jumlah) },
-            { label: "Status saat ini", value: requestStatus === "DISETUJUI_KARWAS" ? "Disetujui KARWAS - menunggu pembayaran" : "Menunggu pemeriksaan KARWAS" },
+            { label: "Status saat ini", value: requestStatus === "DISETUJUI_KARWAS" ? "Disetujui Keuangan - Penguji - menunggu pembayaran" : "Menunggu pemeriksaan Keuangan - Penguji" },
           ],
         },
         {
