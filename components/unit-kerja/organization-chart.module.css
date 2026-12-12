@@ -1,0 +1,209 @@
+.viewport {
+  overflow: auto;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  background-color: #f8fafc;
+  background-image: radial-gradient(#cbd5e1 0.7px, transparent 0.7px);
+  background-size: 18px 18px;
+  padding: 28px 22px 38px;
+}
+
+.tree {
+  display: inline-block;
+  min-width: 100%;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.tree ul {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  margin: 0;
+  padding: 28px 0 0;
+}
+
+.tree > ul {
+  padding-top: 0;
+}
+
+.nodeItem {
+  position: relative;
+  list-style: none;
+  padding: 28px 11px 0;
+  text-align: center;
+}
+
+.tree > ul > .nodeItem {
+  padding-top: 0;
+}
+
+.nodeItem::before,
+.nodeItem::after {
+  position: absolute;
+  top: 0;
+  right: 50%;
+  width: 50%;
+  height: 28px;
+  border-top: 1.5px solid #94a3b8;
+  content: "";
+}
+
+.nodeItem::after {
+  right: auto;
+  left: 50%;
+  border-left: 1.5px solid #94a3b8;
+}
+
+.tree > ul > .nodeItem::before,
+.tree > ul > .nodeItem::after {
+  display: none;
+}
+
+.nodeItem:only-child::before,
+.nodeItem:only-child::after {
+  display: none;
+}
+
+.nodeItem:first-child::before,
+.nodeItem:last-child::after {
+  border: 0;
+}
+
+.children::before {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  height: 28px;
+  border-left: 1.5px solid #94a3b8;
+  content: "";
+}
+
+.nodeButton {
+  display: block;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  text-align: center;
+}
+
+.nodeButton:focus-visible {
+  outline: 3px solid #38bdf8;
+  outline-offset: 3px;
+  border-radius: 14px;
+}
+
+.nodeCard {
+  display: inline-flex;
+  width: 220px;
+  min-height: 96px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: 1px solid #dbe3ee;
+  border-radius: 14px;
+  background: #fff;
+  padding: 12px 14px;
+  box-shadow: 0 4px 12px rgb(15 23 42 / 5%);
+  white-space: normal;
+  transition: border-color 140ms ease, box-shadow 140ms ease, transform 140ms ease;
+}
+
+.nodeButton:hover .nodeCard {
+  transform: translateY(-2px);
+  border-color: #7dd3fc;
+  box-shadow: 0 8px 18px rgb(15 23 42 / 9%);
+}
+
+.nodeROOT {
+  width: 260px;
+  min-height: 68px;
+  border-color: #86efac;
+  background: #dcfce7;
+}
+
+.nodeUNIT {
+  border-top: 4px solid #facc15;
+}
+
+.nodeGROUP {
+  border-top: 4px solid #38bdf8;
+}
+
+.nodeLAB {
+  border-top: 4px solid #a78bfa;
+}
+
+.nodePERSON {
+  border-color: #bae6fd;
+  background: #eff6ff;
+}
+
+.nodeEMPTY {
+  border-style: dashed;
+  background: #f8fafc;
+}
+
+.selected {
+  border-color: #0f172a;
+  box-shadow: 0 0 0 2px #0f172a, 0 8px 18px rgb(15 23 42 / 12%);
+}
+
+.nodeTitle {
+  color: #0f172a;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.nodeCode,
+.nodeCaption {
+  color: #64748b;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.status {
+  margin-top: 3px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  padding: 2px 8px;
+  color: #475569;
+  font-size: 10px;
+}
+
+.openHint {
+  margin-top: 2px;
+  color: #0369a1;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.empty {
+  padding: 44px 20px;
+  text-align: center;
+  color: #64748b;
+  font-size: 14px;
+}
+
+@media (max-width: 640px) {
+  .viewport {
+    padding: 20px 12px 28px;
+  }
+
+  .nodeItem {
+    padding-right: 6px;
+    padding-left: 6px;
+  }
+
+  .nodeCard {
+    width: 188px;
+  }
+
+  .nodeROOT {
+    width: 220px;
+  }
+}
