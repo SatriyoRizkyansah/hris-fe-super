@@ -30,6 +30,7 @@ import {
   HandCoins,
   PackageCheck,
   FlaskConical,
+  ChevronDown,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/legacy-button";
@@ -45,49 +46,24 @@ const treasury = ["superadmin", "koordinator", "keu_penguji", "keu_bendahara_pen
 const incomingTreasury = ["superadmin", "keu_bendahara_pendapatan"];
 const coordinators = ["superadmin", "koordinator"];
 const clientReaders = ["superadmin"];
+const dashboardItem = { href: "/dashboard", label: "Dashboard", icon: Gauge, roles: all };
 const sections = [
-  { title: "Ringkasan", items: [{ href: "/dashboard", label: "Dashboard", icon: Gauge, roles: all }] },
   {
-    title: "Kepegawaian",
-    items: [
-      { href: "/dashboard/pegawai", label: "Pegawai", icon: UsersRound, roles: coordinators },
-      { href: "/dashboard/pengguna", label: "Pengguna", icon: UserCog, roles: ["superadmin"] },
-    ],
-  },
-  {
-    title: "Data Master",
-    items: [
-      { href: "/dashboard/unit-kerja", label: "Unit Kerja", icon: Building2, roles: coordinators },
-      { href: "/dashboard/client", label: "Master Client", icon: UsersRound, roles: clientReaders },
-      { href: "/dashboard/master-pengujian", label: "Master Referensi Pengujian", icon: FlaskConical, roles: ["superadmin"] },
-      { href: "/dashboard/katalog-analisis", label: "Katalog Analisis", icon: FlaskConical, roles: ["superadmin"] },
-      { href: "/dashboard/penyewaan/master", label: "Master Penyewaan", icon: Building2, roles: ["superadmin"] },
-      { href: "/dashboard/mak", label: "MAK", icon: FileText, roles: finance },
-    ],
-  },
-  {
-    title: "Monev",
-    items: [
-      { href: "/dashboard/karwas", label: "Ringkasan", icon: Gauge, roles: ["superadmin", "keu_penguji"] },
-      { href: "/dashboard/karwas/unit", label: "Kinerja Unit", icon: Building2, roles: ["superadmin", "keu_penguji"] },
-      { href: "/dashboard/karwas/proyek", label: "Analisis Proyek", icon: BriefcaseBusiness, roles: ["superadmin", "keu_penguji"] },
-      { href: "/dashboard/karwas/arus-kas", label: "Arus Kas & Piutang", icon: ChartNoAxesCombined, roles: ["superadmin", "keu_penguji"] },
-    ],
-  },
-  {
-    title: "Management Proyek",
+    title: "Operasional",
+    icon: BriefcaseBusiness,
     items: [
       { href: "/dashboard/proyek", label: "Proyek", icon: BriefcaseBusiness, roles: ["superadmin", "pilt_cs", "pilt_manager_operasional", "koordinator", "subkoor", "keu_penguji", "keu_billing", "ro_verifikator_teknis", "kepala_bagian_umum", "pimpinan", "laboratorium", "ketua_kelompok"] },
-      { href: "/dashboard/retail", label: "Proyek Retail", icon: ClipboardCheck, roles: ["superadmin", "pilt_cs", "pilt_manager_operasional", "pilt_pemtek", "pilt_kasir", "ketua_kelompok", "laboratorium", "analis", "pju_admin", "koordinator", "subkoor", "keu_penguji", "keu_billing", "keu_bendahara_pendapatan", "keu_subkoor", "keu_kasubag", "kepala_bagian_umum"] },
-      { href: "/dashboard/kontrak-retail", label: "Kontrak Retail", icon: FileText, roles: ["superadmin", "pilt_cs", "pilt_manager_operasional", "pilt_pemtek", "pilt_kasir", "ketua_kelompok", "laboratorium", "analis", "pju_admin", "koordinator", "subkoor", "keu_penguji", "keu_billing", "keu_bendahara_pendapatan", "keu_subkoor", "keu_kasubag", "kepala_bagian_umum"] },
-      { href: "/dashboard/penyewaan", label: "Penyewaan", icon: Building2, roles: ["superadmin", "pilt_cs", "pilt_manager_operasional", "pilt_pemtek", "pju_admin", "keu_penguji", "keu_billing", "keu_bendahara_pendapatan"] },
-      { href: "/dashboard/karwas/perpanjangan-proyek", label: "Perpanjangan SK Proyek", icon: FileClock, roles: ["superadmin", "keu_penguji"] },
       { href: "/dashboard/ro", label: "RO", icon: ClipboardCheck, roles: ["superadmin", "koordinator", "subkoor", "keu_penguji", "ro_verifikator_teknis", "kepala_bagian_umum"] },
       { href: "/dashboard/proyek/revisi-ro", label: "Revisi RO Berjalan", icon: FileClock, roles: ["superadmin", "koordinator", "subkoor", "pimpinan"] },
+      { href: "/dashboard/karwas/perpanjangan-proyek", label: "Perpanjangan SK Proyek", icon: FileClock, roles: ["superadmin", "keu_penguji"] },
+      { href: "/dashboard/retail", label: "Order Retail", icon: ClipboardCheck, roles: ["superadmin", "pilt_cs", "pilt_manager_operasional", "pilt_pemtek", "pilt_kasir", "ketua_kelompok", "laboratorium", "analis", "pju_admin", "koordinator", "subkoor", "keu_penguji", "keu_billing", "keu_bendahara_pendapatan", "keu_subkoor", "keu_kasubag", "kepala_bagian_umum"] },
+      { href: "/dashboard/kontrak-retail", label: "Kontrak Retail", icon: FileText, roles: ["superadmin", "pilt_cs", "pilt_manager_operasional", "pilt_pemtek", "pilt_kasir", "ketua_kelompok", "laboratorium", "analis", "pju_admin", "koordinator", "subkoor", "keu_penguji", "keu_billing", "keu_bendahara_pendapatan", "keu_subkoor", "keu_kasubag", "kepala_bagian_umum"] },
+      { href: "/dashboard/penyewaan", label: "Penyewaan", icon: Building2, roles: ["superadmin", "pilt_cs", "pilt_manager_operasional", "pilt_pemtek", "pju_admin", "keu_penguji", "keu_billing", "keu_bendahara_pendapatan"] },
     ],
   },
   {
     title: "Pengujian",
+    icon: FlaskConical,
     items: [
       { href: "/dashboard/pengujian", label: "Ringkasan Pengujian", icon: Gauge, roles: ["superadmin", "pilt_cs", "pilt_manager_operasional", "pilt_penerimaan_sampel", "pju_admin", "laboratorium", "analis", "ketua_kelompok", "koordinator", "pimpinan"] },
       { href: "/dashboard/pengujian/sampel", label: "Penerimaan Sampel", icon: PackageCheck, roles: ["superadmin", "pilt_cs", "pilt_manager_operasional", "pilt_penerimaan_sampel"] },
@@ -102,13 +78,14 @@ const sections = [
   },
   {
     title: "Keuangan",
+    icon: Wallet,
     items: [
       { href: "/dashboard/pbj", label: "Permintaan PBJ", icon: ClipboardList, roles: ["superadmin", "koordinator", "subkoor", "keu_penguji", "keu_bendahara_pengeluaran", "keu_subkoor", "keu_kasubag", "kepala_bagian_umum", "pimpinan", "spi"] },
       { href: "/dashboard/pengajuan-belanja", label: "Pengajuan Belanja / SLIP", icon: Wallet, roles: ["superadmin", "koordinator", "subkoor", "keu_bendahara_pengeluaran", "keu_penguji", "keu_subkoor", "keu_kasubag", "kepala_bagian_umum", "pimpinan", "spi"] },
       { href: "/dashboard/panjar", label: "Panjar Perjalanan", icon: HandCoins, roles: ["superadmin", "koordinator", "subkoor", "keu_penguji", "keu_subkoor", "keu_kasubag", "kepala_bagian_umum", "keu_bendahara_pengeluaran", "pimpinan", "spi"] },
       { href: "/dashboard/buku-kas", label: "Pembukuan (Buku Kas)", icon: BookOpen, roles: ["superadmin", "keu_bendahara_pengeluaran"] },
-      { href: "/dashboard/termin", label: "Penagihan", icon: ClipboardCheck, roles: billing },
-      { href: "/dashboard/invoice", label: "Invoice", icon: FileText, roles: [...billing, "keu_bendahara_pendapatan", "pimpinan", "spi"] },
+      { href: "/dashboard/termin", label: "Penagihan Termin", icon: ClipboardCheck, roles: billing },
+      { href: "/dashboard/invoice", label: "Invoice & Penerimaan", icon: FileText, roles: [...billing, "keu_bendahara_pendapatan", "pimpinan", "spi"] },
       { href: "/dashboard/piutang", label: "Piutang & Surat Penagihan", icon: ReceiptText, roles: ["superadmin", "keu_bendahara_pendapatan"] },
       { href: "/dashboard/dana-operasional", label: "Dana Operasional", icon: Wallet, roles: ["superadmin", "keu_penguji", "keu_subkoor", "keu_kasubag"] },
       { href: "/dashboard/rekening", label: "Rekening Bank", icon: Landmark, roles: treasury },
@@ -116,7 +93,36 @@ const sections = [
       { href: "/dashboard/pengaturan-margin", label: "Pengaturan Margin", icon: Settings, roles: ["superadmin"] },
     ],
   },
-  { title: "Akun", items: [{ href: "/dashboard/profil", label: "Profil Saya", icon: UserCircle, roles: all }] },
+  {
+    title: "Monitoring",
+    icon: ChartNoAxesCombined,
+    items: [
+      { href: "/dashboard/karwas", label: "Ringkasan", icon: Gauge, roles: ["superadmin", "keu_penguji"] },
+      { href: "/dashboard/karwas/unit", label: "Kinerja Unit", icon: Building2, roles: ["superadmin", "keu_penguji"] },
+      { href: "/dashboard/karwas/proyek", label: "Analisis Proyek", icon: BriefcaseBusiness, roles: ["superadmin", "keu_penguji"] },
+      { href: "/dashboard/karwas/arus-kas", label: "Arus Kas & Piutang", icon: ChartNoAxesCombined, roles: ["superadmin", "keu_penguji"] },
+    ],
+  },
+  {
+    title: "Master Data",
+    icon: Settings,
+    items: [
+      { href: "/dashboard/unit-kerja", label: "Unit Kerja", icon: Building2, roles: coordinators },
+      { href: "/dashboard/client", label: "Master Client", icon: UsersRound, roles: clientReaders },
+      { href: "/dashboard/mak", label: "MAK", icon: FileText, roles: finance },
+      { href: "/dashboard/master-pengujian", label: "Master Referensi Pengujian", icon: FlaskConical, roles: ["superadmin"] },
+      { href: "/dashboard/katalog-analisis", label: "Katalog Layanan & Tarif", icon: FlaskConical, roles: ["superadmin"] },
+      { href: "/dashboard/penyewaan/master", label: "Layanan Penyewaan", icon: Building2, roles: ["superadmin"] },
+    ],
+  },
+  {
+    title: "Organisasi & Akses",
+    icon: UsersRound,
+    items: [
+      { href: "/dashboard/pegawai", label: "Pegawai", icon: UsersRound, roles: coordinators },
+      { href: "/dashboard/pengguna", label: "Pengguna", icon: UserCog, roles: ["superadmin"] },
+    ],
+  },
 ];
 
 type Props = { collapsed: boolean; open: boolean; onToggle: () => void; role?: string; accesses?: RoleAccess[]; activeToken?: string };
@@ -213,6 +219,7 @@ export default function Sidebar({ collapsed, open, onToggle, role = "", accesses
   const currentUser = useCurrentUser();
   const [hasHydrated, setHasHydrated] = useState(false);
   const [activePengujianDetailHref, setActivePengujianDetailHref] = useState<string | null>(null);
+  const [expandedSection, setExpandedSection] = useState<string | null>(null);
   useEffect(() => setHasHydrated(true), []);
   useEffect(() => {
     const resolveActivePengujianRoute = () => {
@@ -238,6 +245,13 @@ export default function Sidebar({ collapsed, open, onToggle, role = "", accesses
     resolveActivePengujianRoute();
     window.addEventListener("popstate", resolveActivePengujianRoute);
     return () => window.removeEventListener("popstate", resolveActivePengujianRoute);
+  }, [pathname]);
+  useEffect(() => {
+    const activeSection = sections
+      .flatMap((section) => section.items.map((item) => ({ title: section.title, href: item.href })))
+      .filter(({ href }) => pathname === href || pathname.startsWith(`${href}/`))
+      .sort((a, b) => b.href.length - a.href.length)[0];
+    setExpandedSection(activeSection?.title ?? null);
   }, [pathname]);
   const isGeneralCoordinator = hasHydrated && role === "koordinator" && currentUser.data?.unitKerjaKode === "5.01.00";
   const canViewRetail = hasHydrated && currentUser.data?.canViewRetail === true;
@@ -315,13 +329,43 @@ export default function Sidebar({ collapsed, open, onToggle, role = "", accesses
     <aside className="sidebar-slot" data-open={open} data-collapsed={collapsed}>
       <nav className="sidebar" aria-label="Navigasi template">
         <div className="sidebar-menu">
+          {dashboardItem.roles.includes(role) && (
+            <ul className="nav mb-2">
+              <li>
+                <Link
+                  href={dashboardItem.href}
+                  className="nav-link"
+                  aria-current={pathname === dashboardItem.href ? "page" : undefined}
+                  title={collapsed ? dashboardItem.label : undefined}
+                >
+                  <dashboardItem.icon size={20} aria-hidden="true" />
+                  <span className="nav-label">{dashboardItem.label}</span>
+                </Link>
+              </li>
+            </ul>
+          )}
           {sections.map((section) => {
             const visibleItems = section.items.filter((item) => (item.href === "/dashboard/dana-operasional" ? canSeeOperationalFunds : item.href === "/dashboard/retail" ? canViewRetail : item.roles.includes(role)));
             if (!visibleItems.length) return null;
+            const isExpanded = expandedSection === section.title;
+            const isSectionActive = visibleItems.some(({ href }) => pathname === href || pathname.startsWith(`${href}/`));
+            const sectionId = `sidebar-${section.title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
             return (
-              <section key={section.title}>
-                <p className="sidebar-title">{section.title}</p>
-                <ul className="nav">
+              <section key={section.title} className="sidebar-group">
+                <button
+                  type="button"
+                  className="sidebar-group-trigger"
+                  aria-expanded={isExpanded}
+                  aria-controls={`${sectionId}-items`}
+                  aria-current={isSectionActive ? "page" : undefined}
+                  title={collapsed ? section.title : undefined}
+                  onClick={() => setExpandedSection((current) => current === section.title ? null : section.title)}
+                >
+                  <section.icon size={16} aria-hidden="true" />
+                  <span className="sidebar-group-label">{section.title}</span>
+                  <ChevronDown className={`sidebar-group-chevron transition-transform ${isExpanded ? "rotate-180" : ""}`} size={14} aria-hidden="true" />
+                </button>
+                {isExpanded && <ul id={`${sectionId}-items`} className="nav sidebar-group-items">
                   {visibleItems.map(({ href, label, icon: Icon }) => {
                     const visibleLabel = ["pilt_cs", "pilt_manager_operasional"].includes(role) && href === "/dashboard/proyek"
                       ? "Inisiasi Proyek"
@@ -352,13 +396,24 @@ export default function Sidebar({ collapsed, open, onToggle, role = "", accesses
                       </li>
                     );
                   })}
-                </ul>
+                </ul>}
               </section>
             );
           })}
         </div>
 
         <div className="sidebar-foot">
+          {all.includes(role) && (
+            <Link
+              href="/dashboard/profil"
+              className="nav-link"
+              aria-current={pathname === "/dashboard/profil" ? "page" : undefined}
+              title={collapsed ? "Profil Saya" : undefined}
+            >
+              <UserCircle size={20} aria-hidden="true" />
+              <span className="nav-label">Profil Saya</span>
+            </Link>
+          )}
           {roleOptions.length > 0 && (
             <div ref={accessPanelRef} className="relative mb-2" aria-label="Ganti role">
               {!collapsed && <p className="mb-2 px-1 text-[10px] font-bold uppercase tracking-[0.18em] text-black/55">Akses aktif</p>}

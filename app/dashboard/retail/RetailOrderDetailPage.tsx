@@ -25,6 +25,7 @@ import { RetailInvoiceRequestWorkflow } from "@/components/retail/RetailInvoiceR
 import { inferJobOutput, jobNeedsSampleAnswer, jobOutputLabel } from "@/lib/pengujian/job-workflow";
 
 type Row = Record<string, any>;
+type RetailDetailTab = "ringkasan" | "commercial" | "pekerjaan" | "keuangan";
 type ExpenseForm = { nama_kegiatan: string; tanggal: string; jumlah: string; keterangan: string };
 type PaymentForm = { nomor_pembayaran?: string; tanggal_bayar: string; catatan: string };
 type HandoverForm = { tanggal_serah_terima: string; nama_penerima: string };
@@ -105,6 +106,13 @@ const jltRetailSteps = [
   { title: "Serah terima hasil", role: "PILT", detail: "Setelah tagihan selesai, PILT menyerahkan laporan hasil kepada klien dan mencatat buktinya." },
 ];
 
+const retailDetailTabs: { id: RetailDetailTab; label: string; description: string }[] = [
+  { id: "ringkasan", label: "Ringkasan & alur", description: "Lihat posisi order, nilai, dan informasi pokok." },
+  { id: "commercial", label: "KJL, kontrak & uang muka", description: "Susun layanan, validasi KJL, catat kontrak, dan pembayaran awal." },
+  { id: "pekerjaan", label: "Pekerjaan & hasil", description: "Lihat perconto, proses teknis, laporan, dan serah terima." },
+  { id: "keuangan", label: "Keuangan & belanja", description: "Kelola pengajuan invoice dan kebutuhan belanja order." },
+];
+
 function currentFlowIndex(status: string, handoverRecorded: boolean, invoicePaid: boolean) {
   if (handoverRecorded) return 5;
   if (invoicePaid || ["LUNAS", "SELESAI"].includes(status)) return 4;
@@ -115,6 +123,7 @@ function currentFlowIndex(status: string, handoverRecorded: boolean, invoicePaid
 }
 
 export default function RetailOrderDetailPage({ id }: { id: string }) {
+  const [activeTab, setActiveTab] = useState<RetailDetailTab>("ringkasan");
   const [expenseOpen, setExpenseOpen] = useState(false);
   const [expenseForm, setExpenseForm] = useState<ExpenseForm>(blankExpense);
   const [expenseError, setExpenseError] = useState("");
@@ -403,7 +412,28 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
         </div>
       </header>
 
-      {isJltFlow && <section className="overflow-hidden rounded-2xl border bg-background shadow-sm">
+      <section className="overflow-hidden rounded-2xl border bg-background shadow-sm">
+        <div className="flex gap-2 overflow-x-auto p-2" role="tablist" aria-label="Bagian detail order retail">
+          {retailDetailTabs.filter((tab) => isJltFlow || tab.id !== "commercial").map((tab) => (
+            <button
+              key={tab.id}
+              id={`retail-detail-tab-${tab.id}`}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === tab.id}
+              aria-controls="retail-detail-panel"
+              onClick={() => setActiveTab(tab.id)}
+              className={`min-w-max rounded-xl px-4 py-2.5 text-left transition-colors ${activeTab === tab.id ? "bg-slate-900 text-white shadow-sm" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
+            >
+              <span className="block text-sm font-semibold">{tab.label}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <div id="retail-detail-panel" role="tabpanel" aria-labelledby={`retail-detail-tab-${activeTab}`} className="space-y-6">
+        <p className="sr-only">{retailDetailTabs.find((tab) => tab.id === activeTab)?.description}</p>
+      {isJltFlow && <section hidden={activeTab !== "ringkasan"} style={{ display: activeTab === "ringkasan" ? undefined : "none" }} className="overflow-hidden rounded-2xl border bg-background shadow-sm">
         <div className="border-b bg-sky-50/60 px-5 py-4 sm:px-6">
           <p className="text-xs font-semibold uppercase tracking-wide text-sky-800">Panduan proses order retail</p>
           <h2 className="mt-1 text-lg font-semibold">Urutan kerja dan penanggung jawab</h2>
@@ -439,11 +469,11 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
         </>}
       </section>}
 
-      {isJltFlow ? <RetailCommercialWorkflow job={job} role={role} onChanged={() => detail.refetch()} /> : null}
-      <RetailJobEvidenceWorkflow job={job} onChanged={() => detail.refetch()} />
-      {isJltFlow ? <RetailInvoiceRequestWorkflow job={job} role={role} onChanged={async () => { await detail.refetch(); }} /> : null}
+      {isJltFlow && <div hidden={activeTab !== "commercial"} style={{ display: activeTab === "commercial" ? undefined : "none" }}><RetailCommercialWorkflow job={job} role={role} onChanged={() => detail.refetch()} /></div>}
+      <div hidden={activeTab !== "pekerjaan"} style={{ display: activeTab === "pekerjaan" ? undefined : "none" }}><RetailJobEvidenceWorkflow job={job} onChanged={() => detail.refetch()} /></div>
+      {isJltFlow && <div hidden={activeTab !== "keuangan"} style={{ display: activeTab === "keuangan" ? undefined : "none" }}><RetailInvoiceRequestWorkflow job={job} role={role} onChanged={async () => { await detail.refetch(); }} /></div>}
 
-      {isJltFlow && <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border bg-background p-5 shadow-sm sm:p-6">
+      {isJltFlow && <section hidden={activeTab !== "pekerjaan"} style={{ display: activeTab === "pekerjaan" ? undefined : "none" }} className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border bg-background p-5 shadow-sm sm:p-6">
         <div className="min-w-0">
           <h2 className="font-semibold">Serah terima hasil kepada klien</h2>
           <p className="mt-1 text-sm text-muted-foreground">PILT mencatat penerima dan bukti penyerahan {expectedReportLabel} setelah dokumen final dan invoice lunas. Setelah dicatat, order otomatis selesai.</p>
@@ -456,7 +486,7 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
         </div>
       </section>}
 
-      {!isJltFlow && <section className="rounded-2xl border bg-background p-5 shadow-sm sm:p-6">
+      {!isJltFlow && <section hidden={activeTab !== "keuangan"} style={{ display: activeTab === "keuangan" ? undefined : "none" }} className="rounded-2xl border bg-background p-5 shadow-sm sm:p-6">
         <div className="mb-5">
           <h2 className="font-semibold">Alur order dan penagihan</h2>
           <p className="mt-1 text-sm text-muted-foreground">Setiap tahap menunjukkan siapa yang memproses dan kapan langkah berikutnya tersedia.</p>
@@ -528,7 +558,7 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
         </div>
       </section>}
 
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div hidden={activeTab !== "ringkasan"} style={{ display: activeTab === "ringkasan" ? undefined : "none" }} className="grid gap-3 sm:grid-cols-3">
         {[
           { label: "Nilai layanan", value: formatRupiah(job.nilai_layanan), icon: PackageCheck, accent: "bg-sky-50 text-sky-700" },
           { label: isJltFlow ? "Uang muka diterima" : "Penerimaan tercatat", value: formatRupiah(isJltFlow ? advanceReceived : paid), icon: CircleDollarSign, accent: "bg-emerald-50 text-emerald-700" },
@@ -548,7 +578,7 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
         ))}
       </div>
 
-      <details className="group overflow-hidden rounded-2xl border bg-background shadow-sm">
+      <details hidden={activeTab !== "ringkasan"} style={{ display: activeTab === "ringkasan" ? undefined : "none" }} className="group overflow-hidden rounded-2xl border bg-background shadow-sm">
         <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 px-5 py-4 marker:hidden [&::-webkit-details-marker]:hidden sm:px-6">
           <span><span className="block font-semibold">Informasi order dan pekerjaan</span><span className="mt-1 block text-sm text-muted-foreground">Identitas order, kategori, keluaran hasil, sampel bila berlaku, dan dokumen pendukung.</span></span>
           <span className="rounded-full border bg-muted/30 px-3 py-1 text-xs font-medium">{expectedReport} · {latestReport?.nomor_laporan ?? "belum diajukan"}</span>
@@ -585,7 +615,7 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
         </div>
       </details>
 
-      <details className="group overflow-hidden rounded-2xl border bg-background shadow-sm">
+      <details hidden={activeTab !== "pekerjaan"} style={{ display: activeTab === "pekerjaan" ? undefined : "none" }} className="group overflow-hidden rounded-2xl border bg-background shadow-sm">
         <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 px-5 py-4 marker:hidden [&::-webkit-details-marker]:hidden sm:px-6">
           <span><span className="block font-semibold">Dokumen hasil dan serah terima</span><span className="mt-1 block text-sm text-muted-foreground">Buka untuk melihat file laporan dan bukti penyerahan kepada klien.</span></span>
           <span className="rounded-full border bg-muted/30 px-3 py-1 text-xs font-medium">{handoverDocument ? "Hasil diserahkan" : resultFile ? "Laporan tersedia" : "Belum ada file hasil"}</span>
@@ -628,7 +658,7 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
         </div>
       </details>
 
-      <details className="group overflow-hidden rounded-2xl border bg-background shadow-sm">
+      <details hidden={activeTab !== "pekerjaan"} style={{ display: activeTab === "pekerjaan" ? undefined : "none" }} className="group overflow-hidden rounded-2xl border bg-background shadow-sm">
         <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 px-5 py-4 marker:hidden [&::-webkit-details-marker]:hidden sm:px-6">
           <span><span className="block font-semibold">Perconto dan rincian layanan</span><span className="mt-1 block text-sm text-muted-foreground">Buka untuk memeriksa sampel yang diterima dan item layanan yang disepakati.</span></span>
           <span className="rounded-full border bg-muted/30 px-3 py-1 text-xs font-medium">{job.ada_sampel === false ? "Tanpa sampel" : `${(job.perconto_list ?? []).length} perconto`} · {serviceItems.length} layanan</span>
@@ -684,7 +714,7 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
         </div>
       </details>
 
-      <section className="overflow-hidden rounded-2xl border bg-background shadow-sm">
+      <section hidden={activeTab !== "keuangan"} style={{ display: activeTab === "keuangan" ? undefined : "none" }} className="overflow-hidden rounded-2xl border bg-background shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-3 border-b bg-muted/30 px-5 py-4 sm:px-6">
           <div>
             <h2 className="font-semibold">Pengajuan belanja bahan</h2>
@@ -783,6 +813,7 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
           <div className="px-5 py-10 text-center text-sm text-muted-foreground">Belum ada pengajuan belanja bahan untuk order ini.</div>
         )}
       </section>
+      </div>
 
       <Modal
         open={expenseOpen}
