@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { browserApi } from "@/lib/api/browser-client";
 import { setBrowserToken } from "@/lib/api/hooks";
@@ -12,6 +12,7 @@ import { DataTable } from "@/components/table/DataTable";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { EmptyData } from "@/components/loading/EmptyData";
+import { FilterCombobox } from "@/components/ui/filter-combobox";
 import { requestHrisApi } from "@/lib/hris/api";
 import { OrganizationChart } from "@/components/unit-kerja/OrganizationChart";
 
@@ -34,11 +35,14 @@ export default function UnitKerjaPage() {
   const [assignmentUnit, setAssignmentUnit] = useState<any>(null);
   const [historyLinkUnit, setHistoryLinkUnit] = useState<any>(null);
   const [historyLinkIdentity, setHistoryLinkIdentity] = useState("");
-  const [assignmentForm, setAssignmentForm] = useState({ pegawai_id: "", jabatan_peran: "", berlaku_mulai: `${new Date().getFullYear()}-01-01`, berlaku_selesai: "" });
+  const [assignmentForm, setAssignmentForm] = useState({ pegawai_id: "", berlaku_mulai: "", berlaku_selesai: "" });
   const [assignmentMessage, setAssignmentMessage] = useState("");
   const [selectedStructureUnitId, setSelectedStructureUnitId] = useState("");
   const [selectedStructureGroupId, setSelectedStructureGroupId] = useState("");
-  const [form, setForm] = useState({ kode_unit: "", kode_dpm: "", nama_unit: "", tipe_unit: "KOORDINATOR", tahun_periode: String(new Date().getFullYear()), program_nama: "BU", identitas_unit_id: "", id_parent_unit: "", id_kepala_unit: "", deskripsi: "" });
+  const [editUnitName, setEditUnitName] = useState(false);
+  const [newUnitIdentitySelected, setNewUnitIdentitySelected] = useState(false);
+  const [identityChoiceMessage, setIdentityChoiceMessage] = useState("");
+  const [form, setForm] = useState({ kode_unit: "", kode_dpm: "", nama_unit: "", tipe_unit: "KOORDINATOR", tahun_periode: String(new Date().getFullYear()), program_nama: "BU", identitas_unit_id: "", id_parent_unit: "", deskripsi: "" });
   const params = useMemo(() => ({ query: search || undefined, page, limit: 10, tipe_unit: type || undefined, status_aktif: view === "aktif" ? "AKTIF" : view === "riwayat" ? "NONAKTIF" : "DRAFT", ...(period ? { tahun_periode: Number(period) } : { semua_periode: "true" }) }) as any, [search, page, type, period, view]);
   const list = use_query({
     tag: "masterUnitKerja",
@@ -56,6 +60,15 @@ export default function UnitKerjaPage() {
     queryFn: async (p) => {
       setBrowserToken();
       return browserApi.masterUnitKerja.unitKerjaGetGetDataControllerGetData(p) as any;
+    },
+  });
+  const periodsQuery = use_query({
+    tag: "masterUnitKerja",
+    method: "unitKerjaPeriods",
+    params: {},
+    queryFn: async () => {
+      setBrowserToken();
+      return requestHrisApi("/api/unit-kerja/periode");
     },
   });
   const people = use_query({
@@ -116,15 +129,26 @@ export default function UnitKerjaPage() {
       setCloneOpen(false);
     },
   });
-  const publishPeriod = use_mutation({
+  const schedulePeriod = use_mutation({
     tag: "masterUnitKerja",
-    method: "unitKerjaPublishPeriod",
+    method: "unitKerjaSchedulePeriod",
     mutationFn: async (data: { tahun_periode: number }) =>
-      requestHrisApi("/api/unit-kerja/periode/tetapkan", { method: "POST", body: JSON.stringify(data) }),
+      requestHrisApi("/api/unit-kerja/periode/jadwalkan", { method: "POST", body: JSON.stringify(data) }),
     invalidateKeys: keys,
     onSuccess: () => {
       setPublishOpen(false);
-      setView("aktif");
+      void periodsQuery.refetch();
+    },
+  });
+  const cancelPeriodSchedule = use_mutation({
+    tag: "masterUnitKerja",
+    method: "unitKerjaCancelPeriodSchedule",
+    mutationFn: async (data: { tahun_periode: number }) =>
+      requestHrisApi("/api/unit-kerja/periode/batalkan", { method: "POST", body: JSON.stringify(data) }),
+    invalidateKeys: keys,
+    onSuccess: () => {
+      void periodsQuery.refetch();
+      void unitLookup.refetch();
     },
   });
   const assignmentsQuery = use_query({
@@ -146,7 +170,7 @@ export default function UnitKerjaPage() {
     },
     invalidateKeys: keys,
     onSuccess: () => {
-      setAssignmentMessage("Penugasan berhasil dicatat.");
+      setAssignmentMessage("Riwayat pimpinan unit berhasil dicatat.");
       void assignmentsQuery.refetch();
     },
     onError: (error: any) => setAssignmentMessage(error?.message ?? "Penugasan gagal disimpan."),
@@ -170,7 +194,14 @@ export default function UnitKerjaPage() {
   const pagination = payload.pagination ?? {};
   const lookupPayload: any = unwrap(unitLookup.data) ?? {};
   const allUnits: any[] = lookupPayload.data ?? [];
-  const selectedDraftCount = allUnits.filter((row: any) => row.status_aktif === "DRAFT" && String(row.tahun_periode) === period).length;
+  const periodPayload: any = unwrap(periodsQuery.data) ?? [];
+  const periodSchedules: any[] = Array.isArray(periodPayload) ? periodPayload : periodPayload.data ?? [];
+  const selectedPeriodSchedule = periodSchedules.find((item: any) => String(item.tahun_periode) === period);
+  const selectedPeriodLocked = ["TERJADWALKAN", "AKTIF"].includes(selectedPeriodSchedule?.status);
+  const selectedDraftUnits = allUnits.filter((row: any) => row.status_aktif === "DRAFT" && String(row.tahun_periode) === period);
+  const selectedDraftCount = selectedDraftUnits.length;
+  const selectedDraftMissingLeaders = selectedDraftUnits.filter((row: any) => !row.kepala_unit_nama).length;
+  const periodLocked = (year: number | null | undefined) => periodSchedules.some((item: any) => Number(item.tahun_periode) === Number(year) && ["TERJADWALKAN", "AKTIF"].includes(item.status));
   const unitNames = new Map<string, any>(allUnits.map((unit: any) => [String(unit.id), unit]));
   const units = allUnits.filter((row: any) => row.tipe_unit === "KOORDINATOR" && row.id !== selected?.id && (!form.tahun_periode || row.tahun_periode == null || String(row.tahun_periode) === form.tahun_periode));
   const identityCandidatesFor = (unit: any) => {
@@ -194,8 +225,43 @@ export default function UnitKerjaPage() {
   const historyIdentityCandidates = identityCandidatesFor(historyLinkUnit);
   const identitySelectOptions = selected?.identitas_unit_id ? [selected, ...identityCandidates] : identityCandidates;
   const lineageYears = (row: any) => allUnits.filter((unit: any) => unit.identitas_unit_id === row.identitas_unit_id && unit.tahun_periode != null).map((unit: any) => Number(unit.tahun_periode)).sort((a: number, b: number) => a - b);
+  const versionsByIdentity = new Map<string, any[]>();
+  for (const unit of allUnits) {
+    if (!unit.identitas_unit_id) continue;
+    const identityId = String(unit.identitas_unit_id);
+    versionsByIdentity.set(identityId, [...(versionsByIdentity.get(identityId) ?? []), unit]);
+  }
+  const targetUnitYear = Number(form.tahun_periode);
+  const identityOptions = [...versionsByIdentity.entries()].map(([identityId, versions]) => {
+    const targetVersion = versions.find((unit: any) => Number(unit.tahun_periode) === targetUnitYear);
+    const previousVersion = versions
+      .filter((unit: any) => unit.tahun_periode != null && Number(unit.tahun_periode) < targetUnitYear)
+      .sort((a: any, b: any) => Number(b.tahun_periode) - Number(a.tahun_periode))[0];
+    const latestVersion = [...versions].sort((a: any, b: any) => Number(b.tahun_periode ?? 0) - Number(a.tahun_periode ?? 0))[0];
+    const identityName = versions.find((unit: any) => unit.nama_identitas)?.nama_identitas ?? previousVersion?.nama_unit ?? latestVersion?.nama_unit ?? "Unit tanpa nama";
+    const years = [...new Set(versions.filter((unit: any) => unit.tahun_periode != null).map((unit: any) => Number(unit.tahun_periode)))].sort((a, b) => a - b);
+    return {
+      value: identityId,
+      label: identityName,
+      badges: [
+        targetVersion ? `Sudah ada di ${targetUnitYear}` : previousVersion ? "Bisa dilanjutkan" : `Belum ada versi sebelum ${targetUnitYear}`,
+        years.length ? `Periode ${years.join(" · ")}` : "Tanpa periode",
+        previousVersion?.nama_unit,
+        previousVersion?.kode_unit,
+      ].filter(Boolean),
+      disabled: Boolean(targetVersion || !previousVersion),
+    };
+  }).sort((a, b) => a.label.localeCompare(b.label, "id-ID"));
   const availableYears = [...new Set<number>(allUnits.filter((unit: any) => unit.tahun_periode != null).map((unit: any) => Number(unit.tahun_periode)))].sort((a, b) => a - b);
   const activeYears = [...new Set<number>(allUnits.filter((unit: any) => unit.status_aktif === "AKTIF" && unit.tahun_periode != null).map((unit: any) => Number(unit.tahun_periode)))].sort((a, b) => a - b);
+  const draftYears = [...new Set<number>(allUnits.filter((unit: any) => unit.status_aktif === "DRAFT" && unit.tahun_periode != null).map((unit: any) => Number(unit.tahun_periode)))].sort((a, b) => a - b);
+  const latestDraftYear = draftYears.at(-1);
+  useEffect(() => {
+    if (view === "draft" && !period && latestDraftYear) {
+      setPeriod(String(latestDraftYear));
+      setPage(1);
+    }
+  }, [view, period, latestDraftYear]);
   const structureYear = availableYears.includes(Number(structurePeriod))
     ? Number(structurePeriod)
     : activeYears.at(-1) ?? availableYears.at(-1) ?? new Date().getFullYear();
@@ -233,27 +299,60 @@ export default function UnitKerjaPage() {
     return (!groupId || !mappedGroupIds.has(String(groupId))) && (!unitId || !structureUnitById.has(String(unitId)));
   });
   const employees = unwrap(people.data)?.data ?? [];
+  const employeeOptions = employees.map((employee: any) => ({
+    value: String(employee.id),
+    label: employee.nama,
+    badges: [employee.nip_nik ? String(employee.nip_nik) : "", employee.fungsi ? String(employee.fungsi) : ""].filter(Boolean),
+  }));
   const assignmentPayload: any = unwrap(assignmentsQuery.data) ?? [];
   const assignmentRows = Array.isArray(assignmentPayload) ? assignmentPayload : assignmentPayload.data ?? [];
   const openEdit = (row: any) => {
     setSelected(row);
-    setForm({ kode_unit: row.kode_unit ?? "", kode_dpm: row.kode_dpm ?? "", nama_unit: row.nama_unit ?? "", tipe_unit: row.tipe_unit ?? "KOORDINATOR", tahun_periode: row.tahun_periode ? String(row.tahun_periode) : "", program_nama: row.program_nama ?? "BU", identitas_unit_id: row.identitas_unit_id ?? "", id_parent_unit: row.parent_unit_id ?? "", id_kepala_unit: row.id_kepala_unit ?? "", deskripsi: row.deskripsi ?? "" });
+    setForm({ kode_unit: row.kode_unit ?? "", kode_dpm: row.kode_dpm ?? "", nama_unit: row.nama_unit ?? "", tipe_unit: row.tipe_unit ?? "KOORDINATOR", tahun_periode: row.tahun_periode ? String(row.tahun_periode) : "", program_nama: row.program_nama ?? "BU", identitas_unit_id: row.identitas_unit_id ?? "", id_parent_unit: row.parent_unit_id ?? "", deskripsi: row.deskripsi ?? "" });
     setFormOpen(true);
   };
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    const data: any = { kode_unit: form.kode_unit, kode_dpm: form.kode_dpm || null, nama_unit: form.nama_unit, tipe_unit: form.tipe_unit, ...(selected?.tahun_periode != null ? { program_nama: form.program_nama || undefined } : {}), ...(selected && form.identitas_unit_id !== selected.identitas_unit_id ? { identitas_unit_id: form.identitas_unit_id } : {}), id_parent_unit: form.id_parent_unit || undefined, id_kepala_unit: form.id_kepala_unit || undefined, deskripsi: form.deskripsi || undefined };
+    if (!selected && (!form.nama_unit.trim() || (!form.identitas_unit_id && !newUnitIdentitySelected))) {
+      setIdentityChoiceMessage("Cari dan pilih unit sebelumnya, atau pilih “Buat unit baru” dari hasil pencarian.");
+      return;
+    }
+    const data: any = { kode_unit: form.kode_unit, kode_dpm: form.kode_dpm || null, nama_unit: form.nama_unit, tipe_unit: form.tipe_unit, ...(selected?.tahun_periode != null ? { program_nama: form.program_nama || undefined } : {}), ...(selected && form.identitas_unit_id !== selected.identitas_unit_id ? { identitas_unit_id: form.identitas_unit_id } : {}), id_parent_unit: form.id_parent_unit || undefined, deskripsi: form.deskripsi || undefined };
     if (selected) update.mutate({ id: String(selected.id), data });
     else create.mutate({ ...data, tahun_periode: form.tahun_periode ? Number(form.tahun_periode) : undefined, identitas_unit_id: form.identitas_unit_id || undefined });
+  };
+  const openAssignment = (row: any) => {
+    const year = row.tahun_periode ? String(row.tahun_periode) : "";
+    setAssignmentUnit(row);
+    setAssignmentMessage("");
+    setAssignmentForm({ pegawai_id: "", berlaku_mulai: year ? `${year}-01-01` : "", berlaku_selesai: "" });
   };
   const submitAssignment = (e: React.FormEvent) => {
     e.preventDefault();
     if (!assignmentUnit) return;
+    if (!assignmentForm.pegawai_id) {
+      setAssignmentMessage("Pilih pegawai yang akan memimpin unit.");
+      return;
+    }
+    if (!assignmentForm.berlaku_mulai) {
+      setAssignmentMessage("Tanggal mulai wajib diisi.");
+      return;
+    }
+    const year = String(assignmentUnit.tahun_periode);
+    const yearStart = `${year}-01-01`;
+    const yearEnd = `${year}-12-31`;
+    if (assignmentForm.berlaku_mulai < yearStart || assignmentForm.berlaku_mulai > yearEnd || (assignmentForm.berlaku_selesai && (assignmentForm.berlaku_selesai < yearStart || assignmentForm.berlaku_selesai > yearEnd))) {
+      setAssignmentMessage(`Tanggal pimpinan harus berada dalam periode ${year}.`);
+      return;
+    }
+    if (assignmentForm.berlaku_selesai && assignmentForm.berlaku_selesai < assignmentForm.berlaku_mulai) {
+      setAssignmentMessage("Tanggal selesai tidak boleh lebih awal dari tanggal mulai.");
+      return;
+    }
     addAssignment.mutate({
       id: String(assignmentUnit.id),
       data: {
         pegawai_id: assignmentForm.pegawai_id,
-        jabatan_peran: assignmentForm.jabatan_peran,
         berlaku_mulai: assignmentForm.berlaku_mulai,
         ...(assignmentForm.berlaku_selesai ? { berlaku_selesai: assignmentForm.berlaku_selesai } : {}),
       },
@@ -270,7 +369,6 @@ export default function UnitKerjaPage() {
           <p className="mt-1 text-sm text-muted-foreground">Lihat hubungan pimpinan unit, Koordinator, Subkoordinator, kelompok pengujian, laboratorium, dan personel. Daftar unit tetap tersedia di bawah bagan.</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {pageTab === "daftar" && view === "draft" && period && selectedDraftCount > 0 && <Button variant="outline" onClick={() => setPublishOpen(true)}>Tinjau & tetapkan {period}</Button>}
           {pageTab === "daftar" && view !== "riwayat" && <Button variant="outline" onClick={() => {
             const latestYear = activeYears.at(-1) ?? new Date().getFullYear();
             setCloneSource(String(latestYear));
@@ -278,9 +376,13 @@ export default function UnitKerjaPage() {
             setCloneOpen(true);
           }}>Siapkan periode baru</Button>}
           {pageTab === "daftar" && view !== "riwayat" && <Button
+            disabled={selectedPeriodLocked}
             onClick={() => {
               setSelected(null);
-              setForm({ kode_unit: "", kode_dpm: "", nama_unit: "", tipe_unit: "KOORDINATOR", tahun_periode: period || String(new Date().getFullYear()), program_nama: "BU", identitas_unit_id: "", id_parent_unit: "", id_kepala_unit: "", deskripsi: "" });
+            setEditUnitName(false);
+            setNewUnitIdentitySelected(false);
+            setIdentityChoiceMessage("");
+              setForm({ kode_unit: "", kode_dpm: "", nama_unit: "", tipe_unit: "KOORDINATOR", tahun_periode: period || String(new Date().getFullYear()), program_nama: "BU", identitas_unit_id: "", id_parent_unit: "", deskripsi: "" });
               setFormOpen(true);
             }}
           >
@@ -340,7 +442,7 @@ export default function UnitKerjaPage() {
                   <li><b>Kelompok ke Laboratorium:</b> pemetaan kelompok pada master laboratorium.</li>
                   <li><b>Kelompok ke Ketua/anggota:</b> daftar personel yang ditugaskan ke kelompok.</li>
                 </ul>
-                <p className="mt-2 border-t border-sky-200 pt-2 text-xs leading-5 text-sky-950">Kepala unit tampil di kartu masing-masing. Pimpinan organisasi belum menjadi node tersendiri pada master; kotak paling atas hanya pembungkus bagan.</p>
+                <p className="mt-2 border-t border-sky-200 pt-2 text-xs leading-5 text-sky-950">Pimpinan unit tampil di kartu masing-masing. Pimpinan organisasi belum menjadi node tersendiri pada master; kotak paling atas hanya pembungkus bagan.</p>
               </div>
               <div>
                 <h3 className="text-sm font-semibold text-sky-950">Pemetaan yang belum lengkap</h3>
@@ -374,14 +476,16 @@ export default function UnitKerjaPage() {
             <>
             <section className="rounded-lg border border-sky-200 bg-sky-50 p-4" aria-label="Panduan pengelolaan unit kerja">
               <h2 className="font-semibold text-slate-900">Cara menyiapkan data organisasi</h2>
-              <div className="mt-3 grid gap-4 text-sm md:grid-cols-3">
-                <div><p className="font-medium">1. Siapkan periode</p><p className="mt-1 text-muted-foreground">Salin unit aktif menjadi Draft. Versi baru memiliki ID sendiri; transaksi lama tetap menyimpan ID versi sebelumnya.</p></div>
-                <div><p className="font-medium">2. Tinjau dan hubungkan unit</p><p className="mt-1 text-muted-foreground">Perbarui kode, nama, dan parent. Hubungkan histori jika unitnya berlanjut. Unit baru atau hasil pemekaran memakai identitas baru.</p></div>
-                <div><p className="font-medium">3. Plot pegawai dan akses</p><p className="mt-1 text-muted-foreground">Unit pegawai diatur pada Data Pegawai. Jabatan organisasi dicatat lewat Penugasan. Role login diatur terpisah pada Pengguna.</p></div>
+              <div className="mt-3 grid gap-4 text-sm md:grid-cols-2 xl:grid-cols-4">
+                <div><p className="font-medium">1. Siapkan periode</p><p className="mt-1 text-muted-foreground">Salin unit aktif menjadi Draft. Transaksi lama tetap memakai ID versi sebelumnya.</p></div>
+                <div><p className="font-medium">2. Tinjau struktur</p><p className="mt-1 text-muted-foreground">Periksa nama, kode, induk, dan identitas unit yang berlanjut.</p></div>
+                <div><p className="font-medium">3. Lengkapi penugasan</p><p className="mt-1 text-muted-foreground">Tetapkan pimpinan yang berlaku 1 Januari dan periksa pemetaan kelompok serta laboratorium.</p></div>
+                <div><p className="font-medium">4. Jadwalkan</p><p className="mt-1 text-muted-foreground">Draft dikunci setelah dijadwalkan. Sistem mengaktifkannya otomatis pada 1 Januari; periode berjalan tetap dipakai sampai 31 Desember.</p></div>
               </div>
               <div className="mt-3 flex flex-wrap gap-3 border-t border-sky-200 pt-3 text-sm">
                 <Link className="font-medium text-sky-800 underline underline-offset-4" href="/dashboard/pegawai">Atur unit pegawai</Link>
                 <Link className="font-medium text-sky-800 underline underline-offset-4" href="/dashboard/pengguna">Atur role dan akun pengguna</Link>
+                <Link className="font-medium text-sky-800 underline underline-offset-4" href="/dashboard/master-pengujian">Tinjau pemetaan pengujian</Link>
               </div>
             </section>
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -391,12 +495,17 @@ export default function UnitKerjaPage() {
                   ["riwayat", "Tahun sebelumnya"],
                   ["draft", "Persiapan periode baru"],
                 ] as const).map(([key, label]) => (
-                  <button key={key} type="button" role="tab" aria-selected={view === key} onClick={() => { setView(key); setPeriod(key === "aktif" ? String(new Date().getFullYear()) : ""); setPage(1); }} className={`rounded-md px-3 py-2 text-sm font-medium transition-colors ${view === key ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
+                  <button key={key} type="button" role="tab" aria-selected={view === key} onClick={() => { setView(key); setPeriod(key === "aktif" ? String(new Date().getFullYear()) : key === "draft" ? String(draftYears.at(-1) ?? "") : ""); setPage(1); }} className={`rounded-md px-3 py-2 text-sm font-medium transition-colors ${view === key ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
                     {label}
                   </button>
                 ))}
               </div>
-              <p className="max-w-xl text-xs text-muted-foreground">{view === "aktif" ? "Unit dengan status Berlaku dapat dipilih saat membuat transaksi baru. Ini menunjukkan versi yang dipakai sekarang." : view === "riwayat" ? "Versi periode lampau disimpan untuk membaca transaksi lama. Data arsip tidak dihapus dan tidak muncul pada transaksi baru." : "Salinan struktur untuk tahun berikutnya. Periksa nama, induk, kepala unit, dan hubungkan perubahan sebelum menetapkannya berlaku."}</p>
+              {view === "draft" && selectedPeriodSchedule?.status === "TERJADWALKAN" && <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm">
+                <div><p className="font-medium text-sky-950">Periode {period} dijadwalkan mulai 1 Januari {period}</p><p className="text-xs text-sky-900">Struktur dikunci sampai tanggal berlaku. Periode berjalan tetap dipakai sampai 31 Desember.</p></div>
+                <Button type="button" size="sm" variant="outline" disabled={cancelPeriodSchedule.isPending} onClick={() => cancelPeriodSchedule.mutate({ tahun_periode: Number(period) })}>{cancelPeriodSchedule.isPending ? "Membatalkan…" : "Batalkan jadwal dan buka draft"}</Button>
+              </div>}
+              {cancelPeriodSchedule.isError && <p role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">{(cancelPeriodSchedule.error as any)?.message ?? "Jadwal periode gagal dibatalkan."}</p>}
+              <p className="max-w-xl text-xs text-muted-foreground">{view === "aktif" ? "Unit dengan status Berlaku dapat dipilih saat membuat transaksi baru. Ini menunjukkan versi yang dipakai sekarang." : view === "riwayat" ? "Versi periode lampau disimpan untuk membaca transaksi lama. Data arsip tidak dihapus dan tidak muncul pada transaksi baru." : "Salinan struktur untuk tahun berikutnya. Tinjau unit, pimpinan, dan pemetaan sebelum menjadwalkan tanggal berlakunya."}</p>
             </div>
             <div className="flex flex-wrap items-end gap-3">
               <label className="grid gap-1 text-sm">
@@ -409,7 +518,10 @@ export default function UnitKerjaPage() {
               <span className="pb-2 text-xs text-muted-foreground">{view === "riwayat" ? "Hubungkan dua tahun hanya jika memang unit yang sama dan berlanjut." : view === "draft" ? "Perubahan pada draft belum mengubah pilihan unit di transaksi." : "Setiap tahun memakai versi tersendiri agar transaksi lama tetap terlacak."}</span>
             </div>
             <div className="border-t pt-4">
-              <div className="mb-3"><h2 className="font-semibold">Daftar unit kerja</h2><p className="mt-1 text-xs text-muted-foreground">Tabel ringkas untuk mencari dan mengelola versi unit.</p></div>
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+                <div><h2 className="font-semibold">Daftar unit kerja</h2><p className="mt-1 text-xs text-muted-foreground">Tabel ringkas untuk mencari dan mengelola versi unit.</p></div>
+                {view === "draft" && period && selectedDraftCount > 0 && !selectedPeriodLocked && <Button onClick={() => setPublishOpen(true)}>Periksa, kunci & jadwalkan {period}</Button>}
+              </div>
             <DataTable
               columns={[
                 { key: "nama_unit", header: "Unit kerja", render: (row: any) => {
@@ -419,8 +531,8 @@ export default function UnitKerjaPage() {
                 { key: "tipe_unit", header: "Jenis", render: (row: any) => row.tipe_unit === "SUB_KOORDINATOR" ? "Subkoordinator" : /spi/i.test(row.nama_unit ?? "") ? "SPI" : "Koordinator" },
                 { key: "parent_unit_id", header: "Unit induk", render: (row: any) => row.parent_unit_id ? unitNames.get(String(row.parent_unit_id))?.nama_unit ?? "Induk periode lain" : "Unit tingkat atas" },
                 { key: "tahun_periode", header: "Tahun", render: (row: any) => row.tahun_periode ?? "Lama" },
-                { key: "kepala_unit_nama", header: "Kepala unit", render: (row: any) => row.kepala_unit_nama || <span className="text-muted-foreground">Belum ditetapkan</span> },
-                { key: "status_aktif", header: "Status", render: (row: any) => row.status_aktif === "AKTIF" ? "Berlaku" : row.status_aktif === "DRAFT" ? "Persiapan" : "Arsip" },
+                { key: "kepala_unit_nama", header: "Pimpinan unit", render: (row: any) => row.kepala_unit_nama || <span className="text-muted-foreground">Belum ditetapkan</span> },
+                { key: "status_aktif", header: "Status", render: (row: any) => periodSchedules.find((item: any) => Number(item.tahun_periode) === Number(row.tahun_periode))?.status === "TERJADWALKAN" ? <span className="text-sky-700">Terjadwal · 1 Jan {row.tahun_periode}</span> : row.status_aktif === "AKTIF" ? "Berlaku" : row.status_aktif === "DRAFT" ? "Persiapan" : "Arsip" },
                 {
                   key: "actions",
                   header: "Aksi",
@@ -428,16 +540,15 @@ export default function UnitKerjaPage() {
                   render: (row: any) => (
                     <div className="flex gap-1">
                       {view === "riwayat" ? (
-                        <Button size="sm" variant="outline" onClick={() => { setHistoryLinkUnit(row); setHistoryLinkIdentity(""); }}>Hubungkan riwayat</Button>
+                        <div className="flex gap-1">
+                          <Button size="sm" variant="outline" disabled={row.tahun_periode == null} onClick={() => openAssignment(row)}>Riwayat pimpinan</Button>
+                          <Button size="sm" variant="outline" onClick={() => { setHistoryLinkUnit(row); setHistoryLinkIdentity(""); }}>Hubungkan riwayat</Button>
+                        </div>
                       ) : (
                         <>
-                          <Button size="sm" variant="outline" onClick={() => openEdit(row)}>Ubah</Button>
-                          <Button size="sm" variant="outline" onClick={() => {
-                            setAssignmentUnit(row);
-                            setAssignmentMessage("");
-                            setAssignmentForm({ pegawai_id: "", jabatan_peran: "", berlaku_mulai: String(row.tahun_periode ?? new Date().getFullYear()) + "-01-01", berlaku_selesai: "" });
-                          }}>Catat jabatan</Button>
-                          <Button size="sm" variant="destructive" disabled={remove.isPending} onClick={() => {
+                          <Button size="sm" variant="outline" disabled={periodLocked(row.tahun_periode)} onClick={() => openEdit(row)}>Ubah</Button>
+                          <Button size="sm" variant="outline" disabled={row.tahun_periode == null || periodSchedules.some((item: any) => Number(item.tahun_periode) === Number(row.tahun_periode) && item.status === "TERJADWALKAN")} onClick={() => openAssignment(row)}>Riwayat pimpinan</Button>
+                          <Button size="sm" variant="destructive" disabled={remove.isPending || periodLocked(row.tahun_periode)} onClick={() => {
                             if (confirm("Nonaktifkan unit " + row.nama_unit + "?")) remove.mutate(String(row.id));
                           }}>Nonaktifkan</Button>
                         </>
@@ -484,7 +595,7 @@ export default function UnitKerjaPage() {
           <section role="dialog" aria-modal="true" aria-labelledby="copy-period-title" className="w-full max-w-lg space-y-4 rounded-xl bg-background p-6 shadow-xl">
             <div>
               <h2 id="copy-period-title" className="text-lg font-semibold">Siapkan periode organisasi</h2>
-              <p className="mt-1 text-sm text-muted-foreground">Salin unit aktif sebagai draft periode baru. Identitas unit dan hierarki diteruskan, sementara kepala unit tidak disalin agar penanggung jawab dikonfirmasi ulang.</p>
+              <p className="mt-1 text-sm text-muted-foreground">Salin unit aktif sebagai draft periode baru. Identitas unit dan hierarki diteruskan, sementara pimpinan unit tidak disalin agar penanggung jawab dikonfirmasi ulang.</p>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="grid gap-1 text-sm">Salin dari periode
@@ -510,13 +621,19 @@ export default function UnitKerjaPage() {
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4">
           <section role="dialog" aria-modal="true" aria-labelledby="publish-period-title" className="w-full max-w-lg space-y-4 rounded-xl bg-background p-6 shadow-xl">
             <div>
-              <h2 id="publish-period-title" className="text-lg font-semibold">Tetapkan periode {period}</h2>
-              <p className="mt-1 text-sm text-muted-foreground">{selectedDraftCount} unit Draft akan tersedia untuk transaksi baru. Unit periode lebih lama dinonaktifkan dari pilihan baru, tetapi tetap tersimpan untuk membaca histori transaksi.</p>
+              <h2 id="publish-period-title" className="text-lg font-semibold">Jadwalkan periode {period}</h2>
+              <p className="mt-1 text-sm text-muted-foreground">Periode ini mulai berlaku otomatis pada 1 Januari {period}. Sampai 31 Desember {Number(period) - 1}, transaksi baru tetap menggunakan periode berjalan.</p>
             </div>
-            {publishPeriod.isError && <p className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">{(publishPeriod.error as any)?.message ?? "Periode gagal ditetapkan."}</p>}
+            <div className="rounded-lg border bg-muted/20 p-3 text-sm">
+              <p><span className="font-medium">{selectedDraftCount}</span> unit draft siap ditinjau.</p>
+              <p className={selectedDraftMissingLeaders ? "mt-1 text-amber-800" : "mt-1 text-emerald-800"}>{selectedDraftCount - selectedDraftMissingLeaders} dari {selectedDraftCount} unit memiliki pimpinan terdata.</p>
+              <p className="mt-2 text-xs text-muted-foreground">Kelompok pengujian dan laboratorium aktif pada periode tujuan juga harus sudah dipetakan ke unit periode ini. Sistem memeriksa kelengkapan saat penjadwalan.</p>
+            </div>
+            {selectedDraftMissingLeaders > 0 && <p className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Lengkapi riwayat pimpinan yang mulai berlaku pada 1 Januari {period} sebelum menjadwalkan periode.</p>}
+            {schedulePeriod.isError && <p className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">{(schedulePeriod.error as any)?.message ?? "Periode gagal dijadwalkan."}</p>}
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" onClick={() => setPublishOpen(false)}>Kembali</Button>
-              <Button type="button" disabled={publishPeriod.isPending || !period} onClick={() => publishPeriod.mutate({ tahun_periode: Number(period) })}>{publishPeriod.isPending ? "Menetapkan…" : "Tetapkan periode"}</Button>
+              <Button type="button" disabled={schedulePeriod.isPending || !period || selectedDraftMissingLeaders > 0} onClick={() => schedulePeriod.mutate({ tahun_periode: Number(period) })}>{schedulePeriod.isPending ? "Menjadwalkan…" : `Kunci struktur & jadwalkan 1 Jan ${period}`}</Button>
             </div>
           </section>
         </div>
@@ -560,20 +677,68 @@ export default function UnitKerjaPage() {
             {!selected && (
               <label className="block space-y-1 text-sm">
                 Periode versi
-                <Input type="number" min={2000} max={2200} required value={form.tahun_periode} onChange={(e) => setForm((f) => ({ ...f, tahun_periode: e.target.value }))} />
+                <Input type="number" min={2000} max={2200} required value={form.tahun_periode} onChange={(e) => {
+                  setNewUnitIdentitySelected(false);
+                  setIdentityChoiceMessage("");
+                  setEditUnitName(false);
+                  setForm((current) => ({ ...current, tahun_periode: e.target.value, identitas_unit_id: "", nama_unit: "" }));
+                }} />
                 <span className="text-xs text-muted-foreground">Gunakan periode baru saat struktur organisasi berubah. Unit lama tetap tersimpan untuk histori.</span>
               </label>
             )}
-            {(selected || form.tahun_periode) && (
+            {!selected && form.tahun_periode && (
+              <section className="space-y-3 rounded-lg border bg-muted/20 p-3">
+                <div>
+                  <h3 className="text-sm font-semibold">Unit dan riwayatnya</h3>
+                  <p className="mt-1 text-xs text-muted-foreground">Cari nama identitas unit. Pilih unit lama untuk melanjutkan riwayat, atau buat identitas baru jika unitnya berbeda.</p>
+                </div>
+                <label className="grid gap-1 text-sm">
+                  Nama unit / identitas sebelumnya *
+                  <FilterCombobox
+                    key={form.tahun_periode}
+                    options={identityOptions}
+                    value={form.identitas_unit_id}
+                    onValueChange={(value) => {
+                      const candidate = identityCandidates.find((unit: any) => String(unit.identitas_unit_id) === value);
+                      setNewUnitIdentitySelected(false);
+                      setIdentityChoiceMessage("");
+                      setEditUnitName(false);
+                      setForm((current) => ({ ...current, identitas_unit_id: value, nama_unit: candidate?.nama_unit ?? current.nama_unit }));
+                    }}
+                    onCreate={(query) => {
+                      setNewUnitIdentitySelected(true);
+                      setIdentityChoiceMessage("");
+                      setEditUnitName(false);
+                      setForm((current) => ({ ...current, identitas_unit_id: "", nama_unit: query }));
+                    }}
+                    createLabel={(query) => `Buat unit baru: ${query}`}
+                    label="Cari nama unit atau ketik nama unit baru"
+                  />
+                  <span className="text-xs text-muted-foreground">Hasil pencarian menampilkan nama identitas dan periode. Jika tidak ada yang cocok, pilih “Buat unit baru”.</span>
+                </label>
+                {(form.identitas_unit_id || newUnitIdentitySelected) && <div className="flex items-center justify-between gap-3 rounded-md border border-sky-200 bg-sky-50 px-3 py-2">
+                  <div className="min-w-0 text-xs text-sky-900">
+                    <p className="font-medium">{form.identitas_unit_id ? `Melanjutkan riwayat unit ke periode ${form.tahun_periode}` : "Identitas baru dibuat saat unit disimpan"}</p>
+                    <p>{form.identitas_unit_id ? "Nama periode mengikuti versi sebelumnya kecuali diubah." : "Nama dari pilihan di atas akan dipakai untuk unit baru."}</p>
+                  </div>
+                  <button type="button" className="shrink-0 text-xs font-medium text-sky-800 underline underline-offset-2" onClick={() => setEditUnitName((value) => !value)}>{editUnitName ? "Selesai" : "Ubah nama"}</button>
+                </div>}
+                {editUnitName && <label className="grid gap-1 text-sm">
+                  Nama unit pada periode {form.tahun_periode} *
+                  <Input required maxLength={150} value={form.nama_unit} onChange={(e) => setForm((current) => ({ ...current, nama_unit: e.target.value }))} />
+                </label>}
+                {identityChoiceMessage && <p role="alert" className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">{identityChoiceMessage}</p>}
+              </section>
+            )}
+            {selected && (
               <label className="block space-y-1 text-sm">
-                {selected ? "Hubungkan histori versi unit" : "Unit berlanjut dari (opsional)"}
+                Hubungkan histori versi unit
                 <select className="h-10 w-full rounded-md border bg-background px-3" value={form.identitas_unit_id} onChange={(e) => setForm((f) => ({ ...f, identitas_unit_id: e.target.value }))}>
-                  {!selected && <option value="">Unit baru / belum dipetakan</option>}
                   {identitySelectOptions.map((unit: any) => (
                     <option key={unit.identitas_unit_id} value={unit.identitas_unit_id}>{lineageYears(unit).join(" → ")} · {unit.kode_unit} · {unit.nama_unit}</option>
                   ))}
                 </select>
-                <span className="text-xs text-muted-foreground">{selected ? "Menghubungkan histori tidak mengubah ID versi unit yang dipakai transaksi." : "Pilih hanya jika ini kelanjutan unit yang sama. Unit hasil pemecahan atau unit baru memakai identitas baru."}</span>
+                <span className="text-xs text-muted-foreground">Menghubungkan histori tidak mengubah ID versi unit yang dipakai transaksi.</span>
               </label>
             )}
             <label className="block space-y-1 text-sm">
@@ -582,10 +747,11 @@ export default function UnitKerjaPage() {
                 <option value="BU">BU</option>
               </select>
             </label>
-            <label className="block space-y-1 text-sm">
+            {selected && <label className="block space-y-1 text-sm">
               Nama Unit
-              <Input required value={form.nama_unit} onChange={(e) => setForm((f) => ({ ...f, nama_unit: e.target.value }))} />
-            </label>
+              <Input required maxLength={150} value={form.nama_unit} onChange={(e) => setForm((f) => ({ ...f, nama_unit: e.target.value }))} />
+              <span className="text-xs text-muted-foreground">Nama unit menentukan posisi organisasinya. Pimpinan ditetapkan melalui Riwayat pimpinan.</span>
+            </label>}
             <label className="block space-y-1 text-sm">
               Tipe Unit
               <select className="h-10 w-full rounded-md border bg-background px-3" value={form.tipe_unit} onChange={(e) => setForm((f) => ({ ...f, tipe_unit: e.target.value, id_parent_unit: "" }))}>
@@ -607,17 +773,6 @@ export default function UnitKerjaPage() {
               </label>
             )}
             <label className="block space-y-1 text-sm">
-              Kepala Unit
-              <select className="h-10 w-full rounded-md border bg-background px-3" value={form.id_kepala_unit} onChange={(e) => setForm((f) => ({ ...f, id_kepala_unit: e.target.value }))}>
-                <option value="">Pilih pegawai</option>
-                {employees.map((p: any) => (
-                  <option key={p.id} value={p.id}>
-                    {p.nama} — {p.nip_nik}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="block space-y-1 text-sm">
               Deskripsi
               <textarea className="min-h-20 w-full rounded-md border bg-background p-2" value={form.deskripsi} onChange={(e) => setForm((f) => ({ ...f, deskripsi: e.target.value }))} />
             </label>
@@ -637,51 +792,51 @@ export default function UnitKerjaPage() {
           <section role="dialog" aria-modal="true" aria-labelledby="unit-assignment-title" className="max-h-[90vh] w-full max-w-2xl space-y-4 overflow-auto rounded-xl bg-background p-6 shadow-xl">
             <header className="flex items-start justify-between gap-4">
               <div>
-                <h2 id="unit-assignment-title" className="text-lg font-semibold">Riwayat penugasan</h2>
-                <p className="mt-1 text-sm text-muted-foreground">{assignmentUnit.nama_unit} · Periode {assignmentUnit.tahun_periode ?? "tanpa periode"}. Jabatan organisasi dicatat terpisah dari role akses aplikasi.</p>
+                <h2 id="unit-assignment-title" className="text-lg font-semibold">Riwayat pimpinan unit</h2>
+                <p className="mt-1 text-sm text-muted-foreground">{assignmentUnit.nama_unit} · Periode {assignmentUnit.tahun_periode ?? "tanpa periode"}. Posisi mengikuti unit ini; role akses aplikasi diatur terpisah.</p>
               </div>
               <Button type="button" variant="outline" onClick={() => setAssignmentUnit(null)}>Tutup</Button>
             </header>
             <form onSubmit={submitAssignment} className="grid gap-3 rounded-lg border p-4 sm:grid-cols-2">
-              <label className="grid gap-1 text-sm sm:col-span-2">Pegawai
-                <select required className="h-10 rounded-md border bg-background px-3" value={assignmentForm.pegawai_id} onChange={(e) => setAssignmentForm((f) => ({ ...f, pegawai_id: e.target.value }))}>
-                  <option value="">Pilih pegawai</option>
-                  {employees.map((employee: any) => <option key={employee.id} value={employee.id}>{employee.nama}{employee.nip_nik ? ` · ${employee.nip_nik}` : ""}</option>)}
-                </select>
-              </label>
-              <label className="grid gap-1 text-sm sm:col-span-2">Jabatan / peran organisasi
-                <Input required maxLength={120} placeholder="Contoh: Koordinator, Subkoordinator, Ketua Kelompok" value={assignmentForm.jabatan_peran} onChange={(e) => setAssignmentForm((f) => ({ ...f, jabatan_peran: e.target.value }))} />
-              </label>
+              <div className="grid gap-1 text-sm sm:col-span-2">
+                <span>Pegawai yang memimpin unit *</span>
+                <FilterCombobox options={employeeOptions} value={assignmentForm.pegawai_id} onValueChange={(value) => { setAssignmentMessage(""); setAssignmentForm((f) => ({ ...f, pegawai_id: value })); }} label={people.isLoading ? "Memuat pegawai" : "Cari nama atau NIP pegawai"} disabled={people.isLoading || people.isError || employeeOptions.length === 0} invalid={!assignmentForm.pegawai_id && Boolean(assignmentMessage)} />
+                {people.isError && <span className="text-xs text-rose-700">Daftar pegawai belum dapat dimuat.</span>}
+              </div>
               <label className="grid gap-1 text-sm">Berlaku mulai
-                <Input required type="date" value={assignmentForm.berlaku_mulai} onChange={(e) => setAssignmentForm((f) => ({ ...f, berlaku_mulai: e.target.value }))} />
+                <Input required type="date" min={`${assignmentUnit.tahun_periode}-01-01`} max={`${assignmentUnit.tahun_periode}-12-31`} value={assignmentForm.berlaku_mulai} onChange={(e) => { setAssignmentMessage(""); setAssignmentForm((f) => ({ ...f, berlaku_mulai: e.target.value, berlaku_selesai: f.berlaku_selesai && f.berlaku_selesai < e.target.value ? "" : f.berlaku_selesai })); }} />
               </label>
               <label className="grid gap-1 text-sm">Berlaku sampai (opsional)
-                <Input type="date" value={assignmentForm.berlaku_selesai} onChange={(e) => setAssignmentForm((f) => ({ ...f, berlaku_selesai: e.target.value }))} />
+                <Input type="date" min={assignmentForm.berlaku_mulai || `${assignmentUnit.tahun_periode}-01-01`} max={`${assignmentUnit.tahun_periode}-12-31`} value={assignmentForm.berlaku_selesai} onChange={(e) => { setAssignmentMessage(""); setAssignmentForm((f) => ({ ...f, berlaku_selesai: e.target.value })); }} />
               </label>
               <div className="flex items-center justify-between gap-3 sm:col-span-2">
-                <p className="text-sm text-muted-foreground">Tanggal berlaku disimpan sebagai riwayat, tidak mengubah transaksi lama.</p>
-                <Button type="submit" disabled={addAssignment.isPending || assignmentUnit.tahun_periode == null}>{addAssignment.isPending ? "Menyimpan…" : "Catat penugasan"}</Button>
+                <p className="text-sm text-muted-foreground">Tanggal mulai dan selesai harus berada di tahun {assignmentUnit.tahun_periode}. Riwayat yang tersimpan tidak mengubah transaksi lama.</p>
+                <Button type="submit" disabled={addAssignment.isPending || assignmentUnit.tahun_periode == null || people.isLoading || employeeOptions.length === 0}>{addAssignment.isPending ? "Menyimpan…" : "Simpan riwayat"}</Button>
               </div>
             </form>
-            {assignmentMessage && <p className="text-sm text-muted-foreground" role="status">{assignmentMessage}</p>}
+            {assignmentMessage && <p className={`text-sm ${assignmentMessage.toLowerCase().includes("berhasil") ? "text-emerald-700" : "text-rose-700"}`} role="status">{assignmentMessage}</p>}
             <div className="overflow-hidden rounded-lg border">
               {assignmentsQuery.isLoading ? <p className="p-4 text-sm text-muted-foreground">Memuat riwayat…</p> : assignmentRows.length ? (
                 <div className="divide-y">
                   {assignmentRows.map((assignment: any) => (
                     <div key={assignment.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
                       <div>
-                        <p className="font-medium">{assignment.pegawai?.nama ?? "Pegawai tidak ditemukan"} · {assignment.jabatan_peran}</p>
+                        <p className="font-medium">{assignment.pegawai?.nama ?? "Pegawai tidak ditemukan"}</p>
                         <p className="text-sm text-muted-foreground">{String(assignment.berlaku_mulai).slice(0, 10)} – {assignment.berlaku_selesai ? String(assignment.berlaku_selesai).slice(0, 10) : "Masih berlaku"}</p>
                       </div>
                       {!assignment.berlaku_selesai && <Button size="sm" variant="outline" disabled={closeAssignment.isPending} onClick={() => {
-                        const today = new Date();
-                        const date = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+                        const year = Number(assignmentUnit.tahun_periode);
+                        const yearStart = `${year}-01-01`;
+                        const yearEnd = `${year}-12-31`;
+                        const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+                        const startDate = String(assignment.berlaku_mulai).slice(0, 10);
+                        const date = today < startDate ? startDate : today > yearEnd ? yearEnd : today < yearStart ? yearStart : today;
                         closeAssignment.mutate({ id: assignment.id, date });
-                      }}>Akhiri hari ini</Button>}
+                      }}>Akhiri penugasan</Button>}
                     </div>
                   ))}
                 </div>
-              ) : <p className="p-4 text-sm text-muted-foreground">Belum ada riwayat penugasan. Data kepala unit lama tetap tersimpan di versi unitnya.</p>}
+              ) : <p className="p-4 text-sm text-muted-foreground">Belum ada riwayat pimpinan untuk unit ini.</p>}
             </div>
           </section>
         </div>
