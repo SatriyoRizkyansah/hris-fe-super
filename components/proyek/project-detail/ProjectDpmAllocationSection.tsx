@@ -933,21 +933,21 @@ export function ProjectDpmAllocationSection({
               </div>
 
               {isLeadUnit && <div className="grid gap-3 sm:grid-cols-2">
-                <label className="grid min-w-0 gap-1.5 text-sm font-medium">
-                  <span className={!job.unit_pemilik_id || !participantIds.has(job.unit_pemilik_id) ? "text-rose-800" : undefined}>DPM pemilik Job *</span>
+                <div className="grid min-w-0 grid-rows-[1.25rem_2.5rem_minmax(2.5rem,auto)] gap-y-1.5">
+                  <span className={`truncate text-sm font-medium leading-5 ${!job.unit_pemilik_id || !participantIds.has(job.unit_pemilik_id) ? "text-rose-800" : ""}`}>DPM pemilik Job *</span>
                   {ownerHasSavedRos
-                    ? <div className="flex min-h-9 items-center rounded-md border bg-muted/30 px-3 text-sm font-normal">{owner?.label ?? "DPM tidak ditemukan"}</div>
+                    ? <div className="flex h-10 min-w-0 items-center truncate rounded-md border bg-muted/30 px-3 text-sm font-normal">{owner?.label ?? "DPM tidak ditemukan"}</div>
                     : <FilterCombobox options={participantsAsOptions} value={job.unit_pemilik_id} onValueChange={(value) => changeJobOwner(job.key, value)} label="Pilih DPM pemilik" invalid={!job.unit_pemilik_id || !participantIds.has(job.unit_pemilik_id)} />}
-                  {ownerHasSavedRos && <span className="text-xs text-muted-foreground">Pemilik dikunci karena Job ini sudah memiliki alokasi RO.</span>}
-                </label>
-                <label className="grid min-w-0 gap-1.5 text-sm font-medium">
-                  <span className={jobAllocation <= 0 || jobAllocation > availableForThisJob ? "text-rose-800" : undefined}>Nilai alokasi Job *</span>
-                  <MoneyInput aria-label="Nilai alokasi Job" aria-invalid={jobAllocation <= 0 || jobAllocation > availableForThisJob} value={job.nilai_alokasi} onValueChange={(value) => updateJob(job.key, "nilai_alokasi", value)} />
-                  <span className="text-xs font-normal text-muted-foreground">Maksimum untuk Job ini: {formatRupiah(availableForThisJob)} (plafon kontrak dikurangi alokasi Job lain).</span>
-                  {jobAllocation > availableForThisJob
-                    ? <span className="text-xs font-normal text-rose-700">Nilai Job melebihi sisa plafon sebesar {formatRupiah(jobAllocation - availableForThisJob)}.</span>
-                    : <span className="text-xs font-normal text-muted-foreground">Sisa plafon kontrak setelah Job ini: {formatRupiah(Math.max(0, remainingAfterThisJob))}.</span>}
-                </label>
+                  <p className="min-h-10 text-xs font-normal leading-4 text-muted-foreground">{ownerHasSavedRos ? "Pemilik dikunci karena Job ini sudah memiliki alokasi RO." : "Pilih unit DPM yang bertanggung jawab atas Job ini."}</p>
+                </div>
+                <div className="grid min-w-0 grid-rows-[1.25rem_2.5rem_minmax(2.5rem,auto)] gap-y-1.5">
+                  <span className={`truncate text-sm font-medium leading-5 ${jobAllocation <= 0 || jobAllocation > availableForThisJob ? "text-rose-800" : ""}`}>Nilai alokasi Job *</span>
+                  <div className="h-10"><MoneyInput aria-label="Nilai alokasi Job" aria-invalid={jobAllocation <= 0 || jobAllocation > availableForThisJob} value={job.nilai_alokasi} onValueChange={(value) => updateJob(job.key, "nilai_alokasi", value)} /></div>
+                  <div className="min-h-10 space-y-1 text-xs font-normal leading-4">
+                    <p className="text-muted-foreground">Maksimum untuk Job ini: {formatRupiah(availableForThisJob)} (plafon kontrak dikurangi alokasi Job lain).</p>
+                    <p className={jobAllocation > availableForThisJob ? "text-rose-700" : "text-muted-foreground"}>{jobAllocation > availableForThisJob ? `Nilai Job melebihi sisa plafon sebesar ${formatRupiah(jobAllocation - availableForThisJob)}.` : `Sisa plafon kontrak setelah Job ini: ${formatRupiah(Math.max(0, remainingAfterThisJob))}.`}</p>
+                  </div>
+                </div>
               </div>}
 
               {!isLeadUnit && <div className="grid gap-3 sm:grid-cols-2">
