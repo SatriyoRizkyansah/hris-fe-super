@@ -354,7 +354,7 @@ export default function RetailClientPage() {
         <p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted-foreground">Kelola order Retail dari penetapan jenis pekerjaan dan sampel hingga dokumen hasil, invoice, dan serah terima.</p>
       </div>
       <div className="flex flex-wrap gap-2">
-        <Link href="/dashboard/kontrak-retail"><Button variant="outline"><FileText size={16} /> Kontrak Retail</Button></Link>
+        <Link href="/dashboard/kontrak"><Button variant="outline"><FileText size={16} /> Kontrak</Button></Link>
         {canManageTariffs && <Button variant="outline" render={<Link href="/dashboard/katalog-analisis" />}><Settings2 size={16} /> Katalog & Tarif</Button>}
         {canCreateOrder && <Button onClick={openOrderForm}><Plus size={16} /> Inisiasi Order</Button>}
       </div>

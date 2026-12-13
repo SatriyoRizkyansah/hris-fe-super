@@ -117,12 +117,15 @@ export type ActiveRoRevisionDetailRow = {
 };
 export type ProjectDetail = Omit<ProyekItemDto, "nama_client" | "client_id" | "client" | "job_list" | "ro_list" | "riwayat_revisi" | "status_proyek" | "unit_terlibat"> & {
   status_proyek: string;
+  jenis_kontrak?: "KONTRAK" | "SO" | "WO" | "PO" | "LAIN_LAIN";
+  id_kontrak?: string | null;
   mata_uang_kontrak?: "IDR" | "USD";
   nilai_kontrak_valas?: number | string | null;
   kurs_kontrak?: number | string | null;
   can_create_revisi_aktif?: boolean;
   nama_client?: string | null;
   client_id?: string | null;
+  kontrak_induk_id?: string | null;
   client?: { id: string; nama: string; npwp?: string | null; alamat?: string | null } | null;
   nomor_order_pilt?: string | null;
   unit_akun_proyek_id?: string | null;

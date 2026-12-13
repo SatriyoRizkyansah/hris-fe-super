@@ -60,6 +60,7 @@ const sections: SidebarSection[] = [
         title: "Proyek & RO",
         items: [
           { href: "/dashboard/proyek", label: "Proyek", icon: BriefcaseBusiness, roles: ["superadmin", "pilt_cs", "pilt_manager_operasional", "koordinator", "subkoor", "keu_penguji", "keu_billing", "ro_verifikator_teknis", "kepala_bagian_umum", "pimpinan", "laboratorium", "ketua_kelompok"] },
+          { href: "/dashboard/kontrak/proyek", label: "Kontrak Proyek", icon: FileText, roles: ["superadmin", "pilt_cs", "pilt_manager_operasional", "koordinator", "subkoor", "keu_penguji", "keu_billing", "ro_verifikator_teknis", "kepala_bagian_umum", "pimpinan"] },
           { href: "/dashboard/ro", label: "RO", icon: ClipboardCheck, roles: ["superadmin", "koordinator", "subkoor", "keu_penguji", "ro_verifikator_teknis", "kepala_bagian_umum"] },
           { href: "/dashboard/proyek/revisi-ro", label: "Revisi RO Berjalan", icon: FileClock, roles: ["superadmin", "koordinator", "subkoor", "pimpinan"] },
         ],
@@ -68,7 +69,7 @@ const sections: SidebarSection[] = [
         title: "Retail",
         items: [
           { href: "/dashboard/retail", label: "Order Retail", icon: ClipboardCheck, roles: ["superadmin", "pilt_cs", "pilt_manager_operasional", "pilt_pemtek", "pilt_kasir", "ketua_kelompok", "laboratorium", "analis", "pju_admin", "koordinator", "subkoor", "keu_penguji", "keu_billing", "keu_bendahara_pendapatan", "keu_subkoor", "keu_kasubag", "kepala_bagian_umum"] },
-          { href: "/dashboard/kontrak-retail", label: "Kontrak Retail", icon: FileText, roles: ["superadmin", "pilt_cs", "pilt_manager_operasional", "pilt_pemtek", "pilt_kasir", "ketua_kelompok", "laboratorium", "analis", "pju_admin", "koordinator", "subkoor", "keu_penguji", "keu_billing", "keu_bendahara_pendapatan", "keu_subkoor", "keu_kasubag", "kepala_bagian_umum"] },
+          { href: "/dashboard/kontrak", label: "Kontrak", icon: FileText, roles: ["superadmin", "pilt_cs", "pilt_manager_operasional", "pilt_pemtek", "pilt_kasir", "ketua_kelompok", "laboratorium", "analis", "pju_admin", "koordinator", "subkoor", "ro_verifikator_teknis", "keu_penguji", "keu_billing", "keu_bendahara_pendapatan", "keu_subkoor", "keu_kasubag", "kepala_bagian_umum", "pimpinan"] },
         ],
       },
     ],
@@ -206,6 +207,7 @@ const allowedPath: Record<string, string[]> = {
   "/dashboard/pegawai": ["superadmin", "koordinator"],
   "/dashboard/unit-kerja": ["superadmin", "koordinator"],
   "/dashboard/proyek": ["superadmin", "pilt_cs", "pilt_manager_operasional", "koordinator", "subkoor", "keu_penguji", "keu_billing", "ro_verifikator_teknis", "kepala_bagian_umum", "pimpinan", "laboratorium", "ketua_kelompok"],
+  "/dashboard/kontrak/proyek": ["superadmin", "pilt_cs", "pilt_manager_operasional", "koordinator", "subkoor", "keu_penguji", "keu_billing", "ro_verifikator_teknis", "kepala_bagian_umum", "pimpinan"],
   "/dashboard/pengujian": ["superadmin", "pilt_cs", "pilt_manager_operasional", "pilt_penerimaan_sampel", "pju_admin", "laboratorium", "analis", "ketua_kelompok", "koordinator", "pimpinan"],
   "/dashboard/pengujian/sampel": ["superadmin", "pilt_cs", "pilt_manager_operasional", "pilt_penerimaan_sampel"],
   "/dashboard/pengujian/pembagian": ["superadmin", "pju_admin", "laboratorium"],
@@ -222,6 +224,7 @@ const allowedPath: Record<string, string[]> = {
   "/dashboard/invoice": ["superadmin", "keu_penguji", "keu_billing", "keu_bendahara_pendapatan", "pimpinan", "spi"],
   "/dashboard/piutang": ["superadmin", "keu_bendahara_pendapatan"],
   "/dashboard/retail": ["superadmin", "pilt_cs", "pilt_manager_operasional", "pilt_pemtek", "pilt_kasir", "ketua_kelompok", "laboratorium", "analis", "pju_admin", "koordinator", "subkoor", "keu_penguji", "keu_billing", "keu_bendahara_pendapatan", "keu_subkoor", "keu_kasubag", "kepala_bagian_umum"],
+  "/dashboard/kontrak": ["superadmin", "pilt_cs", "pilt_manager_operasional", "pilt_pemtek", "pilt_kasir", "ketua_kelompok", "laboratorium", "analis", "pju_admin", "koordinator", "subkoor", "ro_verifikator_teknis", "keu_penguji", "keu_billing", "keu_bendahara_pendapatan", "keu_subkoor", "keu_kasubag", "kepala_bagian_umum", "pimpinan"],
   "/dashboard/kontrak-retail": ["superadmin", "pilt_cs", "pilt_manager_operasional", "pilt_pemtek", "pilt_kasir", "ketua_kelompok", "laboratorium", "analis", "pju_admin", "koordinator", "subkoor", "keu_penguji", "keu_billing", "keu_bendahara_pendapatan", "keu_subkoor", "keu_kasubag", "kepala_bagian_umum"],
   "/dashboard/penyewaan/master": ["superadmin"],
   "/dashboard/penyewaan": ["superadmin", "pilt_cs", "pilt_manager_operasional", "pilt_pemtek", "pju_admin", "keu_penguji", "keu_billing", "keu_bendahara_pendapatan"],

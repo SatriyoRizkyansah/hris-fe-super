@@ -145,7 +145,7 @@ export function RetailCommercialWorkflow({ job, role, onChanged }: { job: Row; r
   const quoteBeforeDiscount = money(job.nilai_sebelum_diskon || job.nilai_layanan);
   const discountValue = Math.max(0, Number(discountAmount) || 0);
   const agreedValue = Math.max(0, quoteBeforeDiscount - discountValue);
-  const contractSaved = Boolean(job.kontrak_retail?.id || (job.referensi_kontrak && job.tanggal_kontrak && job.mulai_kontrak && job.berakhir_kontrak));
+  const contractSaved = Boolean(job.kontrak?.id);
   const taxDpp = quoteNet > 0 ? Math.round((quoteNet * 11) / 12) : 0;
   const taxPpn = quoteNet > 0 ? Math.round((taxDpp * 12) / 100) : 0;
   const requiredGross = quoteNet + taxPpn;
@@ -335,7 +335,7 @@ export function RetailCommercialWorkflow({ job, role, onChanged }: { job: Row; r
 
       {canPilt && ["DISETUJUI", "SUBKONTRAK"].includes(techStatus) && <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-200 bg-indigo-50/30 p-4">
         <div><h3 className="font-semibold">Kontrak Retail · PILT Customer Service</h3><p className="mt-1 text-sm text-muted-foreground">{contractSaved ? "Kontrak sudah tercatat. Kasir PILT dapat melanjutkan pencatatan uang muka." : "Buat kontrak dari KJL yang disetujui. Karena nilainya di bawah Rp50 juta, uang muka wajib lunas sebelum pekerjaan teknis dimulai; tidak ada pilihan termin."}</p></div>
-        <Link href={job.kontrak_retail?.id ? `/dashboard/kontrak-retail/${job.kontrak_retail.id}` : "/dashboard/kontrak-retail"}><Button variant={contractSaved ? "outline" : "default"}>{contractSaved ? "Buka detail kontrak" : "Buat kontrak Retail"}</Button></Link>
+        <Link href={job.kontrak?.id ? `/dashboard/kontrak/${job.kontrak.id}` : "/dashboard/kontrak"}><Button variant={contractSaved ? "outline" : "default"}>{contractSaved ? "Buka detail kontrak" : "Buat kontrak Retail"}</Button></Link>
       </section>}
 
       {canKasir && ["DISETUJUI", "SUBKONTRAK"].includes(techStatus) && contractSaved && paymentStatus !== "LUNAS" && !["REFUND_DIAJUKAN", "REFUND_SELESAI"].includes(paymentStatus) && <section className="space-y-4 rounded-xl border border-emerald-200 bg-emerald-50/30 p-4">
@@ -349,7 +349,7 @@ export function RetailCommercialWorkflow({ job, role, onChanged }: { job: Row; r
         <div className="flex flex-wrap justify-between gap-2 rounded-lg bg-background px-3 py-2 text-sm"><span>{formatRupiah(receivedGross)} diterima · sisa uang muka {formatRupiah(outstandingGross)}</span><strong>Total harus lunas sebelum mulai teknis</strong></div>
         <DocumentUploadField label="Bukti transfer / struk EDC *" accept=".pdf,.jpg,.jpeg,.png" value={advanceFile} onChange={setAdvanceFile} onUpload={() => void collectAdvance()} pending={busy} actionLabel="Catat penerimaan" pendingLabel="Mencatat..." />
       </section>}
-      {canKasir && ["DISETUJUI", "SUBKONTRAK"].includes(techStatus) && !contractSaved && paymentStatus !== "LUNAS" && <Alert><AlertDescription>Menunggu PILT Customer Service membuat kontrak di menu Kontrak Retail. Kasir PILT baru dapat mencatat pembayaran dimuka setelah kontrak tercatat.</AlertDescription></Alert>}
+      {canKasir && ["DISETUJUI", "SUBKONTRAK"].includes(techStatus) && !contractSaved && paymentStatus !== "LUNAS" && <Alert><AlertDescription>Menunggu PILT Customer Service membuat kontrak di menu Kontrak. Kasir PILT baru dapat mencatat pembayaran dimuka setelah kontrak tercatat.</AlertDescription></Alert>}
 
       <section className="space-y-3 rounded-xl border p-4">
         <div><h3 className="font-semibold">Riwayat uang muka</h3><p className="mt-1 text-sm text-muted-foreground">Nomor kwitansi dibuat otomatis. Nilai masuk kas dicatat sekali saat diterima.</p></div>

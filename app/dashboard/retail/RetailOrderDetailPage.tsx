@@ -191,7 +191,7 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
   const resultFile = latestReport?.file_path ?? job.file_lhu;
   const technicalStatus = String(job.status_validasi_teknis ?? "");
   const advanceIsPaid = advanceRequiredGross > 0 && advanceReceived >= advanceRequiredGross;
-  const contractRecorded = Boolean(job.referensi_kontrak && job.tanggal_kontrak && job.mulai_kontrak && job.berakhir_kontrak);
+  const contractRecorded = Boolean(job.kontrak?.id);
   const retailFlowIndex = handoverDocument
     ? jltRetailSteps.length
     : latestInvoiceRequest?.status === "INVOICE_TERBIT" || invoice.id
