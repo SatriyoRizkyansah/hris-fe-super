@@ -401,7 +401,7 @@ export default function UnitKerjaPage() {
               <div>
                 <p className="text-xs font-semibold uppercase tracking-[0.14em] text-sky-800">Bagan silsilah unit</p>
                 <h2 className="mt-1 text-xl font-semibold">Struktur organisasi - {structureYear}</h2>
-                <p className="mt-1 max-w-3xl text-sm text-muted-foreground">Klik kartu unit untuk membuka unit turunannya dan kelompok yang dipetakan. Klik kelompok untuk membuka laboratorium serta anggota yang tercatat.</p>
+                <p className="mt-1 max-w-3xl text-sm text-muted-foreground">Pimpinan, Koordinator, dan Subkoordinator ditampilkan berjenjang. Klik kelompok kerja untuk membuka laboratorium dan personelnya.</p>
               </div>
               <label className="grid gap-1 text-sm font-medium">Lihat tahun organisasi
                 <select className="h-10 min-w-48 rounded-md border bg-background px-3" value={String(structureYear)} onChange={(e) => { setStructurePeriod(e.target.value); setSelectedStructureUnitId(""); setSelectedStructureGroupId(""); }}>
@@ -437,12 +437,13 @@ export default function UnitKerjaPage() {
               <div>
                 <h3 className="text-sm font-semibold text-sky-950">Cara membaca hubungan</h3>
                 <ul className="mt-2 space-y-1.5 text-xs leading-5 text-sky-950">
-                  <li><b>Koordinator ke Subkoordinator:</b> hubungan induk unit.</li>
-                  <li><b>Unit ke Kelompok pengujian:</b> pemetaan unit pada master kelompok.</li>
-                  <li><b>Kelompok ke Laboratorium:</b> pemetaan kelompok pada master laboratorium.</li>
+                  <li><b>Pimpinan organisasi:</b> tingkat puncak bagan.</li>
+                  <li><b>Koordinator ke Subkoordinator:</b> hierarki unit kerja.</li>
+                  <li><b>Unit ke Kelompok kerja:</b> kelompok ditautkan ke unit induk.</li>
+                  <li><b>Kelompok ke Laboratorium:</b> klik kelompok untuk membuka daftar lab.</li>
                   <li><b>Kelompok ke Ketua/anggota:</b> daftar personel yang ditugaskan ke kelompok.</li>
                 </ul>
-                <p className="mt-2 border-t border-sky-200 pt-2 text-xs leading-5 text-sky-950">Pimpinan unit tampil di kartu masing-masing. Pimpinan organisasi belum menjadi node tersendiri pada master; kotak paling atas hanya pembungkus bagan.</p>
+                <p className="mt-2 border-t border-sky-200 pt-2 text-xs leading-5 text-sky-950">Unit kerja selalu tampak pada bagan. Rincian kelompok, laboratorium, dan personel dibuka saat diperlukan.</p>
               </div>
               <div>
                 <h3 className="text-sm font-semibold text-sky-950">Pemetaan yang belum lengkap</h3>

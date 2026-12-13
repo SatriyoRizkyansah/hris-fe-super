@@ -5,7 +5,7 @@
   background-color: #f8fafc;
   background-image: radial-gradient(#cbd5e1 0.7px, transparent 0.7px);
   background-size: 18px 18px;
-  padding: 28px 22px 38px;
+  padding: 18px 14px 24px;
 }
 
 .tree {
@@ -20,7 +20,7 @@
   display: flex;
   justify-content: center;
   margin: 0;
-  padding: 28px 0 0;
+  padding: 20px 0 0;
 }
 
 .tree > ul {
@@ -30,7 +30,7 @@
 .nodeItem {
   position: relative;
   list-style: none;
-  padding: 28px 11px 0;
+  padding: 20px 5px 0;
   text-align: center;
 }
 
@@ -44,7 +44,7 @@
   top: 0;
   right: 50%;
   width: 50%;
-  height: 28px;
+  height: 20px;
   border-top: 1.5px solid #94a3b8;
   content: "";
 }
@@ -74,7 +74,7 @@
   position: absolute;
   top: 0;
   left: 50%;
-  height: 28px;
+  height: 20px;
   border-left: 1.5px solid #94a3b8;
   content: "";
 }
@@ -97,16 +97,16 @@
 
 .nodeCard {
   display: inline-flex;
-  width: 220px;
-  min-height: 96px;
+  width: 176px;
+  min-height: 78px;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 3px;
   border: 1px solid #dbe3ee;
-  border-radius: 14px;
+  border-radius: 12px;
   background: #fff;
-  padding: 12px 14px;
+  padding: 9px 10px;
   box-shadow: 0 4px 12px rgb(15 23 42 / 5%);
   white-space: normal;
   transition: border-color 140ms ease, box-shadow 140ms ease, transform 140ms ease;
@@ -119,8 +119,8 @@
 }
 
 .nodeROOT {
-  width: 260px;
-  min-height: 68px;
+  width: 224px;
+  min-height: 58px;
   border-color: #86efac;
   background: #dcfce7;
 }
@@ -131,6 +131,12 @@
 
 .nodeGROUP {
   border-top: 4px solid #38bdf8;
+}
+
+.nodeLAB_BUCKET {
+  border-style: dashed;
+  border-color: #94a3b8;
+  background: #f8fafc;
 }
 
 .nodeLAB {
@@ -154,7 +160,7 @@
 
 .nodeTitle {
   color: #0f172a;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 700;
   line-height: 1.45;
 }
@@ -162,7 +168,7 @@
 .nodeCode,
 .nodeCaption {
   color: #64748b;
-  font-size: 11px;
+  font-size: 10px;
   line-height: 1.45;
 }
 
@@ -191,19 +197,19 @@
 
 @media (max-width: 640px) {
   .viewport {
-    padding: 20px 12px 28px;
+  padding: 14px 8px 20px;
   }
 
   .nodeItem {
-    padding-right: 6px;
-    padding-left: 6px;
+    padding-right: 4px;
+    padding-left: 4px;
   }
 
   .nodeCard {
-    width: 188px;
+    width: 164px;
   }
 
   .nodeROOT {
-    width: 220px;
+    width: 204px;
   }
 }
