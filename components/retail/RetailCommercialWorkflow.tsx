@@ -361,7 +361,7 @@ export function RetailCommercialWorkflow({ job, role, onChanged }: { job: Row; r
         </div>)}</div> : <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">Belum ada pembayaran dimuka yang dicatat.</p>}
       </section>
 
-      {paymentStatus === "LUNAS" && <Alert><AlertDescription>Uang muka telah lunas. PJU dapat memulai pekerjaan teknis. Setelah {jobOutputLabel(job.jenis_bukti_hasil ?? inferJobOutput(job.kategori_job, job.ada_sampel))} final, Billing menerbitkan invoice yang direkonsiliasi dengan penerimaan ini.</AlertDescription></Alert>}
+      {paymentStatus === "LUNAS" && <Alert><AlertDescription>Uang muka telah lunas. PJU dapat memulai pekerjaan teknis. Setelah {jobOutputLabel(inferJobOutput(job.kategori_job, job.ada_sampel) ?? job.jenis_bukti_hasil)} final, Billing menerbitkan invoice yang direkonsiliasi dengan penerimaan ini.</AlertDescription></Alert>}
       {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
     </div>
   </section>

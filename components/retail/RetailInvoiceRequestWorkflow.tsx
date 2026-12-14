@@ -71,13 +71,13 @@ export function RetailInvoiceRequestWorkflow({ job, role, onChanged }: { job: Ro
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
             <div className="flex items-center gap-2 font-semibold"><FileText size={17} /> Pengajuan proforma dan invoice akhir</div>
-            <p className="mt-1 max-w-3xl text-sm text-muted-foreground">Setelah {jobOutputLabel(job.jenis_bukti_hasil ?? inferJobOutput(job.kategori_job, job.ada_sampel))} final, PJU Admin mengajukan proforma ke Billing. Invoice akhir merekonsiliasi pembayaran dimuka yang sudah tercatat.</p>
+            <p className="mt-1 max-w-3xl text-sm text-muted-foreground">Setelah {jobOutputLabel(inferJobOutput(job.kategori_job, job.ada_sampel) ?? job.jenis_bukti_hasil)} final, PJU Admin mengajukan proforma ke Billing. Invoice akhir merekonsiliasi pembayaran dimuka yang sudah tercatat.</p>
           </div>
           {status && <StatusBadge status={statusTone}>{labels[status] ?? status.replaceAll("_", " ")}</StatusBadge>}
         </div>
 
         <div className="mt-4 grid gap-3 sm:grid-cols-3">
-          <div className="rounded-lg border bg-muted/20 p-3"><p className="text-xs text-muted-foreground">Hasil teknis</p><p className="mt-1 text-sm font-medium">{jobOutputLabel(job.jenis_bukti_hasil ?? inferJobOutput(job.kategori_job, job.ada_sampel))} · {job.bukti_hasil_list?.[0]?.status === "FINAL_VERIFIED" ? "Final verified" : "Belum final"}</p></div>
+          <div className="rounded-lg border bg-muted/20 p-3"><p className="text-xs text-muted-foreground">Hasil teknis</p><p className="mt-1 text-sm font-medium">{jobOutputLabel(inferJobOutput(job.kategori_job, job.ada_sampel) ?? job.jenis_bukti_hasil)} · {job.bukti_hasil_list?.[0]?.status === "FINAL_VERIFIED" ? "Final verified" : "Belum final"}</p></div>
           <div className="rounded-lg border bg-muted/20 p-3"><p className="text-xs text-muted-foreground">Pembayaran dimuka tercatat</p><p className="mt-1 text-sm font-medium tabular-nums">{formatRupiah(paidGross)}</p></div>
           <div className="rounded-lg border bg-muted/20 p-3"><p className="text-xs text-muted-foreground">Nilai layanan (netto)</p><p className="mt-1 text-sm font-medium tabular-nums">{formatRupiah(job.nilai_layanan)}</p></div>
         </div>

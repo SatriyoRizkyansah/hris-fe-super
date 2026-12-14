@@ -101,8 +101,8 @@ const sections: SidebarSection[] = [
       {
         title: "Laporan Hasil",
         items: [
-          { href: "/dashboard/pengujian/laboratorium/laporan", label: "Penyusunan LHU / LHS", icon: ClipboardCheck, roles: ["superadmin", "laboratorium"] },
-          { href: "/dashboard/pengujian/verifikasi", label: "Verifikasi LHU / LHS", icon: ClipboardCheck, roles: ["superadmin", "ketua_kelompok", "koordinator", "pimpinan"] },
+          { href: "/dashboard/pengujian/laboratorium/laporan", label: "Penyusunan LHU / LHS / Sertifikat Kalibrasi", icon: ClipboardCheck, roles: ["superadmin", "laboratorium"] },
+          { href: "/dashboard/pengujian/verifikasi", label: "Verifikasi LHU / LHS / Sertifikat Kalibrasi", icon: ClipboardCheck, roles: ["superadmin", "ketua_kelompok", "koordinator", "pimpinan"] },
         ],
       },
     ],

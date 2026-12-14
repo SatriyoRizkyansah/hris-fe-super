@@ -56,15 +56,16 @@ export function RetailJobEvidenceWorkflow({ job, onChanged }: { job: Row; onChan
   );
 
   async function submitReport() {
-    if (!expected || !file || !number.trim() || !date) {
-      setError(`Pastikan keluaran hasil telah ditetapkan, lalu lengkapi file, nomor, dan tanggal ${expectedLabel}.`);
+    const externalNumber = number.trim() || (latest?.status === "PERLU_REVISI" ? String(latest.nomor_laporan ?? "") : "");
+    if (!expected || !file || (expected !== "LHU" && !externalNumber) || !date) {
+      setError(`Pastikan keluaran hasil telah ditetapkan, lalu lengkapi file${expected === "LHU" ? "" : ` dan nomor/ID ${expectedLabel}`} serta tanggalnya.`);
       return;
     }
     setBusy(true);
     setError("");
     try {
       await uploadHrisFile(`/api/retail/jobs/${job.id}/bukti-hasil`, file, {
-        nomor_laporan: number.trim(),
+        ...(expected !== "LHU" && externalNumber ? { nomor_laporan: externalNumber } : {}),
         tanggal_laporan: date,
         ...(note.trim() ? { catatan_pengaju: note.trim() } : {}),
       });
@@ -131,13 +132,14 @@ export function RetailJobEvidenceWorkflow({ job, onChanged }: { job: Row; onChan
         ) : <p className="rounded-lg border border-dashed px-4 py-5 text-sm text-muted-foreground">Belum ada {expectedLabel}. Job baru dapat ditagihkan setelah laporan melewati semua tahap verifikasi.</p>}
 
         {job.can_upload_bukti_hasil && expected ? <div className="grid gap-3 rounded-xl bg-muted/20 p-3 sm:grid-cols-2 sm:p-4">
-          <label className="grid gap-1.5 text-sm font-medium">Nomor / ID {expectedLabel} *
-            <input className="h-10 rounded-md border border-input bg-background px-3 font-normal" maxLength={100} value={number} onChange={(event) => setNumber(event.target.value)} />
-          </label>
-          <label className="grid gap-1.5 text-sm font-medium">Tanggal laporan *
+          {expected === "LHU" ? <div className="rounded-lg border bg-background p-3 text-sm sm:col-span-2"><p className="font-medium">Nomor LHU dibuat otomatis</p><p className="mt-1 text-xs text-muted-foreground">Sistem menetapkan nomor saat LHU disimpan.</p></div> : <label className="grid gap-1.5 text-sm font-medium">Nomor / ID dokumen eksternal *
+            <input className="h-10 rounded-md border border-input bg-background px-3 font-normal" maxLength={100} value={number || (latest?.status === "PERLU_REVISI" ? String(latest.nomor_laporan ?? "") : "")} onChange={(event) => setNumber(event.target.value)} />
+            {expected === "SERTIFIKAT_KALIBRASI" && <span className="text-xs font-normal text-muted-foreground">Isi nomor yang tercetak pada sertifikat dari luar aplikasi.</span>}
+          </label>}
+          <label className="grid gap-1.5 text-sm font-medium">Tanggal {expected === "SERTIFIKAT_KALIBRASI" ? "terbit" : "laporan"} *
             <input className="h-10 rounded-md border border-input bg-background px-3 font-normal" type="date" value={date} onChange={(event) => setDate(event.target.value)} />
           </label>
-          <DocumentUploadField label={`Unggah ${expectedLabel} · PDF maksimal 10 MB`} accept=".pdf,application/pdf" value={file} onChange={setFile} onUpload={() => void submitReport()} actionLabel={expected === "LHU" ? "Ajukan ke Ketua Kelompok" : "Ajukan ke Koordinator"} pendingLabel="Mengirim..." pending={busy} disabled={busy} className="border-0 bg-transparent p-0 shadow-none sm:col-span-2" />
+          <DocumentUploadField label={`Unggah ${expectedLabel} dari luar aplikasi · PDF maksimal 10 MB`} accept=".pdf,application/pdf" value={file} onChange={setFile} onUpload={() => void submitReport()} actionLabel={expected === "LHU" ? "Ajukan ke Ketua Kelompok" : "Ajukan ke Koordinator"} pendingLabel="Mengirim..." pending={busy} disabled={busy} className="border-0 bg-transparent p-0 shadow-none sm:col-span-2" />
           <label className="grid gap-1.5 text-sm font-medium sm:col-span-2">Catatan penyusun <span className="font-normal text-muted-foreground">(opsional)</span>
             <textarea className="min-h-16 rounded-md border border-input bg-background px-3 py-2 text-sm font-normal" maxLength={1000} rows={2} value={note} onChange={(event) => setNote(event.target.value)} />
           </label>

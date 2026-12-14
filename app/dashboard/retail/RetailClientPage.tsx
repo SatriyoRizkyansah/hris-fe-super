@@ -317,7 +317,7 @@ export default function RetailClientPage() {
       header: "JOB / KLIEN",
       className: "min-w-[15rem]",
       render: (row: Row) => {
-        const reportType = row.jenis_bukti_hasil ?? inferJobOutput(row.kategori_job, row.ada_sampel);
+        const reportType = inferJobOutput(row.kategori_job, row.ada_sampel) ?? row.jenis_bukti_hasil;
         const latest = Array.isArray(row.bukti_hasil_list) ? row.bukti_hasil_list[0] : null;
         return <div><p className="font-semibold">{row.nomor_job}</p><p className="mt-1 text-sm">{row.nama_pelanggan}</p><p className="mt-0.5 text-xs text-muted-foreground">{jobOutputLabel(reportType)} · {latest?.nomor_laporan || "Belum diajukan"}{latest?.status ? ` · ${String(latest.status).replaceAll("_", " ").toLocaleLowerCase("id-ID")}` : ""}</p></div>;
       },

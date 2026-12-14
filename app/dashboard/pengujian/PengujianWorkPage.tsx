@@ -8,6 +8,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DocumentUploadField } from "@/components/common/DocumentUploadField";
 import { FilterCombobox } from "@/components/ui/filter-combobox";
 import { Input } from "@/components/ui/input";
@@ -28,6 +29,7 @@ type Job = {
   nama_pekerjaan?: string | null;
   nama_proyek?: string | null;
   nama_pelanggan?: string | null;
+  alamat_pelanggan?: string | null;
   no_kontrak?: string | null;
   nomor_order_pilt?: string | null;
   nama_client?: string | null;
@@ -50,6 +52,7 @@ type Job = {
   proses?: AnyRow | null;
   laporan_terakhir?: AnyRow | null;
   riwayat_laporan?: AnyRow[];
+  sertifikat_kalibrasi_list?: AnyRow[];
 };
 type QueueTableRow = {
   id: string;
@@ -62,12 +65,17 @@ type QueueTableRow = {
   updated_at: string;
   task?: AnyRow;
 };
+type QuickVerificationTarget = {
+  job: Job;
+  evidence: AnyRow;
+  kind: "LAPORAN" | "SERTIFIKAT";
+};
 
 const selectControlClass = "h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40";
 const textareaControlClass = "min-h-20 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm leading-5 outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40";
 
 function outputOfJob(job: Pick<Job, "kategori_job" | "ada_sampel" | "jenis_bukti_hasil">): JenisBuktiHasilJob | null {
-  return job.jenis_bukti_hasil ?? inferJobOutput(job.kategori_job, job.ada_sampel);
+  return inferJobOutput(job.kategori_job, job.ada_sampel) ?? job.jenis_bukti_hasil;
 }
 
 function rowsOf(value: unknown): AnyRow[] {
@@ -140,6 +148,8 @@ function statusLabel(value: unknown) {
   if (value === "SIAP_DISUSUN_LHS" || value === "SIAP_DISUSUN_HASIL") return "Siap Disusun Dokumen Hasil";
   if (value === "MENUNGGU_KETUA_KELOMPOK") return "Menunggu Ketua Kelompok";
   if (value === "MENUNGGU_L1") return "Menunggu Koordinator";
+  if (value === "MENUNGGU_L2") return "Menunggu Kepala Balai";
+  if (value === "L2") return "Kepala Balai";
   return String(value ?? "BELUM DIPROSES")
     .replaceAll("_", " ")
     .toLocaleLowerCase("id-ID")
@@ -187,6 +197,45 @@ function sampleReceived(job: Job) {
   return Boolean(job.perconto_list?.length || job.proses?.tanggal_sampel_diterima || job.proses?.status === "MENUNGGU_PEMBAGIAN" || job.proses?.tugas?.length);
 }
 
+function needsPhysicalReceipt(job: Job) {
+  return Boolean(job.ada_sampel) || job.kategori_job === "KALIBRASI";
+}
+
+function latestCalibrationCertificates(job: Job) {
+  const latest = new Map<string, AnyRow>();
+  for (const certificate of job.sertifikat_kalibrasi_list ?? []) {
+    if (!latest.has(String(certificate.perconto_id))) latest.set(String(certificate.perconto_id), certificate);
+  }
+  return [...latest.values()];
+}
+
+function quickVerificationTarget(job: Job, role: string, currentUserId: string): QuickVerificationTarget | null {
+  if (outputOfJob(job) === "SERTIFIKAT_KALIBRASI") {
+    const genericEvidence = job.laporan_terakhir;
+    if (genericEvidence && ["MENUNGGU_KETUA_KELOMPOK", "MENUNGGU_L1"].includes(String(genericEvidence.status))) {
+      const roleCanReview = role === "superadmin" || (genericEvidence.status === "MENUNGGU_KETUA_KELOMPOK" && role === "ketua_kelompok") || (genericEvidence.status === "MENUNGGU_L1" && role === "koordinator");
+      const isUploader = genericEvidence.diunggah_oleh_id === currentUserId && role !== "superadmin";
+      if (roleCanReview && !isUploader) return { job, evidence: genericEvidence, kind: "LAPORAN" };
+    }
+    const stageRole: Record<string, string> = {
+      MENUNGGU_KETUA_KELOMPOK: "ketua_kelompok",
+      MENUNGGU_L1: "koordinator",
+      MENUNGGU_L2: "pimpinan",
+    };
+    const evidence = latestCalibrationCertificates(job).find((certificate) => {
+      const status = String(certificate.status ?? "");
+      return Boolean(stageRole[status] && (role === "superadmin" || role === stageRole[status]));
+    });
+    return evidence ? { job, evidence, kind: "SERTIFIKAT" } : null;
+  }
+
+  const evidence = job.laporan_terakhir;
+  if (!evidence || !["MENUNGGU_KETUA_KELOMPOK", "MENUNGGU_L1"].includes(String(evidence.status))) return null;
+  const roleCanReview = role === "superadmin" || (evidence.status === "MENUNGGU_KETUA_KELOMPOK" && role === "ketua_kelompok") || (evidence.status === "MENUNGGU_L1" && role === "koordinator");
+  const isUploader = evidence.diunggah_oleh_id === currentUserId && role !== "superadmin";
+  return roleCanReview && !isUploader ? { job, evidence, kind: "LAPORAN" } : null;
+}
+
 function reportFinal(job: Job) {
   return job.laporan_terakhir?.status === "FINAL_VERIFIED";
 }
@@ -215,12 +264,27 @@ function queueStageStatus(view: View, job: Job) {
     return "MENUNGGU_DISTRIBUSI";
   }
   if (view === "analis" || view === "laboratorium") return job.queue_task?.status ?? job.laporan_terakhir?.status ?? job.proses?.status ?? job.status_pelaksanaan;
+  if (outputOfJob(job) === "SERTIFIKAT_KALIBRASI") {
+    if (job.laporan_terakhir) return job.laporan_terakhir.status;
+    const certificates = latestCalibrationCertificates(job);
+    if (view === "laporan") return certificates.find((row) => row.status === "PERLU_REVISI")?.status ?? certificates[0]?.status ?? "SIAP_DISUSUN_HASIL";
+    if (view === "verifikasi") return certificates.find((row) => ["MENUNGGU_KETUA_KELOMPOK", "MENUNGGU_L1", "MENUNGGU_L2"].includes(String(row.status)))?.status ?? "BELUM_DIAJUKAN";
+  }
   if (view === "laporan" && outputOfJob(job) && outputOfJob(job) !== "LHU" && !job.laporan_terakhir) return "SIAP_DISUSUN_HASIL";
   if (view === "laporan" || view === "verifikasi") return job.laporan_terakhir?.status ?? job.proses?.status ?? "BELUM_DIAJUKAN";
   return job.laporan_terakhir?.status ?? job.proses?.status ?? job.status_pelaksanaan;
 }
 
 function reportStatus(job: Job) {
+  if (outputOfJob(job) === "SERTIFIKAT_KALIBRASI") {
+    if (job.laporan_terakhir) return String(job.laporan_terakhir.status ?? "BELUM_DIAJUKAN");
+    const certificates = latestCalibrationCertificates(job);
+    return String(
+      certificates.find((row) => ["MENUNGGU_KETUA_KELOMPOK", "MENUNGGU_L1", "MENUNGGU_L2"].includes(String(row.status)))?.status ??
+      certificates.find((row) => row.status === "PERLU_REVISI")?.status ??
+      (certificates.length && certificates.every((row) => row.status === "FINAL_VERIFIED") ? "FINAL_VERIFIED" : "BELUM_DIAJUKAN"),
+    );
+  }
   return String(job.laporan_terakhir?.status ?? "BELUM_DIAJUKAN");
 }
 
@@ -307,6 +371,9 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
   useEffect(() => setHasHydrated(true), []);
   const role = hasHydrated ? String(user.data?.role ?? "").toLowerCase() : "";
   const [busy, setBusy] = useState("");
+  const [quickVerification, setQuickVerification] = useState<QuickVerificationTarget | null>(null);
+  const [quickVerificationNote, setQuickVerificationNote] = useState("");
+  const [quickIssueDate, setQuickIssueDate] = useState(dateToday());
   const [queueState, setQueueState] = useState({
     page: 1,
     limit: 25,
@@ -408,7 +475,7 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
   const selectedJob = view === "detail" ? (jobDetailQuery.data ?? undefined) : jobs.find((job) => job.id === jobId && job.sumber.toLowerCase() === source?.toLowerCase());
   const activeJobs = jobs.filter((job) => !jobIsTerminal(job));
   const completedJobs = jobs.length - activeJobs.length;
-  const waitingSample = activeJobs.filter((job) => job.ada_sampel && isInTechnicalStage(job) && (!job.laporan_terakhir || job.laporan_terakhir.status === "PERLU_REVISI"));
+  const waitingSample = activeJobs.filter((job) => needsPhysicalReceipt(job) && isInTechnicalStage(job) && (!job.laporan_terakhir || job.laporan_terakhir.status === "PERLU_REVISI"));
   const waitingDistribution = activeJobs.filter(
     (job) => isInTechnicalStage(job) && (!job.laporan_terakhir || job.laporan_terakhir.status === "PERLU_REVISI") && (!job.ada_sampel || sampleReceived(job)) && (!job.proses?.tugas?.length || job.proses?.status === "DALAM_PENGUJIAN"),
   ).filter((job) => job.ada_sampel === true);
@@ -424,7 +491,8 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
   const stageByRole: Record<string, string[]> = {
     ketua_kelompok: ["MENUNGGU_KETUA_KELOMPOK"],
     koordinator: ["MENUNGGU_L1"],
-    superadmin: ["MENUNGGU_KETUA_KELOMPOK", "MENUNGGU_L1"],
+    pimpinan: ["MENUNGGU_L2"],
+    superadmin: ["MENUNGGU_KETUA_KELOMPOK", "MENUNGGU_L1", "MENUNGGU_L2"],
   };
   const waitingVerification = jobs.filter((job) => (stageByRole[role] ?? []).includes(reportStatus(job)));
   const readyReport = activeJobs.filter((job) => {
@@ -621,6 +689,52 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
     }
   }
 
+  function openQuickVerification(target: QuickVerificationTarget) {
+    setQuickVerification(target);
+    setQuickVerificationNote("");
+    setQuickIssueDate(target.evidence.tanggal_terbit ? String(target.evidence.tanggal_terbit).slice(0, 10) : dateToday());
+  }
+
+  async function submitQuickVerification(decision: "SETUJU" | "PERLU_REVISI") {
+    const target = quickVerification;
+    if (!target || busy) return;
+    if (decision === "PERLU_REVISI" && !quickVerificationNote.trim()) return;
+
+    const { job, evidence, kind } = target;
+    const busyKey = `quick-verifikasi:${evidence.id}`;
+    const stage = String(evidence.status ?? "");
+    const path = kind === "SERTIFIKAT"
+      ? `/api/pengujian/jobs/${job.sumber}/${job.id}/sertifikat-kalibrasi/${evidence.id}/verifikasi`
+      : job.sumber === "PROYEK"
+        ? `/api/proyek/jobs/${job.id}/bukti-hasil/${evidence.id}/verifikasi`
+        : `/api/retail/jobs/${job.id}/bukti-hasil/${evidence.id}/verifikasi`;
+
+    setBusy(busyKey);
+    try {
+      const body = kind === "SERTIFIKAT"
+        ? {
+            keputusan: decision,
+            ...(quickVerificationNote.trim() ? { catatan: quickVerificationNote.trim() } : {}),
+            ...(stage === "MENUNGGU_L2" ? { tanggal_terbit: quickIssueDate } : {}),
+          }
+        : { keputusan: decision, catatan: quickVerificationNote.trim() };
+      const response = await requestHrisApi(path, { method: "POST", body: JSON.stringify(body) });
+      const responseMessage = response && typeof response === "object" && "message" in response && typeof response.message === "string"
+        ? response.message.trim()
+        : "";
+      window.dispatchEvent(new CustomEvent("api:success", {
+        detail: { message: responseMessage || (decision === "SETUJU" ? "Dokumen berhasil diverifikasi." : "Dokumen dikembalikan untuk revisi.") },
+      }));
+      await queryClient.invalidateQueries({ queryKey: ["pengujian"] }).catch(() => undefined);
+      setQuickVerification(null);
+      setQuickVerificationNote("");
+    } catch (error) {
+      window.dispatchEvent(new CustomEvent("api:error", { detail: { error } }));
+    } finally {
+      setBusy("");
+    }
+  }
+
   const heading: Record<View, { title: string; description: string; icon: any }> = {
     dashboard: {
       title: "Alur Pengujian Job",
@@ -791,11 +905,19 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
       key: "aksi",
       header: "",
       className: "text-right",
-      render: (row: QueueTableRow) => (
-        <Link href={jobDetailHref(row.job, view, queueReturnHref, row.task?.id)} className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg border px-3 py-2 text-sm font-medium hover:bg-muted">
-          Buka detail <ArrowRight className="h-4 w-4" />
-        </Link>
-      ),
+      render: (row: QueueTableRow) => {
+        const quickTarget = view === "verifikasi" ? quickVerificationTarget(row.job, role, user.data?.id ?? "") : null;
+        return (
+          <div className="flex flex-wrap justify-end gap-2">
+            {quickTarget && <Button type="button" size="sm" onClick={() => openQuickVerification(quickTarget)}>
+              <Check className="mr-1.5 h-4 w-4" /> Validasi
+            </Button>}
+            <Link href={jobDetailHref(row.job, view, queueReturnHref, row.task?.id)} className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg border px-3 py-2 text-sm font-medium hover:bg-muted">
+              Buka detail <ArrowRight className="h-4 w-4" />
+            </Link>
+          </div>
+        );
+      },
     },
   ];
 
@@ -1042,6 +1164,60 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
             </CardContent>
           </Card>
         ) : null)}
+
+      <Dialog open={Boolean(quickVerification)} onOpenChange={(open) => {
+        if (!open && !busy.startsWith("quick-verifikasi:")) {
+          setQuickVerification(null);
+          setQuickVerificationNote("");
+        }
+      }}>
+        <DialogContent className="max-w-xl gap-0 overflow-hidden p-0" showCloseButton>
+          {quickVerification && (() => {
+            const { job, evidence, kind } = quickVerification;
+            const isFinalCertificateReview = kind === "SERTIFIKAT" && evidence.status === "MENUNGGU_L2";
+            const documentUrl = kind === "SERTIFIKAT"
+              ? uploadedFileUrl(evidence.file_path)
+              : `/dashboard/pengujian/laporan/${job.sumber.toLowerCase()}/${job.id}/${evidence.id}`;
+            const documentLabel = kind === "SERTIFIKAT" ? "Buka sertifikat" : evidence.jenis_laporan === "LHU" ? "Lihat laporan LHU" : "Lihat dokumen hasil";
+            return <>
+              <DialogHeader className="border-b bg-sky-50/70 px-6 py-5 pr-14">
+                <p className="text-xs font-semibold uppercase tracking-wide text-sky-800">Validasi singkat · {kind === "SERTIFIKAT" ? "Sertifikat kalibrasi" : evidence.jenis_laporan || "Dokumen hasil"}</p>
+                <DialogTitle className="mt-1 text-lg">{kind === "SERTIFIKAT" ? evidence.nomor_sertifikat || "Sertifikat kalibrasi" : `${evidence.jenis_laporan || "Dokumen"} ${evidence.nomor_laporan || ""}`}</DialogTitle>
+                <DialogDescription>{job.nomor_job} · {jobTitle(job)} · {statusLabel(evidence.status)}</DialogDescription>
+              </DialogHeader>
+              <div className="space-y-4 px-6 py-5">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-slate-50 p-3">
+                  <div className="min-w-0 text-sm">
+                    <p className="font-medium text-slate-900">{sourceLabel(job)}{job.nama_proyek ? ` · ${job.nama_proyek}` : ""}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">Diajukan {dateLabel(evidence.diunggah_pada)}{evidence.pengunggah?.nama ? ` oleh ${evidence.pengunggah.nama}` : ""}</p>
+                  </div>
+                  <StatusBadge status={evidence.status} />
+                </div>
+                <a href={documentUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-lg border bg-white px-3 py-2 text-sm font-medium text-primary hover:bg-muted">
+                  <FileText className="h-4 w-4" /> {documentLabel}
+                </a>
+                {kind === "SERTIFIKAT" && <p className="text-xs text-muted-foreground">Alat: {evidence.nama_alat || "Belum dicantumkan"} · pemilik: {evidence.nama_pemilik || "Belum dicantumkan"}</p>}
+                {isFinalCertificateReview && <label className="grid gap-1.5 text-sm font-medium">
+                  Tanggal terbit sertifikat
+                  <Input required type="date" value={quickIssueDate} onChange={(event) => setQuickIssueDate(event.target.value)} className="h-10" />
+                </label>}
+                <label className="grid gap-1.5 text-sm font-medium">
+                  Catatan validasi
+                  <textarea value={quickVerificationNote} onChange={(event) => setQuickVerificationNote(event.target.value)} rows={3} className={textareaControlClass} placeholder="Opsional saat menyetujui; wajib diisi jika meminta revisi." />
+                </label>
+              </div>
+              <DialogFooter className="mx-0 mb-0 px-6">
+                <Button type="button" variant="outline" disabled={!quickVerificationNote.trim() || Boolean(busy)} onClick={() => void submitQuickVerification("PERLU_REVISI")}>
+                  Minta revisi
+                </Button>
+                <Button type="button" disabled={Boolean(busy) || (isFinalCertificateReview && !quickIssueDate)} onClick={() => void submitQuickVerification("SETUJU")}>
+                  <Check className="mr-2 h-4 w-4" /> {isFinalCertificateReview ? "Verifikasi & terbitkan" : "Setujui"}
+                </Button>
+              </DialogFooter>
+            </>;
+          })()}
+        </DialogContent>
+      </Dialog>
     </main>
   );
 }
@@ -1154,6 +1330,7 @@ function JobCard({
   const [methodId, setMethodId] = useState("");
   const [analisId, setAnalisId] = useState("");
   const [reportDate, setReportDate] = useState(dateToday());
+  const [externalReportNumber, setExternalReportNumber] = useState("");
   const [reportFile, setReportFile] = useState<File | null>(null);
   const [reportVerifierId, setReportVerifierId] = useState("");
   const [lhuPreviewUrl, setLhuPreviewUrl] = useState("");
@@ -1198,6 +1375,7 @@ function JobCard({
   const reportNumberHint = latest?.status === "PERLU_REVISI"
     ? "Nomor yang sama dipertahankan untuk versi revisi laporan ini."
     : "Nomor laporan dibuat otomatis saat LHU diajukan.";
+  const isGenericCertificateReport = expectedOutput === "SERTIFIKAT_KALIBRASI" && latest?.jenis_laporan === "SERTIFIKAT_KALIBRASI";
   const reportSamples: AnyRow[] = job.perconto_list ?? [];
   const reportLabNames = [...new Set<string>((job.proses?.serah_terima_lab_list ?? [])
     .filter((handoff: AnyRow) => handoff.status === "DITERIMA")
@@ -1255,7 +1433,8 @@ function JobCard({
 
   async function submitReport(event: FormEvent) {
     event.preventDefault();
-    if (expectedOutput === "LHU" ? !reportVerifierId : !reportFile) return;
+    const documentNumber = externalReportNumber.trim() || (latest?.status === "PERLU_REVISI" ? String(latest.nomor_laporan ?? "") : "");
+    if (expectedOutput === "LHU" ? !reportVerifierId : !reportFile || !documentNumber) return;
     const path = job.sumber === "PROYEK" ? `/api/proyek/jobs/${job.id}/bukti-hasil` : `/api/retail/jobs/${job.id}/bukti-hasil`;
     await execute(
       `laporan:${job.id}`,
@@ -1264,7 +1443,7 @@ function JobCard({
             method: "POST",
             body: JSON.stringify({ tanggal_laporan: reportDate, verifikator_koordinator_id: reportVerifierId }),
           })
-        : uploadHrisFile(path, reportFile!, { tanggal_laporan: reportDate }),
+        : uploadHrisFile(path, reportFile!, { tanggal_laporan: reportDate, nomor_laporan: documentNumber }),
       expectedOutput === "LHU"
         ? "Draf LHU diajukan ke Ketua Kelompok untuk checkpoint."
         : `Dokumen ${jobOutputLabel(expectedOutput)} diajukan langsung ke Koordinator untuk verifikasi.`,
@@ -1516,13 +1695,17 @@ function JobCard({
                   </details>
                 </section>
               )}
-              <label className="grid gap-1 text-sm">
+              {expectedOutput === "LHU" ? <label className="grid gap-1 text-sm">
                 Nomor Laporan (LHU) / Report Number
                 <Input readOnly value={reportNumber ?? "Dibuat saat disimpan."} className="h-10 bg-muted" />
                 <span className="text-xs leading-5 text-muted-foreground">{reportNumberHint}</span>
-              </label>
+              </label> : <label className="grid gap-1 text-sm">
+                Nomor / ID dokumen eksternal *
+                <Input required maxLength={100} value={externalReportNumber || (latest?.status === "PERLU_REVISI" ? String(latest.nomor_laporan ?? "") : "")} onChange={(event) => setExternalReportNumber(event.target.value)} className="h-10" placeholder={`Nomor pada ${jobOutputLabel(expectedOutput)}`} />
+                {expectedOutput === "SERTIFIKAT_KALIBRASI" && <span className="text-xs leading-5 text-muted-foreground">Isi nomor yang tercetak pada sertifikat dari luar aplikasi.</span>}
+              </label>}
               <label className="grid gap-1 text-sm">
-                Tanggal Penerbitan / Date of Issued *
+                {expectedOutput === "LHU" ? "Tanggal Penerbitan / Date of Issued *" : expectedOutput === "SERTIFIKAT_KALIBRASI" ? "Tanggal terbit sertifikat *" : "Tanggal laporan *"}
                 <Input required type="date" value={reportDate} onChange={(event) => { setReportDate(event.target.value); setLhuPreviewUrl(""); setLhuPreviewError(""); }} className="h-10" />
               </label>
               {expectedOutput === "LHU" ? (
@@ -1566,7 +1749,7 @@ function JobCard({
                     {lhuPreviewLoading ? "Membuat pratinjau..." : "Pratinjau PDF LHU"}
                   </Button>
                 )}
-                <Button type="submit" disabled={(expectedOutput === "LHU" ? !reportVerifierId || reportVerifierQuery.isLoading : !reportFile) || busy === `laporan:${job.id}`}>
+                <Button type="submit" disabled={(expectedOutput === "LHU" ? !reportVerifierId || reportVerifierQuery.isLoading : !reportFile || (!externalReportNumber.trim() && latest?.status !== "PERLU_REVISI")) || busy === `laporan:${job.id}`}>
                   <FileText className="mr-2 h-4 w-4" />
                   Ajukan {expectedOutput}
                 </Button>
@@ -1590,29 +1773,273 @@ function JobCard({
         </div>
       )}
 
-      {showVerification && latest && <ReportReview evidence={latest} job={job} currentUserId={currentUserId} currentUserRole={currentUserRole} busy={busy} execute={execute} />}
+      {expectedOutput === "SERTIFIKAT_KALIBRASI" && view !== "laporan" && !isGenericCertificateReport && (
+        <CalibrationCertificatePanel
+          job={job}
+          view={view}
+          currentUserRole={currentUserRole}
+          canMutateJob={canMutateJob}
+          busy={busy}
+          execute={execute}
+        />
+      )}
+
+      {showVerification && latest && (expectedOutput !== "SERTIFIKAT_KALIBRASI" || isGenericCertificateReport) && <ReportReview evidence={latest} job={job} currentUserId={currentUserId} currentUserRole={currentUserRole} busy={busy} execute={execute} />}
+    </article>
+  );
+}
+
+function CalibrationCertificatePanel({
+  job,
+  view,
+  currentUserRole,
+  canMutateJob,
+  busy,
+  execute,
+}: {
+  job: Job;
+  view: View;
+  currentUserRole: string;
+  canMutateJob: boolean;
+  busy: string;
+  execute: (key: string, action: () => Promise<unknown>, message: string) => Promise<void>;
+}) {
+  const queryClient = useQueryClient();
+  const certificatesQuery = useQuery({
+    queryKey: ["pengujian", "sertifikat-kalibrasi", job.sumber, job.id],
+    queryFn: async () => rowsOf(await requestHrisApi(`/api/pengujian/jobs/${job.sumber}/${job.id}/sertifikat-kalibrasi`)),
+    enabled: ["laporan", "verifikasi", "detail"].includes(view),
+  });
+  const certificates = certificatesQuery.data ?? [];
+  const certificateByTool = new Map<string, AnyRow>(certificates.map((row: AnyRow) => [String(row.perconto_id), row]));
+  const receivedTools = useMemo(() => job.perconto_list ?? [], [job.perconto_list]);
+  const tools = receivedTools.filter((tool: AnyRow) => !certificateByTool.has(String(tool.id)) || certificateByTool.get(String(tool.id))?.status === "PERLU_REVISI");
+  const [toolId, setToolId] = useState("");
+  const [certificateCode, setCertificateCode] = useState(job.nomor_job);
+  const [toolCode, setToolCode] = useState("");
+  const [toolName, setToolName] = useState("");
+  const [manufacturer, setManufacturer] = useState("");
+  const [serial, setSerial] = useState("");
+  const [capacity, setCapacity] = useState("");
+  const [smallestDivision, setSmallestDivision] = useState("");
+  const [other, setOther] = useState("");
+  const [owner, setOwner] = useState(job.nama_client || job.nama_pelanggan || "");
+  const [ownerAddress, setOwnerAddress] = useState(job.alamat_pelanggan || "");
+  const [ownerPhone, setOwnerPhone] = useState("");
+  const [ownerFax, setOwnerFax] = useState("");
+  const [ownerEmail, setOwnerEmail] = useState("");
+  const [issueDate, setIssueDate] = useState(dateToday());
+  const [certificateFile, setCertificateFile] = useState<File | null>(null);
+  useEffect(() => {
+    if (!toolId && tools.length) setToolId(String(tools[0].id));
+  }, [toolId, tools]);
+  useEffect(() => {
+    const selected = receivedTools.find((row: AnyRow) => String(row.id) === toolId);
+    if (!selected) return;
+    const existing = certificateByTool.get(String(selected.id));
+    setToolCode(existing?.no_kode_alat ?? selected.nomor_perconto ?? "");
+    setToolName(existing?.nama_alat ?? selected.sifat_perconto ?? "");
+    if (existing) {
+      setCertificateCode(existing.kode ?? job.nomor_job);
+      setManufacturer(existing.merek_pabrik ?? "");
+      setSerial(existing.tipe_nomor_seri ?? "");
+      setCapacity(existing.kelas_kapasitas ?? "");
+      setSmallestDivision(existing.skala_terkecil ?? "");
+      setOther(existing.lain_lain ?? "");
+      setOwner(existing.nama_pemilik ?? job.nama_client ?? job.nama_pelanggan ?? "");
+      setOwnerAddress(existing.alamat_pemilik ?? job.alamat_pelanggan ?? "");
+      setOwnerPhone(existing.telepon_pemilik ?? "");
+      setOwnerFax(existing.fax_pemilik ?? "");
+      setOwnerEmail(existing.email_pemilik ?? "");
+      setIssueDate(existing.tanggal_terbit ? String(existing.tanggal_terbit).slice(0, 10) : dateToday());
+    }
+  // Refill only when the selected received tool changes.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [toolId, receivedTools]);
+  const toolOptions = [
+    { value: "", label: "Pilih alat diterima" },
+    ...tools.map((tool: AnyRow) => ({ value: String(tool.id), label: `${tool.nomor_perconto} · ${tool.sifat_perconto}`, badges: [`Diterima ${dateLabel(tool.tanggal_diterima)}`] })),
+  ];
+  const canSubmit = view === "laporan" && canMutateJob && ["laboratorium", "superadmin"].includes(currentUserRole);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!toolId || !certificateFile) return;
+    const path = `/api/pengujian/jobs/${job.sumber}/${job.id}/sertifikat-kalibrasi`;
+    await execute(
+      `sertifikat-kalibrasi:${job.id}`,
+      () => uploadHrisFile(path, certificateFile, {
+        perconto_id: toolId,
+        kode: certificateCode,
+        no_kode_alat: toolCode,
+        nama_alat: toolName,
+        merek_pabrik: manufacturer,
+        tipe_nomor_seri: serial,
+        kelas_kapasitas: capacity,
+        skala_terkecil: smallestDivision,
+        lain_lain: other,
+        nama_pemilik: owner,
+        alamat_pemilik: ownerAddress,
+        telepon_pemilik: ownerPhone,
+        fax_pemilik: ownerFax,
+        email_pemilik: ownerEmail,
+        tanggal_terbit: issueDate,
+      }),
+      "Sertifikat diajukan ke Ketua Kelompok untuk verifikasi.",
+    );
+    setCertificateFile(null);
+    await queryClient.invalidateQueries({ queryKey: ["pengujian", "sertifikat-kalibrasi", job.sumber, job.id] });
+  }
+
+  return (
+    <section className="space-y-4 rounded-xl border border-violet-200 bg-violet-50/40 p-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h3 className="font-semibold text-violet-950">Sertifikat Kalibrasi · alat pelanggan</h3>
+          <p className="mt-1 max-w-3xl text-sm leading-6 text-violet-900">Form dan verifikasi mengikuti field yang terdokumentasi di JLTv2. Setiap alat yang diterima memiliki satu nomor sertifikat. Unggah PDF sertifikat resmi; alat pelanggan ini tidak masuk inventaris Lemigas.</p>
+        </div>
+        <StatusBadge status={certificatesQuery.isLoading ? "MEMUAT" : certificates.length ? "TERCATAT" : "BELUM_DIAJUKAN"} label={certificatesQuery.isLoading ? "Memuat sertifikat" : `${certificates.length} sertifikat`} />
+      </div>
+      {certificatesQuery.isError && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-900">{apiErrorMessage(certificatesQuery.error, "Daftar sertifikat gagal dimuat.")}</p>}
+      {canSubmit && (tools.length > 0 ? (
+        <form onSubmit={submit} className="space-y-4 rounded-xl border bg-white p-4">
+          <div>
+            <h4 className="font-medium text-slate-950">{certificates.some((row: AnyRow) => row.status === "PERLU_REVISI") ? "Perbaiki sertifikat" : "Catat sertifikat alat"}</h4>
+            <p className="mt-1 text-xs leading-5 text-muted-foreground">Pilih alat dari penerimaan PILT, periksa identitas alat dan pemiliknya, lalu unggah file PDF. Nomor sertifikat dibuat otomatis saat disimpan.</p>
+          </div>
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            <label className="grid gap-1 text-sm md:col-span-2 xl:col-span-3">Alat diterima *
+              <FilterCombobox options={toolOptions} value={toolId} onValueChange={setToolId} label="Pilih alat eksternal yang diterima" />
+            </label>
+            <label className="grid gap-1 text-sm">Nomor order / kode Job<Input readOnly value={job.nomor_order_pilt || job.nomor_job} className="h-10 bg-muted/50" /></label>
+            <label className="grid gap-1 text-sm">Kode *<Input required maxLength={100} value={certificateCode} onChange={(event) => setCertificateCode(event.target.value)} className="h-10" /></label>
+            <label className="grid gap-1 text-sm">No./kode alat<Input maxLength={100} value={toolCode} onChange={(event) => setToolCode(event.target.value)} className="h-10" /></label>
+            <label className="grid gap-1 text-sm">Nama alat *<Input required maxLength={200} value={toolName} onChange={(event) => setToolName(event.target.value)} className="h-10" /></label>
+            <label className="grid gap-1 text-sm">Merek pabrik<Input maxLength={200} value={manufacturer} onChange={(event) => setManufacturer(event.target.value)} className="h-10" /></label>
+            <label className="grid gap-1 text-sm">Tipe / nomor seri<Input maxLength={200} value={serial} onChange={(event) => setSerial(event.target.value)} className="h-10" /></label>
+            <label className="grid gap-1 text-sm">Kelas kapasitas<Input maxLength={200} value={capacity} onChange={(event) => setCapacity(event.target.value)} className="h-10" /></label>
+            <label className="grid gap-1 text-sm">Skala terkecil<Input maxLength={200} value={smallestDivision} onChange={(event) => setSmallestDivision(event.target.value)} className="h-10" /></label>
+            <label className="grid gap-1 text-sm">Lain-lain<Input maxLength={500} value={other} onChange={(event) => setOther(event.target.value)} className="h-10" /></label>
+            <label className="grid gap-1 text-sm">Nama pemilik *<Input required maxLength={200} value={owner} onChange={(event) => setOwner(event.target.value)} className="h-10" /></label>
+            <label className="grid gap-1 text-sm md:col-span-2">Alamat pemilik<Input maxLength={500} value={ownerAddress} onChange={(event) => setOwnerAddress(event.target.value)} className="h-10" /></label>
+            <label className="grid gap-1 text-sm">Telepon<Input maxLength={50} value={ownerPhone} onChange={(event) => setOwnerPhone(event.target.value)} className="h-10" /></label>
+            <label className="grid gap-1 text-sm">Fax<Input maxLength={50} value={ownerFax} onChange={(event) => setOwnerFax(event.target.value)} className="h-10" /></label>
+            <label className="grid gap-1 text-sm">Email<Input type="email" maxLength={150} value={ownerEmail} onChange={(event) => setOwnerEmail(event.target.value)} className="h-10" /></label>
+            <label className="grid gap-1 text-sm">Tanggal terbit<Input type="date" value={issueDate} onChange={(event) => setIssueDate(event.target.value)} className="h-10" /></label>
+            <DocumentUploadField label="PDF sertifikat resmi *" accept=".pdf" value={certificateFile} onChange={setCertificateFile} disabled={busy === `sertifikat-kalibrasi:${job.id}`} className="min-w-0 border-0 bg-transparent p-0 shadow-none md:col-span-2 xl:col-span-2" />
+          </div>
+          <div className="flex justify-end"><Button type="submit" disabled={!toolId || !certificateFile || !certificateCode.trim() || !toolName.trim() || !owner.trim() || busy === `sertifikat-kalibrasi:${job.id}`}><FileText className="mr-2 h-4 w-4" />Ajukan sertifikat</Button></div>
+        </form>
+      ) : <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Belum ada alat eksternal yang diterima untuk Job ini. Catat penerimaan alat melalui antrean Sampel/Alat terlebih dahulu.</p>)}
+      {certificatesQuery.isLoading ? <p className="rounded-lg border bg-white p-3 text-sm text-muted-foreground">Memuat daftar sertifikat…</p> : certificates.length ? (
+        <div className="space-y-3">
+          {certificates.map((certificate: AnyRow) => (
+            <CalibrationCertificateCard key={certificate.id} certificate={certificate} job={job} view={view} currentUserRole={currentUserRole} busy={busy} execute={execute} />
+          ))}
+        </div>
+      ) : <p className="rounded-lg border border-dashed bg-white p-3 text-sm text-muted-foreground">Belum ada sertifikat kalibrasi yang diajukan.</p>}
+      {!canSubmit && certificates.length === 0 && view === "laporan" && <p className="rounded-lg border border-slate-200 bg-white p-3 text-sm text-muted-foreground">Pengajuan sertifikat dilakukan Laboratorium setelah alat pelanggan diterima PILT.</p>}
+    </section>
+  );
+}
+
+function CalibrationCertificateCard({
+  certificate,
+  job,
+  view,
+  currentUserRole,
+  busy,
+  execute,
+}: {
+  certificate: AnyRow;
+  job: Job;
+  view: View;
+  currentUserRole: string;
+  busy: string;
+  execute: (key: string, action: () => Promise<unknown>, message: string) => Promise<void>;
+}) {
+  const [note, setNote] = useState("");
+  const [issueDate, setIssueDate] = useState(certificate.tanggal_terbit ? String(certificate.tanggal_terbit).slice(0, 10) : dateToday());
+  const stageRole: Record<string, string> = {
+    MENUNGGU_KETUA_KELOMPOK: "ketua_kelompok",
+    MENUNGGU_L1: "koordinator",
+    MENUNGGU_L2: "pimpinan",
+  };
+  const stage = String(certificate.status ?? "");
+  const canReview = view === "verifikasi" && (currentUserRole === "superadmin" || currentUserRole === stageRole[stage]);
+
+  async function decide(decision: "SETUJU" | "PERLU_REVISI") {
+    if (decision === "PERLU_REVISI" && !note.trim()) return;
+    const path = `/api/pengujian/jobs/${job.sumber}/${job.id}/sertifikat-kalibrasi/${certificate.id}/verifikasi`;
+    await execute(
+      `verifikasi-sertifikat:${certificate.id}`,
+      () => requestHrisApi(path, {
+        method: "POST",
+        body: JSON.stringify({ keputusan: decision, ...(note.trim() ? { catatan: note.trim() } : {}), ...(stage === "MENUNGGU_L2" ? { tanggal_terbit: issueDate } : {}) }),
+      }),
+      decision === "SETUJU" ? "Verifikasi sertifikat berhasil dicatat." : "Sertifikat dikembalikan untuk revisi.",
+    );
+    setNote("");
+  }
+
+  return (
+    <article className="space-y-3 rounded-xl border bg-white p-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-xs font-semibold uppercase tracking-wide text-violet-800">{certificate.nomor_sertifikat} · versi {certificate.versi}</p>
+          <h4 className="mt-1 font-semibold text-slate-950">{certificate.nama_alat}</h4>
+          <p className="mt-1 text-sm text-muted-foreground">{certificate.perconto?.nomor_perconto} · {certificate.perconto?.sifat_perconto} · pemilik {certificate.nama_pemilik}</p>
+        </div>
+        <div className="flex items-center gap-2"><StatusBadge status={certificate.status} /><a href={uploadedFileUrl(certificate.file_path)} target="_blank" rel="noreferrer" className="rounded-lg border px-3 py-2 text-sm font-medium text-primary hover:bg-muted">Buka PDF</a></div>
+      </div>
+      <dl className="grid gap-x-4 gap-y-2 rounded-lg bg-slate-50 p-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
+        {[["Merek pabrik", certificate.merek_pabrik], ["Tipe / nomor seri", certificate.tipe_nomor_seri], ["Kelas kapasitas", certificate.kelas_kapasitas], ["Skala terkecil", certificate.skala_terkecil], ["Kode", certificate.kode], ["Tanggal terbit", certificate.tanggal_terbit ? dateLabel(certificate.tanggal_terbit) : "Belum ditetapkan"], ["Alamat pemilik", certificate.alamat_pemilik], ["Telepon / fax", [certificate.telepon_pemilik, certificate.fax_pemilik].filter(Boolean).join(" / ")], ["Email", certificate.email_pemilik]].map(([label, value]) => <div key={String(label)} className="min-w-0"><dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-0.5 break-words font-medium">{String(value || "—")}</dd></div>)}
+      </dl>
+      <div className="space-y-2">
+        <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">Riwayat verifikasi</p>
+        {(certificate.review_list ?? []).length ? <ol className="grid gap-2 md:grid-cols-3">{(certificate.review_list ?? []).map((review: AnyRow) => <li key={review.id} className="rounded-lg border p-3 text-xs"><p className="font-semibold">{statusLabel(review.tahap)} · {statusLabel(review.keputusan)}</p><p className="mt-1 text-muted-foreground">{review.reviewer?.nama ?? "Reviewer"} · {dateLabel(review.direview_pada)}</p>{review.catatan && <p className="mt-1 text-slate-700">{review.catatan}</p>}</li>)}</ol> : <p className="text-sm text-muted-foreground">Belum ada verifikasi.</p>}
+      </div>
+      {canReview && (
+        <div className="grid gap-3 border-t pt-3 md:grid-cols-2">
+          {stage === "MENUNGGU_L2" && <label className="grid gap-1 text-sm">Tanggal terbit sertifikat *<Input required type="date" value={issueDate} onChange={(event) => setIssueDate(event.target.value)} className="h-10" /></label>}
+          <label className="grid gap-1 text-sm md:col-span-2">Catatan verifikasi{stage === "MENUNGGU_L2" ? "" : " (wajib jika revisi)"}<textarea value={note} onChange={(event) => setNote(event.target.value)} rows={2} className={textareaControlClass} /></label>
+          <div className="flex justify-end gap-2 md:col-span-2">
+            <Button type="button" variant="outline" disabled={!note.trim() || busy === `verifikasi-sertifikat:${certificate.id}`} onClick={() => void decide("PERLU_REVISI")}>Minta revisi</Button>
+            <Button type="button" disabled={(stage === "MENUNGGU_L2" && !issueDate) || busy === `verifikasi-sertifikat:${certificate.id}`} onClick={() => void decide("SETUJU")}><Check className="mr-2 h-4 w-4" />Verifikasi</Button>
+          </div>
+        </div>
+      )}
     </article>
   );
 }
 
 function SampleIntakeCard({ group, busy, execute, compact = false }: { group: Job[]; busy: string; execute: (key: string, action: () => Promise<unknown>, message: string) => Promise<void>; compact?: boolean }) {
   const parent = group[0];
-  const receiveTarget = group.find((job) => Boolean(job.ada_sampel) && isInTechnicalStage(job) && !jobIsTerminal(job));
+  const eligibleReceiveTargets = group.filter((job) => needsPhysicalReceipt(job) && isInTechnicalStage(job) && !jobIsTerminal(job));
+  const [receiveJobId, setReceiveJobId] = useState(() => eligibleReceiveTargets.find((job) => job.kategori_job === "KALIBRASI")?.id ?? eligibleReceiveTargets[0]?.id ?? "");
+  const receiveTarget = eligibleReceiveTargets.find((job) => job.id === receiveJobId) ?? eligibleReceiveTargets[0];
+  const receiptCatalogType = receiveTarget?.kategori_job === "KALIBRASI" ? "ALAT" : "PERCONTO";
+  const intakeItemLabel = group.every((job) => job.kategori_job === "KALIBRASI") ? "alat" : group.some((job) => job.kategori_job === "KALIBRASI") ? "item" : "perconto";
   const catalogQuery = useQuery({
-    queryKey: ["master-pengujian", "perconto", new Date().getFullYear()],
-    queryFn: async () => requestHrisApi(`/api/master-pengujian/referensi?jenis=PERCONTO&tahun_periode=${new Date().getFullYear()}&page=1&limit=100`),
+    queryKey: ["master-pengujian", receiptCatalogType, new Date().getFullYear()],
+    queryFn: async () => requestHrisApi(`/api/master-pengujian/referensi?jenis=${receiptCatalogType}&tahun_periode=${new Date().getFullYear()}&page=1&limit=100`),
     staleTime: 60_000,
   });
   const masterCatalog = rowsOf(catalogQuery.data);
   const [masterPercontoId, setMasterPercontoId] = useState("");
   const [sifat, setSifat] = useState("");
   const [jumlah, setJumlah] = useState("1");
-  const [satuan, setSatuan] = useState("Sampel");
+  const [satuan, setSatuan] = useState(receiptCatalogType === "ALAT" ? "Unit" : "Sampel");
   const [tanggal, setTanggal] = useState(dateToday());
   const [keterangan, setKeterangan] = useState("");
   const [sampleSearch, setSampleSearch] = useState("");
   const [showReceiveForm, setShowReceiveForm] = useState(!compact);
-  const samples = parent.perconto_list ?? [];
+  useEffect(() => {
+    setMasterPercontoId("");
+    setSifat("");
+    setSatuan(receiptCatalogType === "ALAT" ? "Unit" : "Sampel");
+  }, [receiptCatalogType]);
+  const samples = [...new Map(group.flatMap((job) => job.perconto_list ?? []).map((sample: AnyRow) => [String(sample.id), sample])).values()];
   const visibleSamples = samples.filter((sample: AnyRow) =>
     `${sample.nomor_perconto ?? ""} ${sample.sifat_perconto ?? ""}`
       .toLocaleLowerCase("id-ID")
@@ -1639,7 +2066,7 @@ function SampleIntakeCard({ group, busy, execute, compact = false }: { group: Jo
     setMasterPercontoId("");
     setSifat("");
     setJumlah("1");
-    setSatuan("Sampel");
+    setSatuan(receiptCatalogType === "ALAT" ? "Unit" : "Sampel");
     setTanggal(dateToday());
     setKeterangan("");
     if (compact) setShowReceiveForm(false);
@@ -1653,11 +2080,11 @@ function SampleIntakeCard({ group, busy, execute, compact = false }: { group: Jo
           {parent.nama_proyek && parent.sumber === "PROYEK" && <p className="text-sm text-muted-foreground">{parent.nama_proyek}</p>}
         </div>
         <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">
-          {samples.length} perconto tercatat · {group.length} Job terkait
+          {samples.length} {intakeItemLabel} tercatat · {group.length} Job terkait
         </span>
       </div>}
       <div className={`rounded-xl border bg-muted/20 p-4 ${compact ? "" : "mt-4"}`}>
-        <h3 className="font-medium">{group.length > 1 ? "Job yang menggunakan perconto dari order ini" : "Job yang memerlukan sampel"}</h3>
+        <h3 className="font-medium">{group.length > 1 ? "Job yang menggunakan perconto atau alat dari order ini" : receiptCatalogType === "ALAT" ? "Job kalibrasi alat pelanggan" : "Job yang memerlukan sampel"}</h3>
         <div className="mt-2 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
           {group.map((job) => (
             <div key={job.id} className="rounded-lg border bg-background px-3 py-2 text-xs">
@@ -1678,28 +2105,37 @@ function SampleIntakeCard({ group, busy, execute, compact = false }: { group: Jo
       )}
       {receiveTarget && (!compact || showReceiveForm) && <form onSubmit={receive} className={`${compact ? "" : "mt-4"} grid items-start gap-x-4 gap-y-3 rounded-xl border bg-white p-4 md:grid-cols-2 xl:grid-cols-4`}>
         <div className="md:col-span-2 xl:col-span-4">
-          <h3 className="font-semibold">Catat perconto diterima</h3>
-          <p className="mt-1 text-sm text-muted-foreground">Satu proyek/order dapat memiliki beberapa perconto. Setiap catatan memperoleh ID dan QR sendiri.</p>
+          <h3 className="font-semibold">{receiptCatalogType === "ALAT" ? "Catat alat eksternal diterima" : "Catat perconto diterima"}</h3>
+          <p className="mt-1 text-sm text-muted-foreground">{receiptCatalogType === "ALAT" ? "Catat alat milik pelanggan yang akan dikalibrasi. Alat ini bukan inventaris Lemigas." : "Satu proyek/order dapat memiliki beberapa perconto. Setiap catatan memperoleh ID dan QR sendiri."}</p>
         </div>
+        {eligibleReceiveTargets.length > 1 && <label className="grid content-start gap-1 text-sm md:col-span-2 xl:col-span-4">
+          Job tujuan penerimaan alat/perconto
+          <FilterCombobox
+            options={eligibleReceiveTargets.map((job) => ({ value: job.id, label: `${job.nomor_job} · ${jobTitle(job)}`, badges: [categoryJobLabel(job.kategori_job)] }))}
+            value={receiveTarget?.id ?? ""}
+            onValueChange={setReceiveJobId}
+            label="Pilih Job tujuan"
+          />
+        </label>}
         <label className="grid content-start gap-1 text-sm">
-          Katalog jenis perconto
+          {receiptCatalogType === "ALAT" ? "Katalog alat eksternal *" : "Katalog jenis perconto"}
           <select value={masterPercontoId} onChange={(event) => {
             const id = event.target.value;
             setMasterPercontoId(id);
             const selectedMaster = masterCatalog.find((row) => row.id === id);
             setSifat(selectedMaster?.nama ?? "");
-          }} className={selectControlClass} disabled={masterCatalog.length === 0}>
-            <option value="">{masterCatalog.length ? "Pilih katalog atau isi manual" : "Belum ada master aktif"}</option>
+          }} className={selectControlClass} required={receiptCatalogType === "ALAT"} disabled={masterCatalog.length === 0}>
+            <option value="">{masterCatalog.length ? receiptCatalogType === "ALAT" ? "Pilih jenis alat" : "Pilih katalog atau isi manual" : "Belum ada master aktif"}</option>
             {masterCatalog.map((row) => <option key={row.id} value={row.id}>{row.kode} · {row.nama}</option>)}
           </select>
-          {masterCatalog.length === 0 && <span className="text-xs leading-5 text-muted-foreground">Belum ada katalog aktif. Sementara catat jenis perconto secara manual.</span>}
+          {masterCatalog.length === 0 && <span className="text-xs leading-5 text-muted-foreground">{receiptCatalogType === "ALAT" ? "Tambahkan jenis alat ke master Alat terlebih dahulu agar penerimaan dapat dicatat." : "Belum ada katalog aktif. Sementara catat jenis perconto secara manual."}</span>}
         </label>
-        {!masterPercontoId ? <label className="grid content-start gap-1 text-sm">
+        {!masterPercontoId && receiptCatalogType !== "ALAT" ? <label className="grid content-start gap-1 text-sm">
           Jenis / sifat perconto *
           <Input required maxLength={500} value={sifat} onChange={(event) => setSifat(event.target.value)} className="h-10" placeholder="Contoh: minyak mentah" />
           <span className="text-xs leading-5 text-muted-foreground">Tulis sesuai label atau permohonan bila jenis belum ada di katalog.</span>
         </label> : <div className="grid content-start gap-1 text-sm">
-          <span>Jenis perconto terpilih</span>
+          <span>{receiptCatalogType === "ALAT" ? "Jenis alat terpilih" : "Jenis perconto terpilih"}</span>
           <div className="flex h-10 items-center rounded-md border bg-muted/30 px-3 font-medium">{sifat}</div>
         </div>}
         <label className="grid content-start gap-1 text-sm">
@@ -1719,8 +2155,8 @@ function SampleIntakeCard({ group, busy, execute, compact = false }: { group: Jo
           <textarea maxLength={5000} rows={2} value={keterangan} onChange={(event) => setKeterangan(event.target.value)} className={textareaControlClass} />
         </label>
         <div className="flex items-end justify-end md:col-span-2 xl:col-span-1">
-          <Button type="submit" disabled={busy === `perconto:${(receiveTarget ?? parent).parent_id ?? (receiveTarget ?? parent).id}`}>
-            <PackageCheck className="mr-2 h-4 w-4" /> Catat perconto
+          <Button type="submit" disabled={busy === `perconto:${(receiveTarget ?? parent).parent_id ?? (receiveTarget ?? parent).id}` || (receiptCatalogType === "ALAT" && !masterPercontoId)}>
+            <PackageCheck className="mr-2 h-4 w-4" /> {receiptCatalogType === "ALAT" ? "Catat alat diterima" : "Catat perconto"}
           </Button>
         </div>
       </form>}
@@ -1729,8 +2165,8 @@ function SampleIntakeCard({ group, busy, execute, compact = false }: { group: Jo
         <div className={`${compact ? "" : "mt-4"} space-y-3`}>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <h3 className="font-semibold">{compact ? "Perconto yang tercatat" : "Riwayat penerimaan"}</h3>
-              <p className="text-xs text-muted-foreground">{samples.length} perconto{compact ? ` - ${visibleSamples.length} ditampilkan` : ""}</p>
+              <h3 className="font-semibold">{compact ? intakeItemLabel === "alat" ? "Alat yang tercatat" : intakeItemLabel === "item" ? "Perconto dan alat yang tercatat" : "Perconto yang tercatat" : "Riwayat penerimaan"}</h3>
+              <p className="text-xs text-muted-foreground">{samples.length} {intakeItemLabel}{compact ? ` - ${visibleSamples.length} ditampilkan` : ""}</p>
             </div>
             {compact && (
               <Input
@@ -2854,12 +3290,10 @@ function ReportReview({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <StatusBadge status={evidence.status} />
-          {evidence.jenis_laporan === "LHU" ? (
+          {evidence.file_path ? (
             <Link className="rounded-lg border bg-white px-3 py-2 text-sm font-medium text-primary hover:underline" href={`/dashboard/pengujian/laporan/${job.sumber.toLowerCase()}/${job.id}/${evidence.id}`}>
-              Lihat Laporan
+              {evidence.jenis_laporan === "LHU" ? "Lihat Laporan" : "Lihat Dokumen"}
             </Link>
-          ) : evidence.file_path ? (
-            <a className="rounded-lg border bg-white px-3 py-2 text-sm text-primary hover:underline" href={uploadedFileUrl(evidence.file_path)} target="_blank" rel="noreferrer">Buka PDF</a>
           ) : null}
         </div>
       </div>
@@ -2920,14 +3354,14 @@ function JobDetail({ job }: { job: Job }) {
         </section>
       )}
 
-      {job.ada_sampel && (
+      {needsPhysicalReceipt(job) && (
         <section className="rounded-xl border p-4">
           <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
             <div>
-              <h3 className="font-semibold text-slate-950">Perconto proyek/order (stok induk)</h3>
-              <p className="mt-1 text-xs text-muted-foreground">Satu perconto dapat dialokasikan ke beberapa Job. Buka kartu perconto untuk melihat Job, serah-terima, dan tugas Analis yang terkait.</p>
+              <h3 className="font-semibold text-slate-950">{job.kategori_job === "KALIBRASI" ? "Alat eksternal yang diterima" : "Perconto proyek/order (stok induk)"}</h3>
+              <p className="mt-1 text-xs text-muted-foreground">{job.kategori_job === "KALIBRASI" ? "Alat milik pelanggan dicatat sebagai barang yang diterima untuk layanan kalibrasi, bukan inventaris Lemigas." : "Satu perconto dapat dialokasikan ke beberapa Job. Buka kartu perconto untuk melihat Job, serah-terima, dan tugas Analis yang terkait."}</p>
             </div>
-            <span className="rounded-full border bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-600">{samples.length} perconto</span>
+            <span className="rounded-full border bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-600">{samples.length} {job.kategori_job === "KALIBRASI" ? "alat eksternal" : "perconto"}</span>
           </div>
           {samples.length ? (
             <div className="space-y-2">
@@ -2965,8 +3399,12 @@ function JobDetail({ job }: { job: Job }) {
                           </p>
                         </div>
                         <div className="flex shrink-0 flex-wrap items-center gap-2">
-                          <span className="rounded-full border bg-slate-50 px-2.5 py-1 text-xs text-slate-600">{allocations.length ? `${allocatedQuantity} ${sample.satuan} direncanakan untuk Job ini` : "Tidak direncanakan untuk Job ini"}</span>
-                          <span className="rounded-full border bg-slate-50 px-2.5 py-1 text-xs text-slate-600">{handoffs.length} serah-terima · {distributions.length} distribusi ke Analis</span>
+                          {job.kategori_job === "KALIBRASI" ? (
+                            <span className="rounded-full border bg-violet-50 px-2.5 py-1 text-xs text-violet-800">Tertaut langsung ke Job kalibrasi</span>
+                          ) : <>
+                            <span className="rounded-full border bg-slate-50 px-2.5 py-1 text-xs text-slate-600">{allocations.length ? `${allocatedQuantity} ${sample.satuan} direncanakan untuk Job ini` : "Tidak direncanakan untuk Job ini"}</span>
+                            <span className="rounded-full border bg-slate-50 px-2.5 py-1 text-xs text-slate-600">{handoffs.length} serah-terima · {distributions.length} distribusi ke Analis</span>
+                          </>}
                           <span className="rounded-full border px-2.5 py-1 text-xs font-medium text-primary group-open:bg-sky-50">
                             <span className="group-open:hidden">Buka alur</span>
                             <span className="hidden group-open:inline">Tutup alur</span>
@@ -2979,7 +3417,7 @@ function JobDetail({ job }: { job: Job }) {
                         <span>Diterima {dateLabel(sample.tanggal_diterima)} oleh {sample.penerima?.nama ?? "PILT"}</span>
                         {sample.keterangan && <span>Catatan: {sample.keterangan}</span>}
                       </div>
-                      <p className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-xs leading-5 text-sky-900">Alur di bawah ini mengikuti perconto ini dari penerimaan PILT, alokasi ke Job, serah-terima ke Laboratorium, hingga distribusi kepada Analis.</p>
+                      <p className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-xs leading-5 text-sky-900">{job.kategori_job === "KALIBRASI" ? "Alat eksternal ini ditautkan ke Job kalibrasi agar Laboratorium dapat mengunggah sertifikat yang sesuai." : "Alur di bawah ini mengikuti perconto ini dari penerimaan PILT, alokasi ke Job, serah-terima ke Laboratorium, hingga distribusi kepada Analis."}</p>
                       <PercontoStatusDetails sample={sample} expanded />
                     </div>
                   </details>
@@ -3020,7 +3458,7 @@ function JobDetail({ job }: { job: Job }) {
         </section>
       )}
 
-      <section className="rounded-xl border p-4">
+      {outputOfJob(job) !== "SERTIFIKAT_KALIBRASI" && <section className="rounded-xl border p-4">
         <div className="mb-3">
           <h3 className="font-semibold text-slate-950">{jobOutputLabel(outputOfJob(job))} untuk Job ini</h3>
           <p className="mt-1 text-xs text-muted-foreground">Jenis dokumen ditentukan dari kategori pekerjaan dan jawaban sampel. Jika aturan belum pasti, keluaran tetap belum ditetapkan.</p>
@@ -3034,9 +3472,9 @@ function JobDetail({ job }: { job: Job }) {
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <StatusBadge status={latestReport.status} />
-                {latestReport.jenis_laporan === "LHU" ? (
-                  <Link className="rounded-lg border bg-white px-3 py-2 text-sm font-medium text-primary hover:underline" href={`/dashboard/pengujian/laporan/${job.sumber.toLowerCase()}/${job.id}/${latestReport.id}`}>Lihat Laporan</Link>
-                ) : latestReport.file_path ? <a className="rounded-lg border bg-white px-3 py-2 text-sm font-medium text-primary hover:underline" href={uploadedFileUrl(latestReport.file_path)} target="_blank" rel="noreferrer">Buka dokumen</a> : null}
+                {latestReport.file_path ? (
+                  <Link className="rounded-lg border bg-white px-3 py-2 text-sm font-medium text-primary hover:underline" href={`/dashboard/pengujian/laporan/${job.sumber.toLowerCase()}/${job.id}/${latestReport.id}`}>{latestReport.jenis_laporan === "LHU" ? "Lihat Laporan" : "Lihat Dokumen"}</Link>
+                ) : null}
               </div>
             </div>
             <p className="mt-2 text-xs text-muted-foreground">Tanggal laporan {dateLabel(latestReport.tanggal_laporan)} · diunggah {dateLabel(latestReport.diunggah_pada)} oleh {latestReport.pengunggah?.nama ?? "—"}</p>
@@ -3070,9 +3508,9 @@ function JobDetail({ job }: { job: Job }) {
                     <p className="text-sm font-medium">{evidence.jenis_laporan} {evidence.nomor_laporan} · versi {evidence.versi}</p>
                     <div className="flex flex-wrap items-center gap-2">
                       <StatusBadge status={evidence.status} />
-                      {evidence.jenis_laporan === "LHU" ? (
-                        <Link className="text-sm text-primary underline" href={`/dashboard/pengujian/laporan/${job.sumber.toLowerCase()}/${job.id}/${evidence.id}`}>Lihat Laporan</Link>
-                      ) : evidence.file_path ? <a className="text-sm text-primary underline" href={uploadedFileUrl(evidence.file_path)} target="_blank" rel="noreferrer">Buka dokumen</a> : null}
+                      {evidence.file_path ? (
+                        <Link className="text-sm text-primary underline" href={`/dashboard/pengujian/laporan/${job.sumber.toLowerCase()}/${job.id}/${evidence.id}`}>{evidence.jenis_laporan === "LHU" ? "Lihat Laporan" : "Lihat Dokumen"}</Link>
+                      ) : null}
                     </div>
                   </div>
                   <p className="mt-1 text-xs text-muted-foreground">Tanggal {dateLabel(evidence.tanggal_laporan)} · diunggah {dateLabel(evidence.diunggah_pada)} oleh {evidence.pengunggah?.nama ?? "—"}</p>
@@ -3088,7 +3526,7 @@ function JobDetail({ job }: { job: Job }) {
             </div>
           </div>
         )}
-      </section>
+      </section>}
     </section>
   );
 }

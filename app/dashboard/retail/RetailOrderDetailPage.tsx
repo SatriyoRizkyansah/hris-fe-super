@@ -171,7 +171,7 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
   const expenses = Array.isArray(job.pengajuan_belanja) ? (job.pengajuan_belanja as Row[]) : [];
   const serviceItems = Array.isArray(job.rincian_layanan) ? (job.rincian_layanan as Row[]) : [];
   const documents = Array.isArray(job.dokumen) ? (job.dokumen as Row[]) : [];
-  const expectedReport = job.jenis_bukti_hasil ?? inferJobOutput(job.kategori_job, job.ada_sampel);
+  const expectedReport = inferJobOutput(job.kategori_job, job.ada_sampel) ?? job.jenis_bukti_hasil;
   const expectedReportLabel = jobOutputLabel(expectedReport);
   const handoverDocumentType = expectedReport === "LHU" ? "BUKTI_SERAH_TERIMA_LHU" : expectedReport === "LHS" ? "BUKTI_SERAH_TERIMA_LHS" : "BUKTI_SERAH_TERIMA_HASIL";
   const handoverDocument = documents.find((document) => document.jenis === "BUKTI_SERAH_TERIMA_HASIL" || document.jenis === handoverDocumentType) ?? null;
