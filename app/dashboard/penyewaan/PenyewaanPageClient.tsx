@@ -604,10 +604,10 @@ export default function PenyewaanPageClient() {
             {selectedService && <div className="rounded-md border border-sky-100 bg-sky-50/70 px-3 py-2 text-xs text-sky-950"><span className="font-medium">Tarif master terpilih:</span> {formatRupiah(Number(selectedService.tarif_normal))}/{selectedService.satuan}. Tarif ini terisi sebagai nilai awal dan masih dapat disesuaikan.</div>}
           </ModalSection>
 
-          <ModalSection title="Identitas dan periode kontrak" description="Masukkan nomor sesuai dokumen resmi dan pastikan tanggal mulai tidak melewati tanggal selesai.">
+          <ModalSection title="Identitas dan periode kontrak" description="Salin nomor kontrak dari dokumen resmi. ID kontrak internal dibuat otomatis oleh sistem.">
             <div className="grid items-start gap-x-5 gap-y-4 sm:grid-cols-2">
               <label className="grid gap-1.5 text-sm font-medium"><span>Nama kontrak *</span><Input value={form.nama_kontrak} onChange={(event) => updateForm("nama_kontrak", event.target.value)} placeholder="Contoh: Sewa ruang kantor" /></label>
-              <label className="grid gap-1.5 text-sm font-medium"><span>Nomor kontrak *</span><Input value={form.nomor_kontrak} onChange={(event) => updateForm("nomor_kontrak", event.target.value)} placeholder="Nomor sesuai dokumen kontrak" /></label>
+              <label className="grid gap-1.5 text-sm font-medium"><span>Nomor pada dokumen kontrak *</span><Input value={form.nomor_kontrak} onChange={(event) => updateForm("nomor_kontrak", event.target.value)} placeholder="Salin nomor yang tercantum pada dokumen" /><span className="text-[11px] font-normal leading-4 text-muted-foreground">ID kontrak internal dibuat otomatis saat disimpan.</span></label>
               <label className="grid gap-1.5 text-sm font-medium"><span>Mulai kontrak *</span><Input type="date" value={form.tanggal_mulai_kontrak} onChange={(event) => updateForm("tanggal_mulai_kontrak", event.target.value)} /></label>
               <label className="grid gap-1.5 text-sm font-medium"><span>Selesai kontrak *</span><Input type="date" value={form.tanggal_selesai_kontrak} onChange={(event) => updateForm("tanggal_selesai_kontrak", event.target.value)} /></label>
               <label className="grid gap-1.5 text-sm font-medium"><span>Tanggal penyewaan *</span><Input type="date" value={form.tanggal_penyewaan} onChange={(event) => updateForm("tanggal_penyewaan", event.target.value)} /></label>

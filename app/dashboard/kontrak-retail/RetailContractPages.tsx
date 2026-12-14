@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, ArrowUpRight, Download, ExternalLink, FileImage, FileText, LoaderCircle, Pencil, Plus, Printer, RefreshCw, Save, Trash2 } from "lucide-react";
@@ -40,8 +40,6 @@ type ProjectContractForm = {
   tanggal_kontrak: string;
   mulai_kontrak: string;
   berakhir_kontrak: string;
-  pj_1: string;
-  pj_2: string;
   mata_uang_kontrak: "IDR" | "USD";
   nilai_kontrak: string;
   kurs_kontrak: string;
@@ -142,8 +140,6 @@ function freshProjectContractForm(project?: Row): ProjectContractForm {
     tanggal_kontrak: dateInput(contract.tanggal_kontrak) || today(),
     mulai_kontrak: dateInput(contract.tanggal_mulai),
     berakhir_kontrak: dateInput(contract.tanggal_selesai),
-    pj_1: String(project?.pj_1 || ""),
-    pj_2: String(project?.pj_2 || ""),
     mata_uang_kontrak: currency,
     nilai_kontrak: currency === "USD"
       ? String(contract.nilai_kontrak_valas ?? "")
@@ -208,7 +204,7 @@ function RetailContractFields({
         <Field label="Jenis kontrak *"><FilterCombobox options={CONTRACT_TYPES} value={form.jenis_kontrak} onValueChange={(value) => onChange({ ...form, jenis_kontrak: value })} label="Pilih jenis kontrak" disabled={disabled} /></Field>
         <Field label="Nama kontrak *"><Input maxLength={200} value={form.nama_kontrak} onChange={(event) => onChange({ ...form, nama_kontrak: event.target.value })} placeholder="Contoh: Pengujian minyak mentah" disabled={disabled} /></Field>
         <Field label="Bagian penagihan"><Input maxLength={200} value={form.bagian_penagihan} onChange={(event) => onChange({ ...form, bagian_penagihan: event.target.value })} placeholder="Nama pihak atau bagian yang menerima tagihan" disabled={disabled} /></Field>
-        <Field label="Nomor kontrak *"><Input maxLength={150} value={form.nomor_kontrak} onChange={(event) => onChange({ ...form, nomor_kontrak: event.target.value })} placeholder="Nomor pada dokumen kontrak" disabled={disabled} /></Field>
+        <div className="space-y-1.5"><Field label="Nomor pada dokumen kontrak *"><Input maxLength={150} value={form.nomor_kontrak} onChange={(event) => onChange({ ...form, nomor_kontrak: event.target.value })} placeholder="Salin nomor yang tercantum pada dokumen" disabled={disabled} /></Field><p className="text-xs text-muted-foreground">ID kontrak internal dibuat otomatis saat kontrak disimpan.</p></div>
         <Field label="Kontrak induk / payung"><FilterCombobox options={referenceOptions} value={form.kontrak_induk_id} onValueChange={(value) => onChange({ ...form, kontrak_induk_id: value })} label={referenceLoading ? "Memuat kontrak klien" : "Pilih kontrak induk"} disabled={disabled || referenceLoading || !references.length} /></Field>
       </div>
     </ModalSection>
@@ -268,6 +264,7 @@ export function RetailContractListPage({ initialSourceFilter = "SEMUA" }: { init
   const [projectContractFile, setProjectContractFile] = useState<File | null>(null);
   const [projectSaveError, setProjectSaveError] = useState("");
   const [projectSaving, setProjectSaving] = useState(false);
+  const projectNumberRequestRef = useRef(0);
 
   const selectedJob = candidates.find((job) => String(job.id) === selectedJobId) ?? null;
   const selectedProject = projectCandidates.find((project) => String(project.id) === selectedProjectId) ?? null;
@@ -393,11 +390,13 @@ export function RetailContractListPage({ initialSourceFilter = "SEMUA" }: { init
   }
 
   async function openProjectContract() {
+    projectNumberRequestRef.current += 1;
     setProjectModalOpen(true);
     setProjectSaveError("");
     setSelectedProjectId("");
     setProjectContractNumber("");
     setProjectNumberReservationId("");
+    setProjectNumberLoading(false);
     setProjectContractFile(null);
     setProjectForm(freshProjectContractForm());
     setProjectCandidatesLoading(true);
@@ -412,9 +411,11 @@ export function RetailContractListPage({ initialSourceFilter = "SEMUA" }: { init
   }
 
   async function chooseProject(id: string) {
+    const requestId = ++projectNumberRequestRef.current;
     setSelectedProjectId(id);
     setProjectSaveError("");
     setProjectNumberReservationId("");
+    setProjectNumberLoading(false);
     const candidate = projectCandidates.find((item) => String(item.id) === id);
     setProjectForm(freshProjectContractForm(candidate));
     const existingNumber = String(candidate?.kontrak?.nomor_kontrak ?? "");
@@ -425,12 +426,13 @@ export function RetailContractListPage({ initialSourceFilter = "SEMUA" }: { init
       const response = await requestHrisApi<{ data?: { id: string; no_kontrak: string } }>(`/api/proyek/${id}/contract-number/reserve`, { method: "POST" });
       const reservation = unwrapData(response);
       if (!reservation?.id || !reservation.no_kontrak) throw new Error("Nomor kontrak belum diterima dari server.");
+      if (projectNumberRequestRef.current !== requestId) return;
       setProjectNumberReservationId(String(reservation.id));
       setProjectContractNumber(String(reservation.no_kontrak));
     } catch (cause) {
-      setProjectSaveError(apiErrorMessage(cause, "Nomor kontrak Proyek belum dapat disiapkan."));
+      if (projectNumberRequestRef.current === requestId) setProjectSaveError(apiErrorMessage(cause, "Nomor kontrak Proyek belum dapat disiapkan."));
     } finally {
-      setProjectNumberLoading(false);
+      if (projectNumberRequestRef.current === requestId) setProjectNumberLoading(false);
     }
   }
 
@@ -462,8 +464,6 @@ export function RetailContractListPage({ initialSourceFilter = "SEMUA" }: { init
         tanggal_kontrak: projectForm.tanggal_kontrak,
         mulai_kontrak: projectForm.mulai_kontrak,
         berakhir_kontrak: projectForm.berakhir_kontrak,
-        pj_1: projectForm.pj_1,
-        pj_2: projectForm.pj_2,
         mata_uang_kontrak: projectForm.mata_uang_kontrak,
         nilai_kontrak: projectContractValueIdr,
         ...(projectForm.mata_uang_kontrak === "USD" ? { nilai_kontrak_valas: projectContractAmount, kurs_kontrak: projectContractRate } : {}),
@@ -483,7 +483,7 @@ export function RetailContractListPage({ initialSourceFilter = "SEMUA" }: { init
       setProjectModalOpen(false);
       await loadRows();
       setProjectCandidates(unwrapRows(await requestHrisApi("/api/proyek/kontrak/calon").catch(() => [])));
-      if (savedContract?.id) router.push(`/dashboard/kontrak/${savedContract.id}`);
+      if (savedContract?.id) router.push(`/dashboard/kontrak/proyek/${savedContract.id}`);
     } catch (cause) {
       setProjectSaveError(apiErrorMessage(cause, "Kontrak Proyek belum dapat disimpan."));
     } finally {
@@ -511,7 +511,7 @@ export function RetailContractListPage({ initialSourceFilter = "SEMUA" }: { init
       const isPaid = invoiceStatus === "LUNAS" || paid > 0;
       return <div className="space-y-1.5"><StatusBadge status={invoiceStatus === "LUNAS" ? "ok" : isPaid ? "warn" : "neutral"}>{invoiceStatus === "LUNAS" ? "Invoice lunas" : isPaid ? "Uang muka tercatat" : "Menunggu uang muka"}</StatusBadge><p className="text-xs text-muted-foreground">{row.retail_job?.status?.replaceAll("_", " ") ?? "KJL disetujui"}</p></div>;
     } },
-    { key: "aksi", header: "AKSI", className: "min-w-[9rem]", render: (row: Row) => <Link href={`/dashboard/kontrak/${row.id}`}><Button size="sm" variant="outline">Detail <ArrowUpRight size={14} /></Button></Link> },
+    { key: "aksi", header: "AKSI", className: "min-w-[9rem]", render: (row: Row) => <Link href={row.proyek ? `/dashboard/kontrak/proyek/${row.id}` : `/dashboard/kontrak/${row.id}`}><Button size="sm" variant="outline">Detail <ArrowUpRight size={14} /></Button></Link> },
   ];
 
   const candidateOptions = useMemo(() => [
@@ -557,17 +557,17 @@ export function RetailContractListPage({ initialSourceFilter = "SEMUA" }: { init
       />}
     </CardContent></Card>
 
-    <Modal open={projectModalOpen} onClose={() => !projectSaving && setProjectModalOpen(false)} title="Catat kontrak Proyek" description="PILT menerbitkan nomor order. DPM utama melengkapi kontrak di sini; setelah tersimpan, alokasi Job dan RO merujuk nilai serta termin kontrak ini." size="xl" bodyClassName="space-y-5" footer={<><Button variant="outline" onClick={() => setProjectModalOpen(false)} disabled={projectSaving}>Batal</Button><Button onClick={() => void submitProjectContract()} disabled={projectSaving || !selectedProject || projectCandidatesLoading || projectNumberLoading}>{projectSaving ? <LoaderCircle className="animate-spin" size={15} /> : <Save size={15} />} Simpan kontrak Proyek</Button></>}>
+    <Modal open={projectModalOpen} onClose={() => !projectSaving && setProjectModalOpen(false)} title="Catat kontrak Proyek" description="PILT menerbitkan nomor order. Saat DPM utama memilih order, sistem menyiapkan nomor kontrak otomatis; DPM melengkapi nilai, termin, dan dokumennya." size="xl" bodyClassName="space-y-5" footer={<><Button variant="outline" onClick={() => setProjectModalOpen(false)} disabled={projectSaving}>Batal</Button><Button onClick={() => void submitProjectContract()} disabled={projectSaving || !selectedProject || projectCandidatesLoading || projectNumberLoading}>{projectSaving ? <LoaderCircle className="animate-spin" size={15} /> : <Save size={15} />} Simpan kontrak Proyek</Button></>}>
       <ModalSection title="Order dan klien" description="Pilih order PILT yang belum memiliki Job/RO. Kontrak yang sudah dicatat tetapi belum dialokasikan tetap bisa diperbarui.">
         <FilterCombobox options={projectCandidateOptions} value={selectedProjectId} onValueChange={(value) => void chooseProject(value)} label={projectCandidatesLoading ? "Memuat order Proyek" : "Cari nomor order, klien, atau nama proyek"} disabled={projectCandidatesLoading || projectSaving || !projectCandidates.length} />
         {selectedProject && <div className="grid gap-3 rounded-lg border bg-muted/20 p-3 text-sm sm:grid-cols-3"><p><span className="text-muted-foreground">Nomor order PILT</span><br /><strong className="font-mono">{selectedProject.nomor_order_pilt ?? "Belum tersedia"}</strong></p><p><span className="text-muted-foreground">Klien</span><br /><strong>{selectedProject.client?.nama ?? selectedProject.nama_client ?? "Belum tercatat"}</strong></p><p><span className="text-muted-foreground">DPM utama</span><br /><strong>{selectedProject.unit_pengusul?.nama_unit ?? "Belum tercatat"}</strong></p></div>}
       </ModalSection>
       {selectedProject && <>
-        <ModalSection title="Identitas kontrak" description="Nomor kontrak disiapkan otomatis oleh sistem. Kontrak induk hanya dipilih bila kontrak ini turunan dari kontrak payung klien yang sama.">
+        <ModalSection title="Identitas kontrak" description="Nomor kontrak dihasilkan otomatis oleh sistem. Kontrak induk dipilih bila kontrak ini turunan dari kontrak payung klien yang sama.">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Nama proyek / kontrak *"><Input maxLength={200} value={projectForm.nama_proyek} onChange={(event) => setProjectForm((current) => ({ ...current, nama_proyek: event.target.value }))} placeholder="Nama proyek sesuai ruang lingkup kontrak" /></Field>
             <Field label="Jenis kontrak *"><FilterCombobox options={CONTRACT_TYPES} value={projectForm.jenis_kontrak} onValueChange={(value) => setProjectForm((current) => ({ ...current, jenis_kontrak: value }))} label="Pilih jenis kontrak" /></Field>
-            <Field label="Nomor kontrak *"><Input readOnly value={projectNumberLoading ? "Menyiapkan nomor kontrak…" : projectContractNumber} className="bg-muted/30 font-mono" placeholder="Dibuat otomatis" /></Field>
+            <Field label="Nomor kontrak *"><Input readOnly value={projectNumberLoading ? "Menyiapkan nomor kontrak…" : projectContractNumber} className="bg-muted/30 font-mono" placeholder="Dibuat otomatis oleh sistem" /></Field>
             <Field label="Kontrak induk / payung"><FilterCombobox options={projectReferenceOptions} value={projectForm.kontrak_induk_id} onValueChange={(value) => setProjectForm((current) => ({ ...current, kontrak_induk_id: value }))} label={projectReferencesLoading ? "Memuat kontrak klien" : "Pilih kontrak induk"} disabled={projectReferencesLoading || !projectReferences.length} /></Field>
           </div>
         </ModalSection>
@@ -581,8 +581,6 @@ export function RetailContractListPage({ initialSourceFilter = "SEMUA" }: { init
               <Field label="Nilai kontrak (USD) *"><Input type="number" min="0" step="0.01" inputMode="decimal" value={projectForm.nilai_kontrak} onChange={(event) => setProjectForm((current) => ({ ...current, nilai_kontrak: event.target.value }))} placeholder="0.00" /></Field>
               <Field label="Kurs kontrak (IDR per USD) *"><Input type="number" min="0" step="0.00000001" inputMode="decimal" value={projectForm.kurs_kontrak} onChange={(event) => setProjectForm((current) => ({ ...current, kurs_kontrak: event.target.value }))} placeholder="Contoh: 15800" /></Field>
             </> : <Field label="Nilai kontrak (IDR) *"><MoneyInput value={projectForm.nilai_kontrak} onValueChange={(value) => setProjectForm((current) => ({ ...current, nilai_kontrak: value }))} /></Field>}
-            <Field label="PJ 1"><Input maxLength={150} value={projectForm.pj_1} onChange={(event) => setProjectForm((current) => ({ ...current, pj_1: event.target.value }))} /></Field>
-            <Field label="PJ 2"><Input maxLength={150} value={projectForm.pj_2} onChange={(event) => setProjectForm((current) => ({ ...current, pj_2: event.target.value }))} /></Field>
           </div>
           <div className="mt-4 grid gap-3 rounded-lg border bg-muted/20 p-3 sm:grid-cols-2"><div><p className="text-xs text-muted-foreground">Nilai untuk alokasi Job dan RO (IDR)</p><p className="mt-1 text-lg font-semibold tabular-nums">{formatRupiah(projectContractValueIdr)}</p></div><div className="sm:text-right"><p className="text-xs text-muted-foreground">Aturan pembayaran</p><p className="mt-1 text-sm font-semibold">{projectNeedsAdvance ? "100% di muka · tanpa termin" : projectContractValueIdr > 50_000_000 ? "Lunas di muka atau gunakan termin" : "Tentukan nilai kontrak"}</p>{projectForm.mata_uang_kontrak === "USD" && <p className="mt-0.5 text-xs text-muted-foreground">Kurs kontrak: {projectContractRate.toLocaleString("id-ID")}</p>}</div></div>
           <div className="mt-4 space-y-3 rounded-lg border p-3">

@@ -11,8 +11,6 @@ export type ProjectForm = {
   client_id: string;
   no_kontrak: string;
   no_kontrak_reservasi_id?: string;
-  pj_1: string;
-  pj_2: string;
   nilai_kontrak: string;
   total_direct_cost: string;
   total_margin: string;

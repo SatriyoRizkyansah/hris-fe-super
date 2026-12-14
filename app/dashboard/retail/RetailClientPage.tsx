@@ -7,6 +7,7 @@ import {
   Eye,
   FileUp,
   FileText,
+  Info,
   LoaderCircle,
   PackageCheck,
   Plus,
@@ -414,55 +415,65 @@ export default function RetailClientPage() {
       onClose={() => { setOrderOpen(false); setError(""); }}
       title="Inisiasi Order Retail"
       description="PILT mencatat data klien dan permohonan. Pemtek menetapkan ruang lingkup serta tarif pada tahap berikutnya."
-      size="xl"
-      bodyClassName="space-y-5"
+      size="lg"
+      bodyClassName="space-y-4"
       footer={<><Button variant="outline" onClick={() => setOrderOpen(false)}>Batal</Button><Button disabled={createOrderMutation.isPending || unitsQuery.isError || !units.length || !orderForm.unit_pelaksana_id || !orderForm.client_id || !jobWorkflowIsComplete(orderForm.kategori_job, orderForm.ada_sampel, orderForm.jenis_bukti_hasil)} onClick={saveOrder}>{createOrderMutation.isPending ? <LoaderCircle className="animate-spin" size={16} /> : <Plus size={15} />} Catat permohonan</Button></>}
     >
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="grid min-w-0 gap-1.5 text-sm font-medium">
-          <span>DPM tujuan *</span>
-          <FilterCombobox
-            options={[{ value: "", label: unitsQuery.isLoading ? "Memuat DPM…" : "Pilih DPM pelaksana" }, ...unitOptions]}
-            value={orderForm.unit_pelaksana_id}
-            onValueChange={(value) => setOrderForm((current) => ({ ...current, unit_pelaksana_id: value }))}
-            label="DPM tujuan"
-            invalid={Boolean(unitsQuery.isError)}
-          />
-          {unitsQuery.isError ? (
-            <div className="flex min-w-0 items-center justify-between gap-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-normal text-amber-900">
-              <span className="min-w-0">{apiErrorMessage(unitsQuery.error, "Daftar DPM belum dapat dimuat.")}</span>
-              <Button type="button" variant="outline" size="sm" className="h-7 shrink-0 bg-white" onClick={() => void unitsQuery.refetch()}><RotateCw size={13} /> Muat ulang</Button>
-            </div>
-          ) : !unitsQuery.isLoading && !unitOptions.length ? (
-            <p className="text-xs font-normal text-muted-foreground">Belum ada DPM aktif yang dapat dipilih.</p>
-          ) : null}
+      <section className="space-y-4 rounded-xl border bg-card p-4 sm:p-5">
+        <div>
+          <h2 className="text-sm font-semibold">Data permohonan</h2>
+          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">Tentukan unit pelaksana, klien, dan jenis pekerjaan untuk memulai order.</p>
         </div>
-        <div className="min-w-0">
-          <ProjectClientField
+        <div className="grid min-w-0 grid-cols-1 gap-x-5 gap-y-4 sm:grid-cols-2">
+          <div className="grid min-w-0 content-start gap-1.5 text-sm font-medium">
+            <span>DPM tujuan *</span>
+            <FilterCombobox
+              options={[{ value: "", label: unitsQuery.isLoading ? "Memuat DPM…" : "Pilih DPM pelaksana" }, ...unitOptions]}
+              value={orderForm.unit_pelaksana_id}
+              onValueChange={(value) => setOrderForm((current) => ({ ...current, unit_pelaksana_id: value }))}
+              label="DPM tujuan"
+              invalid={Boolean(unitsQuery.isError)}
+            />
+            {unitsQuery.isError ? (
+              <div className="flex min-w-0 items-center justify-between gap-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-normal text-amber-900">
+                <span className="min-w-0">{apiErrorMessage(unitsQuery.error, "Daftar DPM belum dapat dimuat.")}</span>
+                <Button type="button" variant="outline" size="sm" className="h-7 shrink-0 bg-white" onClick={() => void unitsQuery.refetch()}><RotateCw size={13} /> Muat ulang</Button>
+              </div>
+            ) : !unitsQuery.isLoading && !unitOptions.length ? (
+              <p className="text-xs font-normal text-muted-foreground">Belum ada DPM aktif yang dapat dipilih.</p>
+            ) : null}
+          </div>
+          <div className="min-w-0"><ProjectClientField
             clientId={orderForm.client_id}
             name=""
             label="Klien dari Master Client"
             required
             onSelect={(client: ProjectClient | null) => setOrderForm((current) => ({ ...current, client_id: client?.id ?? "" }))}
-          />
+          /></div>
+          <label className="grid min-w-0 content-start gap-1.5 text-sm">Jenis pekerjaan *<FilterCombobox options={[{ value: "", label: "Pilih jenis pekerjaan" }, ...kategoriJobOptions]} value={orderForm.kategori_job} onValueChange={(value) => setOrderForm((current) => {
+            const sampleApplies = jobNeedsSampleAnswer(value);
+            const sample = sampleApplies && value === current.kategori_job ? current.ada_sampel : null;
+            return { ...current, kategori_job: value, ada_sampel: sample, jenis_bukti_hasil: inferJobOutput(value, sample) };
+          })} label="Pilih jenis pekerjaan" /></label>
+          <label className="grid min-w-0 content-start gap-1.5 text-sm">Tanggal permohonan *<Input className="w-full min-w-0" type="date" value={orderForm.tanggal_permohonan} onChange={(event) => setOrderForm((current) => ({ ...current, tanggal_permohonan: event.target.value }))} /></label>
+          {orderForm.kategori_job && <div className="min-w-0 sm:col-span-2"><JobWorkflowFields
+            category={orderForm.kategori_job}
+            sample={orderForm.ada_sampel}
+            output={orderForm.jenis_bukti_hasil}
+            onSampleChange={(value) => setOrderForm((current) => ({ ...current, ada_sampel: value, jenis_bukti_hasil: inferJobOutput(current.kategori_job, value) }))}
+            onOutputChange={(value) => setOrderForm((current) => ({ ...current, jenis_bukti_hasil: value, ada_sampel: current.kategori_job === "SPECIAL_CASE" ? sampleForJobOutput(current.kategori_job, value) ?? null : current.ada_sampel }))}
+          /></div>}
+          <label className="grid min-w-0 gap-1.5 text-sm sm:col-span-2">Keterangan permohonan / perconto<textarea className="min-h-24 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm" maxLength={2000} value={orderForm.detail_perconto} onChange={(event) => setOrderForm((current) => ({ ...current, detail_perconto: event.target.value }))} placeholder="Ruang lingkup awal, keterangan sampel, atau catatan permohonan" /></label>
         </div>
-        <label className="grid min-w-0 gap-1.5 text-sm">Jenis pekerjaan *<FilterCombobox options={[{ value: "", label: "Pilih jenis pekerjaan" }, ...kategoriJobOptions]} value={orderForm.kategori_job} onValueChange={(value) => setOrderForm((current) => {
-          const sampleApplies = jobNeedsSampleAnswer(value);
-          const sample = sampleApplies && value === current.kategori_job ? current.ada_sampel : null;
-          return { ...current, kategori_job: value, ada_sampel: sample, jenis_bukti_hasil: inferJobOutput(value, sample) };
-        })} label="Pilih jenis pekerjaan" /></label>
-        <div className="sm:col-span-2"><JobWorkflowFields
-          category={orderForm.kategori_job}
-          sample={orderForm.ada_sampel}
-          output={orderForm.jenis_bukti_hasil}
-          onSampleChange={(value) => setOrderForm((current) => ({ ...current, ada_sampel: value, jenis_bukti_hasil: inferJobOutput(current.kategori_job, value) }))}
-          onOutputChange={(value) => setOrderForm((current) => ({ ...current, jenis_bukti_hasil: value, ada_sampel: current.kategori_job === "SPECIAL_CASE" ? sampleForJobOutput(current.kategori_job, value) ?? null : current.ada_sampel }))}
-        /></div>
-        <label className="grid min-w-0 gap-1.5 text-sm">Tanggal permohonan *<Input className="w-full min-w-0" type="date" value={orderForm.tanggal_permohonan} onChange={(event) => setOrderForm((current) => ({ ...current, tanggal_permohonan: event.target.value }))} /></label>
-        <label className="grid min-w-0 gap-1.5 text-sm sm:col-span-2">Keterangan permohonan / perconto<textarea className="min-h-20 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm" maxLength={2000} value={orderForm.detail_perconto} onChange={(event) => setOrderForm((current) => ({ ...current, detail_perconto: event.target.value }))} placeholder="Ruang lingkup awal, keterangan sampel, atau catatan permohonan" /></label>
+      </section>
+      {orderForm.ada_sampel === true && <div className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm leading-relaxed text-sky-950"><span className="font-semibold">Penerimaan perconto.</span> Perconto dapat dicatat setelah order dibuat melalui tahap Penerimaan Sampel.</div>}
+      <div className="flex gap-3 rounded-xl border border-amber-200 bg-amber-50/70 p-4 text-sm text-amber-950">
+        <Info size={18} className="mt-0.5 shrink-0 text-amber-700" />
+        <div className="min-w-0 space-y-1">
+          <p className="font-semibold">Tarif dan nilai belum ditetapkan di tahap ini</p>
+          <p className="leading-relaxed text-amber-900">Pemtek memilih tarif, Ketua Kelompok menetapkan nama pekerjaan dan diskon, lalu PILT Customer Service mencatat kontrak. Kasir PILT mencatat pembayaran dimuka setelah kontrak tersedia.</p>
+        </div>
       </div>
-      {orderForm.ada_sampel === true && <div className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-950">Perconto dapat diterima setelah order dicatat. PILT mencatat penerimaan fisiknya pada tahap Penerimaan Sampel.</div>}
-      <div className="rounded-lg border bg-muted/30 p-3 text-sm text-muted-foreground">Nilai layanan belum diisi di tahap ini. Setelah Pemtek memilih tarif, Ketua Kelompok menetapkan nama pekerjaan dan diskon. PILT Customer Service lalu mencatat kontrak sebelum Kasir PILT menerima pembayaran dimuka.</div>
       {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
     </Modal>
 

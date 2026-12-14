@@ -316,8 +316,6 @@ export interface ProyekItemDto {
   pakai_alokasi_job_termin?: boolean;
   tahun_fiscal: number;
   sumber_pendanaan?: object | null;
-  pj_1?: object | null;
-  pj_2?: object | null;
   nama_client?: object | null;
   client_id?: object | null;
   client?: object | null;
@@ -474,8 +472,6 @@ export interface UpdateProyekDto {
    */
   berakhir_kontrak?: string;
   sumber_pendanaan?: string;
-  pj_1?: string;
-  pj_2?: string;
   nama_client?: string;
   /** Nomor kontrak proyek yang dibuat otomatis */
   no_kontrak?: string;
@@ -525,10 +521,6 @@ export interface DpmProjectInfoDto {
   mulai_kontrak?: string;
   /** @example "2026-12-31" */
   berakhir_kontrak?: string;
-  /** @example "Nama Penanggung Jawab 1" */
-  pj_1?: string;
-  /** @example "Nama Penanggung Jawab 2" */
-  pj_2?: string;
   /** @example 1000000000 */
   nilai_kontrak: number;
   /** @default "IDR" */

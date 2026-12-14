@@ -184,7 +184,7 @@ export function ProjectApplicationModal(props: Props) {
           <section className="space-y-4 rounded-lg border p-4">
             <div>
               <h2 className="text-sm font-semibold">Informasi proyek</h2>
-              <p className="mt-1 text-xs text-muted-foreground">Identitas dan penanggung jawab proyek.</p>
+              <p className="mt-1 text-xs text-muted-foreground">Identitas proyek dan periode kontrak. DPM utama serta unit kolaborator ditetapkan pada bagian unit terlibat.</p>
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
             <label className="grid gap-1.5 text-sm font-medium">
@@ -209,8 +209,6 @@ export function ProjectApplicationModal(props: Props) {
               <span>Sumber pendanaan</span>
               <Input value="BLU" readOnly className="bg-muted/30" aria-label="Sumber pendanaan BLU" />
             </label>
-            <Field label="PJ 1" value={form.pj_1} onChange={(value) => setForm((current) => ({ ...current, pj_1: value }))} />
-            <Field label="PJ 2" value={form.pj_2} onChange={(value) => setForm((current) => ({ ...current, pj_2: value }))} />
             <Field label="Mulai Kontrak" type="date" required={contractDatesRequired} value={form.mulai_kontrak} onChange={(value) => setForm((current) => ({ ...current, mulai_kontrak: value }))} />
             <Field label="Berakhir Kontrak" type="date" required={contractDatesRequired} value={form.berakhir_kontrak} onChange={(value) => setForm((current) => ({ ...current, berakhir_kontrak: value }))} />
             </div>

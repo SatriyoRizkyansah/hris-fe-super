@@ -38,8 +38,6 @@ type ProjectInfoForm = {
   no_kontrak_reservasi_id: string;
   mulai_kontrak: string;
   berakhir_kontrak: string;
-  pj_1: string;
-  pj_2: string;
   mata_uang_kontrak: "IDR" | "USD";
   nilai_kontrak: string;
   kurs_kontrak: string;
@@ -89,8 +87,6 @@ function projectInfoFrom(project: ProjectDetail): ProjectInfoForm {
     no_kontrak_reservasi_id: "",
     mulai_kontrak: String(project.mulai_kontrak ?? "").slice(0, 10),
     berakhir_kontrak: String(project.berakhir_kontrak ?? "").slice(0, 10),
-    pj_1: String(project.pj_1 ?? ""),
-    pj_2: String(project.pj_2 ?? ""),
     mata_uang_kontrak: mataUang,
     nilai_kontrak: mataUang === "USD"
       ? (project.nilai_kontrak_valas == null ? "" : String(project.nilai_kontrak_valas))

@@ -18,8 +18,7 @@ export type ProjectReportSource = {
   mulai_kontrak?: unknown;
   berakhir_kontrak?: unknown;
   file_rab?: unknown;
-  pj_1?: unknown;
-  unit_terlibat?: Array<{ nama_unit?: unknown }> | null;
+  unit_terlibat?: Array<{ nama_unit?: unknown; peran?: unknown }> | null;
 };
 
 function row(value: unknown): ReportRow {
@@ -110,6 +109,7 @@ export function buildProjectReportHtml(input: { project: ProjectReportSource; ro
   const jobCounts = new Map<string, number>();
   for (const job of jobs) jobCounts.set(job, ros.filter((ro) => valueText(ro.nomor_job, "") === job).length);
   const units = unique(project.unit_terlibat?.map((unit) => unit.nama_unit) ?? ros.map((ro) => ro.nama_unit_koordinator));
+  const leadDpm = project.unit_terlibat?.find((unit) => unit.peran === "PENGUSUL")?.nama_unit ?? units[0];
   const coordinatorNames = units.map((unit) => unit.replace(/^koordinator\s+/i, "")).filter(Boolean);
   const evaluatorTitle = coordinatorNames.length ? `Koordinator ${coordinatorNames.join(" · ")}` : "Koordinator";
   const periodStart = project.mulai_kontrak ?? ros.map((ro) => ro.mulai_kontrak).find(Boolean);
@@ -193,13 +193,13 @@ export function buildProjectReportHtml(input: { project: ProjectReportSource; ro
 <tbody>${summaryRows || `<tr><td colspan="4" class="empty">Belum ada rincian MAK pada proyek ini.</td></tr>`}</tbody>
 <tfoot><tr><th colspan="3">Total Biaya Operasional</th>${amountCell(directCost)}</tr></tfoot></table>
 <div class="profit-total"><span>Profit: ${profitPercent.toFixed(2)}%</span><span>Total (Rp): ${escapeHtml(money(directCost))}</span></div>
-<div class="evaluation-title">Dievaluasi</div><div class="signatures"><div><strong>Kepala Bagian Umum</strong><div class="signature-space"></div><div>(........................................)</div></div><div><strong>${escapeHtml(evaluatorTitle)}</strong><div class="signature-space"></div><div>(${escapeHtml(valueText(project.pj_1))})</div></div></div>
+<div class="evaluation-title">Dievaluasi</div><div class="signatures"><div><strong>Kepala Bagian Umum</strong><div class="signature-space"></div><div>(........................................)</div></div><div><strong>${escapeHtml(evaluatorTitle)}</strong><div class="signature-space"></div><div>(........................................)</div></div></div>
 <div class="approval-title">Disetujui</div><div class="approval"><strong>Pimpinan BLU</strong><div class="signature-space"></div><div>(........................................)</div></div>
 
 <div class="page-break"></div>
 <h1 class="form-heading">Rencana Operasional</h1><h2 class="form-subheading">Tahun Anggaran ${escapeHtml(project.tahun_fiscal)} · ${escapeHtml(units.join(" · "))}</h2>
 <table class="form-meta"><tbody>
-<tr><td>Kelompok</td><td>${escapeHtml(units.join(" · ") || "—")}</td><td>Penanggung jawab</td><td>${escapeHtml(valueText(project.pj_1))}</td></tr>
+<tr><td>DPM terlibat</td><td>${escapeHtml(units.join(" · ") || "—")}</td><td>DPM utama</td><td>${escapeHtml(valueText(leadDpm))}</td></tr>
 <tr><td>Judul kegiatan</td><td colspan="3">${escapeHtml(project.nama_proyek)}</td></tr>
 <tr><td>Nama pelanggan</td><td>${escapeHtml(project.nama_client)}</td><td>Nomor kontrak</td><td>${escapeHtml(contractNumber)}</td></tr>
 <tr><td>Nomor Job</td><td>${escapeHtml(jobs.join(" · ") || "—")}</td><td>Durasi</td><td>${escapeHtml(date(periodStart, false))} s.d. ${escapeHtml(date(periodEnd, false))}</td></tr>

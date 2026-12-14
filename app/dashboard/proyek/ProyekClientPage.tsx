@@ -63,8 +63,6 @@ const blankForm = (): ProjectForm => ({
   client_id: "",
   no_kontrak: "",
   no_kontrak_reservasi_id: "",
-  pj_1: "",
-  pj_2: "",
   nilai_kontrak: "",
   total_direct_cost: "",
   total_margin: "",
