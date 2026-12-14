@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Edit, Eye, LoaderCircle, Plus, Upload } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -16,17 +17,15 @@ import { RoLedgerDetailModal } from "@/components/ro/RoLedgerDetailModal";
 import { browserApi } from "@/lib/api/browser-client";
 import { setBrowserToken } from "@/lib/api/hooks";
 import { use_mutation } from "@/lib/api/use_mutation";
-import { apiQueryKeys } from "@/lib/api/query-keys";
 import { use_query } from "@/lib/api/use_query";
 import { apiErrorMessage, envelopeData, envelopeRows, unwrapEnvelope, uploadHrisFile } from "@/lib/hris/api";
 import { formatDate, formatRupiah, roStatusTone } from "@/lib/hris/format";
 import { browserIdentity } from "@/lib/hris/identity";
-import type { CreatePengajuanBelanjaDto, RoItemDto, UpdateRoDto } from "@/lib/api/generated/api-generated";
-import type { AnyRow, EditForm, SpendRequestForm, TransactionDirection, TransactionForm } from "@/components/ro/ro-detail.types";
+import type { RoItemDto, UpdateRoDto } from "@/lib/api/generated/api-generated";
+import type { AnyRow, EditForm, TransactionDirection, TransactionForm } from "@/components/ro/ro-detail.types";
 type RoDetailWithRevision = RoItemDto & { revisi_ke?: number };
 const emptyEdit = (): EditForm => ({ total_plafon: "", no_kontrak: "", unit_kolaborasi_ids: [], pj: "", status_ro: "AKTIF" });
 const emptyTransaction = (): TransactionForm => ({ nama_kegiatan: "", no_kuitansi: "", tanggal: new Date().toISOString().slice(0, 10), debit: "", kredit: "", keterangan: "" });
-const emptySpendRequest = (): SpendRequestForm => ({ jenis: "BELANJA_LANGSUNG", nama_kegiatan: "", no_kuitansi: "", tanggal: new Date().toISOString().slice(0, 10), jumlah: "", keterangan: "" });
 function missing(row: RoItemDto) {
   return [
     !row.no_kontrak && "No Kontrak",
@@ -38,15 +37,13 @@ function missing(row: RoItemDto) {
 }
 
 export default function RoDetailClientPage({ id }: { id: string }) {
+  const router = useRouter();
   const [identity, setIdentity] = useState<ReturnType<typeof browserIdentity>>({ role: null, userId: "", unitKerjaId: "", token: "" });
   useEffect(() => {
     setIdentity(browserIdentity());
   }, []);
   const canManage = identity.role === "superadmin" || identity.role === "koordinator";
   const canCreateRequest = ["superadmin", "koordinator", "subkoor"].includes(identity.role ?? "");
-  const [spendRequestOpen, setSpendRequestOpen] = useState(false);
-  const [spendRequest, setSpendRequest] = useState<SpendRequestForm>(emptySpendRequest);
-  const [spendRequestError, setSpendRequestError] = useState("");
   const [editOpen, setEditOpen] = useState(false);
   const [edit, setEdit] = useState<EditForm>(emptyEdit);
   const [collaboratorCandidate, setCollaboratorCandidate] = useState("");
@@ -160,25 +157,6 @@ export default function RoDetailClientPage({ id }: { id: string }) {
       await refresh();
     },
   });
-  const createSpendRequest = use_mutation<unknown, Error, CreatePengajuanBelanjaDto & { jenis: SpendRequestForm["jenis"] }>({
-    tag: "keuanganPengajuanBelanja",
-    method: "pengajuanBelanjaCreateControllerCreate",
-    invalidateKeys: [apiQueryKeys.resource("keuanganPengajuanBelanja")],
-    mutationFn: async (data) => {
-      setBrowserToken();
-      return (await browserApi.keuanganPengajuanBelanja.pengajuanBelanjaCreateControllerCreate(data, { format: "json" })).data;
-    },
-    onSuccess: async (response) => {
-      setSpendRequestOpen(false);
-      setSpendRequest(emptySpendRequest());
-      setSpendRequestError("");
-      const payload = response as AnyRow;
-      const message = typeof payload?.message === "string" ? payload.message : "Pengajuan belanja berhasil dikirim.";
-      window.dispatchEvent(new CustomEvent("api:success", { detail: { message } }));
-      await ledger.refetch();
-    },
-    onError: (error) => setSpendRequestError(apiErrorMessage(error, "Pengajuan belanja gagal disimpan.")),
-  });
   const removeTransaction = use_mutation({
     tag: "masterRoTransaksi",
     method: "remove",
@@ -270,31 +248,10 @@ export default function RoDetailClientPage({ id }: { id: string }) {
       setReceiptUploading(false);
     }
   }
-  async function submitSpendRequest() {
-    if (!ro?.id_proyek || !spendRequest.nama_kegiatan.trim() || !spendRequest.tanggal || Number(spendRequest.jumlah) <= 0) {
-      setSpendRequestError("Nama kegiatan, tanggal, dan jumlah lebih dari nol wajib diisi.");
-      return;
-    }
-    try {
-      setSpendRequestError("");
-      await createSpendRequest.mutateAsync({
-        ro_id: ro.id,
-        jenis: spendRequest.jenis,
-        nama_kegiatan: spendRequest.nama_kegiatan.trim(),
-        // Panjar perjalanan tidak memakai nomor kuitansi.
-        no_kuitansi: spendRequest.jenis === "PANJAR_PERJALANAN" ? undefined : spendRequest.no_kuitansi.trim() || undefined,
-        tanggal: spendRequest.tanggal,
-        jumlah: Number(spendRequest.jumlah),
-        keterangan: spendRequest.keterangan.trim() || undefined,
-      });
-    } catch (error) {
-      setSpendRequestError(apiErrorMessage(error, "Pengajuan belanja gagal disimpan."));
-    }
-  }
-  function openSpendRequest() {
-    setSpendRequest(emptySpendRequest());
-    setSpendRequestError("");
-    setSpendRequestOpen(true);
+  function openSlipForm() {
+    if (!ro?.id_proyek || !ro.id) return;
+    const query = new URLSearchParams({ buat: "1", proyek_id: ro.id_proyek, ro_id: ro.id });
+    router.push(`/dashboard/pengajuan-belanja?${query.toString()}`);
   }
   async function uploadRab() {
     if (!rabFile) {
@@ -460,8 +417,8 @@ export default function RoDetailClientPage({ id }: { id: string }) {
         <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/40 px-4 py-3">
           <p className="text-sm font-medium">Arus Kas & Pengajuan ({cashAndRequestRows.length})</p>
           {canCreateRequest && ro.id_proyek && (
-            <Button size="sm" onClick={openSpendRequest}>
-              <Plus size={16} /> Ajukan Belanja
+            <Button size="sm" onClick={openSlipForm}>
+              <Plus size={16} /> Ajukan SLIP
             </Button>
           )}
         </div>
@@ -578,14 +535,6 @@ export default function RoDetailClientPage({ id }: { id: string }) {
         setReceiptFile={setReceiptFile}
         receiptUploading={receiptUploading}
         ledgerRows={ledgerRows}
-        spendRequestOpen={spendRequestOpen}
-        setSpendRequestOpen={setSpendRequestOpen}
-        spendRequest={spendRequest}
-        setSpendRequest={setSpendRequest}
-        createSpendRequestPending={createSpendRequest.isPending}
-        submitSpendRequest={submitSpendRequest}
-        spendRequestError={spendRequestError}
-        remainingRight={remainingRight}
       />
       <RoLedgerDetailModal row={ledgerDetailRow} onClose={() => setLedgerDetailRow(null)} roName={String(ro.nama_ro ?? ro.kode_ro ?? "RO")} projectName={String(ro.nama_proyek ?? "—")} />
       <AlertDialog open={Boolean(deleteTransaction)} onOpenChange={(open) => !open && setDeleteTransaction(null)}>

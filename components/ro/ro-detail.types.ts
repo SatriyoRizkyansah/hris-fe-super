@@ -17,13 +17,4 @@ export type TransactionForm = {
   keterangan: string;
 };
 
-export type SpendRequestForm = {
-  jenis: "BELANJA_LANGSUNG" | "PANJAR_PERJALANAN";
-  nama_kegiatan: string;
-  no_kuitansi: string;
-  tanggal: string;
-  jumlah: string;
-  keterangan: string;
-};
-
 export type TransactionDirection = "debit" | "kredit";

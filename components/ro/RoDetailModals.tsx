@@ -9,9 +9,9 @@ import { Input } from "@/components/ui/input";
 import { FilterCombobox } from "@/components/ui/filter-combobox";
 import { DocumentUploadField } from "@/components/common/DocumentUploadField";
 import { MoneyInput } from "@/components/ui/money-input";
-import { formatDate, formatRupiah } from "@/lib/hris/format";
+import { formatDate } from "@/lib/hris/format";
 import type { RoItemDto } from "@/lib/api/generated/api-generated";
-import type { AnyRow, EditForm, SpendRequestForm, TransactionDirection, TransactionForm } from "@/components/ro/ro-detail.types";
+import type { AnyRow, EditForm, TransactionDirection, TransactionForm } from "@/components/ro/ro-detail.types";
 
 type Option = { value: string; label: string };
 type Props = {
@@ -40,14 +40,6 @@ type Props = {
   setReceiptFile: (file: File | null) => void;
   receiptUploading: boolean;
   ledgerRows: AnyRow[];
-  spendRequestOpen: boolean;
-  setSpendRequestOpen: (open: boolean) => void;
-  spendRequest: SpendRequestForm;
-  setSpendRequest: Dispatch<SetStateAction<SpendRequestForm>>;
-  createSpendRequestPending: boolean;
-  submitSpendRequest: () => void;
-  spendRequestError: string;
-  remainingRight: number;
 };
 
 export function RoDetailModals(props: Props) {
@@ -77,14 +69,6 @@ export function RoDetailModals(props: Props) {
     setReceiptFile,
     receiptUploading,
     ledgerRows,
-    spendRequestOpen,
-    setSpendRequestOpen,
-    spendRequest,
-    setSpendRequest,
-    createSpendRequestPending,
-    submitSpendRequest,
-    spendRequestError,
-    remainingRight,
   } = props;
   return (
     <>
@@ -258,87 +242,6 @@ export function RoDetailModals(props: Props) {
             currentFile={String(ledgerRows.find((row) => String(row.id) === transactionId)?.file_bukti ?? "") || null}
             disabled={saveTransactionPending || receiptUploading}
           />
-        </div>
-      </Modal>
-      <Modal
-        open={spendRequestOpen}
-        onClose={() => setSpendRequestOpen(false)}
-        title="Ajukan Belanja"
-        description="Pengajuan ini otomatis menggunakan proyek dan RO yang sedang dibuka."
-        bodyClassName="space-y-4"
-        footer={
-          <>
-            <Button variant="outline" onClick={() => setSpendRequestOpen(false)}>
-              Batal
-            </Button>
-            <Button disabled={createSpendRequestPending} onClick={submitSpendRequest}>
-              {createSpendRequestPending && <LoaderCircle className="animate-spin" size={16} />} Kirim Pengajuan
-            </Button>
-          </>
-        }
-      >
-        <div className="grid gap-3 sm:grid-cols-2">
-          <section className="space-y-2 rounded-xl border border-primary/15 bg-primary/[0.02] p-3 sm:col-span-2">
-            <div>
-              <p className="text-xs font-medium text-muted-foreground">Proyek terkunci</p>
-              <p className="font-semibold">{String(ro.nama_proyek ?? "Proyek")}</p>
-              <p className="text-xs text-muted-foreground">Tahun fiskal {ro.tahun_fiscal}</p>
-            </div>
-            <div className="border-t border-border/70 pt-2">
-              <p className="text-xs font-medium text-muted-foreground">RO sumber dana terkunci</p>
-              <p className="font-semibold">{ro.nama_ro}</p>
-              <p className="text-xs text-muted-foreground">{[ro.kode_mak ? `MAK ${String(ro.kode_mak)}` : null, `Sisa hak belanja ${formatRupiah(remainingRight)}`].filter(Boolean).join(" · ")}</p>
-            </div>
-          </section>
-          <label className="grid gap-1 text-sm sm:col-span-2">
-            Jenis pengajuan *
-            <FilterCombobox
-              label="Jenis pengajuan"
-              value={spendRequest.jenis}
-              onValueChange={(value) => setSpendRequest((current) => ({ ...current, jenis: value as SpendRequestForm["jenis"] }))}
-              options={[
-                { value: "BELANJA_LANGSUNG", label: "Belanja langsung" },
-                { value: "PANJAR_PERJALANAN", label: "Panjar perjalanan" },
-              ]}
-            />
-            {spendRequest.jenis === "PANJAR_PERJALANAN" && (
-              <span className="text-xs text-muted-foreground">Pilih panjar untuk biaya perjalanan yang akan dipertanggungjawabkan setelah kegiatan. Pemohon melaporkan realisasi dan sisa pengembalian setelah dana dibayarkan.</span>
-            )}
-          </label>
-          <label className="grid gap-1 text-sm sm:col-span-2">
-            Nama kegiatan *
-            <Input maxLength={200} value={spendRequest.nama_kegiatan} onChange={(event) => setSpendRequest((current) => ({ ...current, nama_kegiatan: event.target.value }))} />
-          </label>
-          <label className="grid gap-1 text-sm">
-            Tanggal *
-            <Input type="date" value={spendRequest.tanggal} onChange={(event) => setSpendRequest((current) => ({ ...current, tanggal: event.target.value }))} />
-          </label>
-          {/* Panjar perjalanan tidak memakai nomor kuitansi, jadi field ini disembunyikan. */}
-          {spendRequest.jenis === "BELANJA_LANGSUNG" && (
-            <label className="grid gap-1 text-sm">
-              Nomor kuitansi
-              <Input maxLength={100} value={spendRequest.no_kuitansi} onChange={(event) => setSpendRequest((current) => ({ ...current, no_kuitansi: event.target.value }))} />
-            </label>
-          )}
-          <label className="grid gap-1 text-sm sm:col-span-2">
-            Jumlah *
-            <MoneyInput value={spendRequest.jumlah} onValueChange={(value) => setSpendRequest((current) => ({ ...current, jumlah: value }))} />
-          </label>
-          <label className="grid gap-1 text-sm sm:col-span-2">
-            Keterangan
-            <textarea
-              className="min-h-20 rounded-md border border-input bg-background px-3 py-2 text-sm"
-              maxLength={1000}
-              value={spendRequest.keterangan}
-              onChange={(event) => setSpendRequest((current) => ({ ...current, keterangan: event.target.value }))}
-              placeholder="Rincian kebutuhan belanja (opsional)"
-            />
-          </label>
-          {spendRequestError && (
-            <Alert variant="destructive" className="sm:col-span-2">
-              <AlertDescription>{spendRequestError}</AlertDescription>
-            </Alert>
-          )}
         </div>
       </Modal>
     </>
