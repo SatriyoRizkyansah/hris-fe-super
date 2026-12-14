@@ -40,7 +40,7 @@ const PENDING = new Set([
 
 const stageLabel: Record<string, string> = {
   MENUNGGU_ALOKASI_DPM: "Menunggu rincian dari DPM pemilik RO",
-  MENUNGGU_VALIDASI_LAYANAN: "Menunggu pemeriksaan Koordinator Layanan",
+  MENUNGGU_VALIDASI_LAYANAN: "Menunggu verifikasi RO Teknis",
   MENUNGGU_NOTULEN: "Menunggu notulen rapat",
   MENUNGGU_VALIDASI_UMUM: "Menunggu pemeriksaan Bagian Umum",
   MENUNGGU_VALIDASI_PIMPINAN: "Menunggu persetujuan Pimpinan",
@@ -54,11 +54,11 @@ const statusTone = (status: string): "ok" | "warn" | "danger" | "neutral" =>
 type UnitOption = { id: string; kode_unit?: string; nama_unit?: string };
 type MakOption = { id: string; kode_mak?: string; nama_mak?: string };
 type JobRevisionDraft = { key: string; isNew: boolean; job_proyek_id: string; unit_pemilik_id: string; nama_job: string; kategori_job: string; ada_sampel: boolean | null; jenis_bukti_hasil: JenisBuktiHasilJob | null; nilai_alokasi: string };
-type NewRoDraft = { key: string; job_source_key: string; mak_id: string; plafon: string; unit_kolaborasi_ids: string[] };
+type NewRoDraft = { key: string; job_source_key: string; mak_id: string; plafon: string };
 
 const draftKey = () => `${Date.now()}-${Math.random()}`;
 const newJobDraft = (unitId = ""): JobRevisionDraft => ({ key: draftKey(), isNew: true, job_proyek_id: "", unit_pemilik_id: unitId, nama_job: "", kategori_job: "", ada_sampel: null, jenis_bukti_hasil: null, nilai_alokasi: "" });
-const newRoDraft = (): NewRoDraft => ({ key: draftKey(), job_source_key: "", mak_id: "", plafon: "", unit_kolaborasi_ids: [] });
+const newRoDraft = (): NewRoDraft => ({ key: draftKey(), job_source_key: "", mak_id: "", plafon: "" });
 const jobCategories = kategoriJobOptions;
 
 function roTitle(ro: { mak?: { kode_mak?: string; nama_mak?: string } | null; kode_ro?: string; nama_ro?: string }) {
@@ -156,10 +156,6 @@ export function ActiveRoRevisionSection({ project, isLayanan, isUmum, isPimpinan
 
   function updateJobDraft(key: string, changes: Partial<JobRevisionDraft>) {
     setJobDrafts((current) => current.map((item) => item.key === key ? { ...item, ...changes } : item));
-    setNewRos((current) => current.map((item) => {
-      if (item.job_source_key !== key) return item;
-      return { ...item, unit_kolaborasi_ids: changes.unit_pemilik_id ? item.unit_kolaborasi_ids.filter((id) => id !== changes.unit_pemilik_id) : item.unit_kolaborasi_ids };
-    }));
   }
 
   const requestMutation = use_mutation<ApiEnvelope<unknown>, Error, { roIds: string[]; jobChanges: JobRevisionDraft[]; newRos: NewRoDraft[]; contractValue?: number; contractEndDate: string; alasan: string }>({
@@ -184,10 +180,8 @@ export function ActiveRoRevisionSection({ project, isLayanan, isUmum, isPimpinan
           ro_baru: newRos.map((item) => ({
             job_proyek_id: jobDrafts.find((job) => job.key === item.job_source_key)?.job_proyek_id || undefined,
             job_revisi_key: jobDrafts.find((job) => job.key === item.job_source_key)?.isNew ? item.job_source_key : undefined,
-            unit_koordinator_id: jobDrafts.find((job) => job.key === item.job_source_key)?.unit_pemilik_id,
             mak_id: item.mak_id,
             plafon_diajukan: Number(item.plafon),
-            unit_kolaborasi_ids: item.unit_kolaborasi_ids,
           })),
           nilai_kontrak_baru: contractValue,
           berakhir_kontrak_baru: contractEndDate || undefined,
@@ -698,12 +692,11 @@ export function ActiveRoRevisionSection({ project, isLayanan, isUmum, isPimpinan
                   const job = jobDrafts.find((candidate) => candidate.key === item.job_source_key);
                   const originalJob = job?.job_proyek_id ? project.job_list?.find((candidate) => candidate.id === job.job_proyek_id) : null;
                   const ownerId = job?.unit_pemilik_id ?? "";
-                  const collaborators = projectUnits.filter((unit) => unit.id !== ownerId);
                   return <div key={item.key} className="space-y-3 rounded-lg border bg-background p-3">
                     <div className="flex items-center justify-between gap-2"><p className="text-sm font-semibold">Usulan RO {String(index + 1).padStart(2, "0")}</p><Button type="button" size="sm" variant="ghost" className="text-rose-700 hover:text-rose-800" onClick={() => setNewRos((current) => current.filter((row) => row.key !== item.key))}><Trash2 className="size-4" /> Hapus</Button></div>
                     <div className="grid gap-3 sm:grid-cols-2">
                       <label className="grid min-w-0 gap-1.5 text-xs font-medium">Job sumber *
-                        <FilterCombobox options={revisionJobOptions} value={item.job_source_key} onValueChange={(value) => updateNewRo(item.key, { job_source_key: value, unit_kolaborasi_ids: [] })} label="Pilih Job" invalid={!item.job_source_key} />
+                        <FilterCombobox options={revisionJobOptions} value={item.job_source_key} onValueChange={(value) => updateNewRo(item.key, { job_source_key: value })} label="Pilih Job" invalid={!item.job_source_key} />
                       </label>
                       <label className="grid min-w-0 gap-1.5 text-xs font-medium">MAK belanja *
                         {maksLoading ? (
@@ -721,13 +714,7 @@ export function ActiveRoRevisionSection({ project, isLayanan, isUmum, isPimpinan
                       </label>
                     </div>
                     <div className="rounded-md bg-muted/30 px-3 py-2 text-xs text-muted-foreground">Job: <strong className="text-foreground">{job?.isNew ? `Job baru · ${job.nama_job || "Belum diberi nama"}` : `${originalJob?.nomor_job ?? "Job"} · ${job?.nama_job ?? ""}`}</strong> · DPM pemilik: <strong className="text-foreground">{projectUnits.find((unit) => unit.id === ownerId)?.nama_unit ?? "Pilih Job untuk melihat DPM pemilik"}</strong></div>
-                    {ownerId && collaborators.length > 0 && <fieldset className="space-y-2">
-                      <legend className="text-xs font-medium">Unit kolaborasi (opsional)</legend>
-                      <div className="grid gap-2 sm:grid-cols-2">{collaborators.map((unit) => <label key={unit.id} className="flex min-w-0 items-start gap-2 rounded-md border px-2.5 py-2 text-xs">
-                        <input type="checkbox" className="mt-0.5 accent-sky-700" checked={item.unit_kolaborasi_ids.includes(unit.id)} onChange={(event) => updateNewRo(item.key, { unit_kolaborasi_ids: event.target.checked ? [...item.unit_kolaborasi_ids, unit.id] : item.unit_kolaborasi_ids.filter((id) => id !== unit.id) })} />
-                        <span className="min-w-0">{unit.nama_unit ?? unit.kode_unit ?? unit.id}</span>
-                      </label>)}</div>
-                    </fieldset>}
+                    <p className="text-xs text-muted-foreground">DPM pemilik Job otomatis menjadi pemilik RO. Kolaborasi unit dikelola di tingkat proyek.</p>
                   </div>;
                 })}
               </div>}

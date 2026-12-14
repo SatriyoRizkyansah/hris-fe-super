@@ -17,9 +17,9 @@ export type ProjectForm = {
 };
 
 export type KategoriJob = JobCategory;
-export type JobMetadataField = "nama_job" | "kategori_job" | "ada_sampel" | "jenis_bukti_hasil";
+export type JobMetadataField = "nama_job" | "kategori_job" | "ada_sampel" | "jenis_bukti_hasil" | "unit_pemilik_id";
 
-export type RoDraft = RoInputDto & {
+export type RoDraft = Omit<RoInputDto, "id_unit_koordinator" | "unit_kolaborasi_ids" | "unit_penanggung_jawab_id"> & {
   id?: string;
   key: string;
   plafonText: string;
@@ -31,6 +31,7 @@ export type RoDraft = RoInputDto & {
 export type JobDraft = {
   id?: string;
   key: string;
+  unit_pemilik_id?: string;
   /** Existing number is displayed read-only; new numbers are issued by the backend. */
   nomor_job?: string;
   nomor_job_reservasi_id?: string;

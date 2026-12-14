@@ -73,7 +73,6 @@ export type ActiveRoRevisionNewRoRow = {
   unit_koordinator_id: string;
   mak_id: string;
   plafon_diajukan: number | string;
-  unit_kolaborasi_ids?: string[];
   diajukan_oleh_id?: string | null;
   diajukan_pada?: string | null;
   can_revise_active?: boolean;
@@ -196,8 +195,6 @@ export type ProjectDetail = Omit<ProyekItemDto, "nama_client" | "client_id" | "c
       plafon: number;
       no_kontrak?: string | null;
       pj?: string | null;
-      unit_penanggung_jawab_id?: string | null;
-      unit_kolaborasi_ids?: string[];
     }>;
   }>;
   ro_list?: Array<{
@@ -218,8 +215,6 @@ export type ProjectDetail = Omit<ProyekItemDto, "nama_client" | "client_id" | "c
     can_revise_active?: boolean;
     no_kontrak?: string | null;
     pj?: string | null;
-    unit_penanggung_jawab_id?: string | null;
-    unit_kolaborasi_ids?: string[];
   }>;
   mulai_kontrak?: string | null;
   berakhir_kontrak?: string | null;

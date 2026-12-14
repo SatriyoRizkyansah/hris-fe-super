@@ -29,14 +29,14 @@ export function humanizeStatus(status?: string) {
 
 export function projectStatusLabel(status?: string) {
   if (status === "MENUNGGU_ALOKASI_DPM") return "Menunggu alokasi Job/RO DPM";
-  if (status === "MENUNGGU_VALIDASI_LAYANAN") return "Menunggu pemeriksaan Koordinator Layanan";
+  if (status === "MENUNGGU_VALIDASI_LAYANAN") return "Menunggu verifikasi RO Teknis";
   if (status === "MENUNGGU_NOTULEN") return "Menunggu notulen";
   if (status === "MENUNGGU_VALIDASI_UMUM") return "Menunggu validasi Bagian Umum";
   if (status === "MENUNGGU_VALIDASI_PIMPINAN") return "Menunggu persetujuan Pimpinan";
-  if (status === "PERLU_REVISI_LAYANAN") return "Perlu revisi · Koordinator Layanan";
+  if (status === "PERLU_REVISI_LAYANAN") return "Perlu revisi · Verifikator RO Teknis";
   if (status === "PERLU_REVISI_UMUM") return "Perlu revisi · Bagian Umum";
   if (status === "PERLU_REVISI_PIMPINAN") return "Perlu revisi · Pimpinan";
-  if (status === "DITOLAK_LAYANAN") return "Ditolak Koordinator Layanan";
+  if (status === "DITOLAK_LAYANAN") return "Ditolak Verifikator RO Teknis";
   if (status === "DITOLAK_UMUM") return "Ditolak Bagian Umum";
   if (status === "DITOLAK_PIMPINAN") return "Ditolak Pimpinan";
   if (status === "DISETUJUI_PIMPINAN") return "Berjalan · Disetujui Pimpinan";

@@ -28,7 +28,7 @@ type Lookup = {
   nama_mak?: string;
   tipe_akun?: string;
 };
-type AllocationRo = { key: string; mak_id: string; plafon: string; unit_penanggung_jawab_id: string; unit_kolaborasi_ids: string[] };
+type AllocationRo = { key: string; mak_id: string; plafon: string };
 type AllocationJob = { key: string; job_proyek_id: string; nomor_job?: string; nomor_job_reservasi_id?: string; unit_pemilik_id: string; nilai_alokasi: string; termin_alokasi: Record<string, string>; ada_sampel: boolean | null; jenis_bukti_hasil: string | null; nama_job: string; kategori_job: string; ros: AllocationRo[] };
 type ProjectInfoForm = {
   nama_proyek: string;
@@ -68,12 +68,12 @@ function readAllocationDrafts(projectId: string, userId: string): AllocationDraf
   }
 }
 const categoryOptions: Option[] = kategoriJobOptions.map((item) => ({ value: item.value, label: item.label }));
-function newRo(ownerUnitId = ""): AllocationRo {
-  return { key: createClientId(), mak_id: "", plafon: "", unit_penanggung_jawab_id: ownerUnitId, unit_kolaborasi_ids: [] };
+function newRo(): AllocationRo {
+  return { key: createClientId(), mak_id: "", plafon: "" };
 }
 
 function newJob(ownerUnitId = "", terms: Array<{ key: string }> = []): AllocationJob {
-  return { key: createClientId(), job_proyek_id: "", unit_pemilik_id: ownerUnitId, nilai_alokasi: "", termin_alokasi: Object.fromEntries(terms.map((term) => [term.key, ""])), ada_sampel: null, jenis_bukti_hasil: null, nama_job: "", kategori_job: "", ros: [newRo(ownerUnitId)] };
+  return { key: createClientId(), job_proyek_id: "", unit_pemilik_id: ownerUnitId, nilai_alokasi: "", termin_alokasi: Object.fromEntries(terms.map((term) => [term.key, ""])), ada_sampel: null, jenis_bukti_hasil: null, nama_job: "", kategori_job: "", ros: [newRo()] };
 }
 
 function projectInfoFrom(project: ProjectDetail): ProjectInfoForm {
@@ -167,7 +167,10 @@ export function ProjectDpmAllocationSection({
   const jobTotals = (project.ro_list ?? []).reduce((sum, ro) => sum + Number(ro.plafon ?? 0), 0);
   const allSubmitted = participants.length > 0 && participants.every((unit) => Boolean(unit.alokasi_dikirim_pada));
   const currentUnitTotal = jobs.reduce((sum, job) => sum + job.ros.reduce((jobSum, ro) => jobSum + (Number(ro.plafon) || 0), 0), 0);
-  const otherUnitsTotal = (project.ro_list ?? []).filter((ro) => ro.id_unit_koordinator !== targetUnitId).reduce((sum, ro) => sum + Number(ro.plafon ?? 0), 0);
+  const ownerByJobId = new Map(existingJobs.map((job) => [job.id, job.unit_pemilik_id]));
+  const otherUnitsTotal = (project.ro_list ?? [])
+    .filter((ro) => (ro.job_proyek_id ? ownerByJobId.get(ro.job_proyek_id) ?? ro.id_unit_koordinator : ro.id_unit_koordinator) !== targetUnitId)
+    .reduce((sum, ro) => sum + Number(ro.plafon ?? 0), 0);
   const plannedDirectCost = targetUnitId ? otherUnitsTotal + currentUnitTotal : jobTotals;
   const contractAmount = Number(projectInfo.nilai_kontrak) || 0;
   const contractRate = projectInfo.mata_uang_kontrak === "USD" ? Number(projectInfo.kurs_kontrak) || 0 : 1;
@@ -225,7 +228,7 @@ export function ProjectDpmAllocationSection({
       const detailsValid = !isOwnedHere || (Boolean(job.nama_job.trim() && job.kategori_job) && job.ros.length > 0 && jobWorkflowIsComplete(job.kategori_job, job.ada_sampel, job.jenis_bukti_hasil));
       return jobIdentityValid
         && detailsValid
-        && (!isOwnedHere || job.ros.every((ro) => Boolean(ro.mak_id) && Number(ro.plafon) > 0 && participantIds.has(ro.unit_penanggung_jawab_id)));
+        && (!isOwnedHere || job.ros.every((ro) => Boolean(ro.mak_id) && Number(ro.plafon) > 0));
     })
     && addedCollaboratorIds.every((unitId) => jobs.some((job) => job.unit_pemilik_id === unitId))
     && (!isLeadUnit || (projectInfoValid && totalJobAllocation === contractValue && jobTermAllocationsValid && participantsAsOptions.every((option) => jobs.some((job) => job.unit_pemilik_id === option.value))));
@@ -253,7 +256,6 @@ export function ProjectDpmAllocationSection({
           const roLabel = `${jobLabel}, RO ${String(roIndex + 1).padStart(2, "0")}`;
           if (!ro.mak_id) issues.push(`${roLabel}: pilih MAK.`);
           if (Number(ro.plafon) <= 0) issues.push(`${roLabel}: isi plafon lebih dari Rp 0.`);
-          if (!participantIds.has(ro.unit_penanggung_jawab_id)) issues.push(`${roLabel}: pilih DPM penanggung jawab dari unit yang terlibat.`);
         });
       }
     });
@@ -317,8 +319,8 @@ export function ProjectDpmAllocationSection({
     const nextProjectInfo = projectInfoFrom(project);
     const isLead = participant?.peran?.toUpperCase() === "PENGUSUL";
     const rows: AllocationJob[] = existingJobs.flatMap((job) => {
-      const ownedRos = (job.ro_list ?? []).filter((ro) => ro.id_unit_koordinator === unitId);
-      const legacyOwners = [...new Set((job.ro_list ?? []).map((ro) => ro.id_unit_koordinator))];
+      const jobRos = job.ro_list ?? [];
+      const legacyOwners = [...new Set(jobRos.map((ro) => ro.id_unit_koordinator))];
       const ownerId = job.unit_pemilik_id ?? (legacyOwners.length === 1 ? legacyOwners[0] : "");
       if (isLead ? false : ownerId !== unitId) return [];
       return [{
@@ -335,14 +337,12 @@ export function ProjectDpmAllocationSection({
           const allocation = (job.termin_alokasi_list ?? []).find((item) => Number(item.nomor_termin) === index + 1);
           return [term.key, allocation ? String(allocation.nilai_alokasi) : ""];
         })),
-        ros: ownedRos.map((ro) => ({
+        // RO ownership is inherited from this Job. Include every RO on the Job,
+        // even if legacy rows still carry a different coordinator value.
+        ros: jobRos.map((ro) => ({
           key: createClientId(),
           mak_id: ro.mak_id ?? "",
           plafon: String(ro.plafon ?? ""),
-          unit_penanggung_jawab_id: ro.unit_penanggung_jawab_id && participantIds.has(ro.unit_penanggung_jawab_id)
-            ? ro.unit_penanggung_jawab_id
-            : unitId,
-          unit_kolaborasi_ids: ro.unit_kolaborasi_ids ?? [],
         })),
       }];
     });
@@ -439,10 +439,7 @@ export function ProjectDpmAllocationSection({
         ...(job.unit_pemilik_id === targetUnitId ? { nama_job: job.nama_job.trim(), kategori_job: job.kategori_job, ada_sampel: job.ada_sampel, jenis_bukti_hasil: job.jenis_bukti_hasil } : {}),
         ro_list: job.unit_pemilik_id === targetUnitId ? job.ros.map((ro) => ({
           mak_id: ro.mak_id,
-          id_unit_koordinator: targetUnitId,
           plafon: Number(ro.plafon),
-          unit_penanggung_jawab_id: ro.unit_penanggung_jawab_id,
-          unit_kolaborasi_ids: ro.unit_kolaborasi_ids,
         })) : [],
       }));
       return requestHrisApi(`/api/proyek/${project.id}/alokasi-unit`, { method: "PUT", body: JSON.stringify({ ...(isAdmin ? { unit_kerja_id: targetUnitId } : {}), ...(isLeadUnit ? { unit_kolaborasi_ids: addedCollaboratorIds } : {}), job_list }) });
@@ -465,7 +462,7 @@ export function ProjectDpmAllocationSection({
         method: "POST",
       });
     },
-    successMessage: "Proyek dikirim ke pemeriksaan Koordinator Layanan.",
+    successMessage: "Proyek dikirim ke verifikasi RO Teknis.",
     invalidateKeys: [["api", "masterProyek"]],
     onSuccess: onChanged,
   });
@@ -505,14 +502,10 @@ export function ProjectDpmAllocationSection({
   }
 
   function changeJobOwner(key: string, unitId: string) {
-    setJobs((current) => current.map((job) => job.key !== key ? job : {
-      ...job,
-      unit_pemilik_id: unitId,
-      ros: job.ros.map((ro) => ({ ...ro, unit_penanggung_jawab_id: unitId })),
-    }));
+    setJobs((current) => current.map((job) => job.key === key ? { ...job, unit_pemilik_id: unitId } : job));
   }
 
-  function updateRo(jobKey: string, roKey: string, field: keyof AllocationRo, value: string) {
+  function updateRo(jobKey: string, roKey: string, field: "mak_id" | "plafon", value: string) {
     setJobs((current) => current.map((job) => job.key === jobKey ? { ...job, ros: job.ros.map((ro) => ro.key === roKey ? { ...ro, [field]: value } : ro) } : job));
   }
 
@@ -529,25 +522,7 @@ export function ProjectDpmAllocationSection({
   }
 
   function addRo(jobKey: string) {
-    setJobs((current) => current.map((job) => job.key === jobKey ? { ...job, ros: [...job.ros, newRo(job.unit_pemilik_id)] } : job));
-  }
-
-  function addRoCollaborator(jobKey: string, roKey: string, unitId: string) {
-    if (!unitId) return;
-    setJobs((current) => current.map((job) => job.key !== jobKey ? job : {
-      ...job,
-      ros: job.ros.map((ro) => ro.key !== roKey || ro.unit_kolaborasi_ids.includes(unitId) ? ro : { ...ro, unit_kolaborasi_ids: [...ro.unit_kolaborasi_ids, unitId] }),
-    }));
-  }
-
-  function removeRoCollaborator(jobKey: string, roKey: string, unitId: string) {
-    setJobs((current) => current.map((job) => job.key !== jobKey ? job : {
-      ...job,
-      ros: job.ros.map((ro) => ro.key !== roKey ? ro : {
-        ...ro,
-        unit_kolaborasi_ids: ro.unit_kolaborasi_ids.filter((id) => id !== unitId),
-      }),
-    }));
+    setJobs((current) => current.map((job) => job.key === jobKey ? { ...job, ros: [...job.ros, newRo()] } : job));
   }
 
   function addProjectCollaborator(unitId: string) {
@@ -557,21 +532,12 @@ export function ProjectDpmAllocationSection({
 
   function removeProjectCollaborator(unitId: string) {
     setAddedCollaboratorIds((current) => current.filter((id) => id !== unitId));
-    setJobs((current) => current.map((job) => ({
-      ...job,
-      ros: job.ros.map((ro) => ({
-        ...ro,
-        unit_kolaborasi_ids: ro.unit_kolaborasi_ids.filter((id) => id !== unitId),
-        unit_penanggung_jawab_id: ro.unit_penanggung_jawab_id === unitId ? targetUnitId : ro.unit_penanggung_jawab_id,
-      })),
-    })));
   }
 
   function submitAllocation() {
     setError("");
     if (!targetUnitId || !jobs.length) return setError("Pilih unit DPM dan tambahkan minimal satu Job.");
     if (jobs.some((job) => job.unit_pemilik_id === targetUnitId && (!job.ros.length || job.ros.some((ro) => !ro.mak_id || Number(ro.plafon) <= 0)))) return setError("Setiap RO pada Job DPM ini harus memiliki MAK dan plafon lebih dari nol.");
-    if (jobs.some((job) => job.unit_pemilik_id === targetUnitId && job.ros.some((ro) => !participantIds.has(ro.unit_penanggung_jawab_id)))) return setError("Pilih DPM penanggung jawab RO dari unit yang terlibat dalam proyek.");
     if (jobs.some((job) => !job.job_proyek_id && !job.nomor_job_reservasi_id)) return setError("Tunggu sampai nomor Job otomatis selesai disiapkan.");
     if (jobs.some((job) => !job.unit_pemilik_id || !participantIds.has(job.unit_pemilik_id))) return setError("Pilih DPM pemilik untuk setiap Job.");
     if (jobs.some((job) => job.unit_pemilik_id === targetUnitId && (!job.nama_job.trim() || !job.kategori_job || !job.ros.length))) return setError("Lengkapi nama, kategori, dan minimal satu RO untuk setiap Job milik unit ini.");
@@ -671,6 +637,7 @@ export function ProjectDpmAllocationSection({
                             <div className="min-w-0">
                               <p className="text-sm font-semibold">{job.nomor_job}</p>
                               <p className="mt-0.5 text-sm text-muted-foreground">{job.nama_job || "Nama Job belum diisi"}</p>
+                              {job.unit_pemilik?.nama_unit && <p className="mt-1 text-xs text-muted-foreground">DPM pemilik Job dan RO: {job.unit_pemilik.nama_unit}</p>}
                             </div>
                             {job.kategori_job && <span className="rounded-full bg-muted px-2 py-1 text-xs text-muted-foreground">{categoryOptions.find((item) => item.value === job.kategori_job)?.label ?? job.kategori_job}</span>}
                           </div>
@@ -686,14 +653,9 @@ export function ProjectDpmAllocationSection({
                               {jobRos.map((ro) => {
                                 const mak = ro.mak ?? maks.find((row) => row.id === ro.mak_id);
                                 const makLabel = [mak?.kode_mak, mak?.nama_mak].filter(Boolean).join(" - ") || "MAK belum tersedia";
-                                const responsibleUnit = participants.find((participant) => participant.id === ro.unit_penanggung_jawab_id);
-                                const collaborators = (ro.unit_kolaborasi_ids ?? []).map((id) => participants.find((participant) => participant.id === id)?.nama_unit).filter(Boolean);
                                 return (
                                   <div key={ro.id} className="grid gap-1 px-3 py-2 text-sm sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-3">
-                                    <div className="min-w-0">
-                                      <p className="truncate font-medium">{makLabel}</p>
-                                      <p className="text-xs text-muted-foreground">{responsibleUnit?.nama_unit ? `DPM penanggung jawab: ${responsibleUnit.nama_unit}` : ro.pj ? `Penanggung jawab: ${ro.pj}` : "Penanggung jawab belum diisi"}{collaborators.length > 0 ? ` | Kolaborasi: ${collaborators.join(", ")}` : ""}</p>
-                                    </div>
+                                    <p className="truncate font-medium">{makLabel}</p>
                                     <p className="font-medium tabular-nums sm:text-right">{formatRupiah(Number(ro.plafon ?? 0))}</p>
                                   </div>
                                 );
@@ -964,11 +926,6 @@ export function ProjectDpmAllocationSection({
                   onOutputChange={(value) => updateJob(job.key, "jenis_bukti_hasil", value ?? "")}
                 />
                 {job.ros.map((ro, roIndex) => {
-                const collaborators = participantsAsOptions.filter((option, optionIndex, options) =>
-                  option.value !== targetUnitId &&
-                  !ro.unit_kolaborasi_ids.includes(option.value) &&
-                  options.findIndex((candidate) => candidate.value === option.value) === optionIndex,
-                );
                 return <div key={ro.key} className="space-y-3 rounded-md bg-muted/20 p-3">
                   <div className="flex items-center justify-between"><p className="text-sm font-medium">Alokasi RO {String(roIndex + 1).padStart(2, "0")}</p>{job.ros.length > 1 && <Button type="button" variant="ghost" size="sm" onClick={() => setJobs((current) => current.map((item) => item.key === job.key ? { ...item, ros: item.ros.filter((row) => row.key !== ro.key) } : item))}><Trash2 size={13} /> Hapus RO</Button>}</div>
                   <div className="grid gap-3 sm:grid-cols-2">
@@ -985,28 +942,6 @@ export function ProjectDpmAllocationSection({
                       )}
                     </label>
                     <label className="grid gap-1.5 text-sm font-medium"><span className={Number(ro.plafon) <= 0 ? "text-rose-800" : undefined}>Plafon RO *</span><MoneyInput aria-label="Plafon RO" aria-invalid={Number(ro.plafon) <= 0} value={ro.plafon} onValueChange={(value) => updateRo(job.key, ro.key, "plafon", value)} /></label>
-                    <label className="grid gap-1.5 text-sm font-medium"><span className={!participantIds.has(ro.unit_penanggung_jawab_id) ? "text-rose-800" : undefined}>DPM penanggung jawab RO *</span><FilterCombobox options={participantsAsOptions} value={ro.unit_penanggung_jawab_id} onValueChange={(value) => updateRo(job.key, ro.key, "unit_penanggung_jawab_id", value)} label="Pilih DPM penanggung jawab" invalid={!participantIds.has(ro.unit_penanggung_jawab_id)} /></label>
-                    <div className="grid gap-1.5 text-sm font-medium">
-                      <span>Unit kolaborasi RO</span>
-                      <FilterCombobox
-                        options={collaborators}
-                        value=""
-                        onValueChange={(value) => addRoCollaborator(job.key, ro.key, value)}
-                        label="Pilih DPM yang sudah ditambahkan"
-                      />
-                      <p className="text-xs text-muted-foreground">Hanya DPM yang sudah terlibat di proyek yang dapat dipilih.</p>
-                      {ro.unit_kolaborasi_ids.length > 0 && <div className="flex flex-wrap gap-1.5">
-                        {ro.unit_kolaborasi_ids.map((id) => {
-                          const label = participantsAsOptions.find((option) => option.value === id)?.label ?? units.find((unit) => unit.id === id)?.nama_unit ?? id;
-                          return <span key={id} className="inline-flex max-w-full items-center gap-1 rounded-full border bg-background px-2 py-1 text-xs text-muted-foreground">
-                            <span className="max-w-[min(24rem,65vw)] truncate">{label}</span>
-                            <Button type="button" variant="ghost" size="sm" aria-label={`Hapus unit kolaborasi ${label}`} title={`Hapus ${label}`} className="h-5 w-5 shrink-0 p-0 text-muted-foreground hover:text-destructive" onClick={() => removeRoCollaborator(job.key, ro.key, id)}>
-                              <Trash2 size={12} />
-                            </Button>
-                          </span>;
-                        })}
-                      </div>}
-                    </div>
                   </div>
                 </div>;
                 })}

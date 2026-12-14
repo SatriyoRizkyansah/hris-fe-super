@@ -19,10 +19,10 @@ export function ProjectApprovalSection({ project, status, workflowVersion, isLay
   onRevision: () => void;
 }) {
   const steps = workflowVersion >= 3
-    ? ["Inisiasi PILT", "Alokasi Job/RO DPM", "Pemeriksaan Koordinator Layanan", "Rapat dan unggah notulen", "Validasi Bagian Umum", "Persetujuan Pimpinan", "Pelaksanaan dan BAST"]
+    ? ["Inisiasi PILT", "Alokasi Job/RO DPM", "Verifikasi RO Teknis", "Rapat dan unggah notulen", "Validasi Bagian Umum", "Persetujuan Pimpinan", "Berjalan", "Pelaksanaan dan BAST"]
     : workflowVersion >= 2
-    ? ["Pengajuan proyek", "Pemeriksaan Koordinator Layanan", "Rapat dan unggah notulen", "Validasi Bagian Umum", "Persetujuan Pimpinan", "Pelaksanaan dan BAST"]
-    : ["Pengajuan proyek", "Validasi Bagian Umum", "Unggah notulen", "Persetujuan Pimpinan", "Pelaksanaan dan BAST"];
+    ? ["Pengajuan proyek", "Verifikasi RO Teknis", "Rapat dan unggah notulen", "Validasi Bagian Umum", "Persetujuan Pimpinan", "Berjalan", "Pelaksanaan dan BAST"]
+    : ["Pengajuan proyek", "Validasi Bagian Umum", "Unggah notulen", "Persetujuan Pimpinan", "Berjalan", "Pelaksanaan dan BAST"];
   const currentIndex = workflowVersion >= 3
     ? status === "MENUNGGU_ALOKASI_DPM" ? 1
       : status === "MENUNGGU_VALIDASI_LAYANAN" || status === "PERLU_REVISI_LAYANAN" ? 2
@@ -30,19 +30,19 @@ export function ProjectApprovalSection({ project, status, workflowVersion, isLay
       : status === "MENUNGGU_VALIDASI_UMUM" || status === "PERLU_REVISI_UMUM" ? 4
       : status === "MENUNGGU_VALIDASI_PIMPINAN" || status === "PERLU_REVISI_PIMPINAN" ? 5
       : status === "DISETUJUI_PIMPINAN" ? 6
-      : status === "SELESAI" ? 7 : 0
+      : status === "SELESAI" ? 8 : 0
     : workflowVersion >= 2
     ? status === "MENUNGGU_VALIDASI_LAYANAN" || status === "PERLU_REVISI_LAYANAN" ? 1
       : status === "MENUNGGU_NOTULEN" ? 2
       : status === "MENUNGGU_VALIDASI_UMUM" || status === "PERLU_REVISI_UMUM" ? 3
       : status === "MENUNGGU_VALIDASI_PIMPINAN" || status === "PERLU_REVISI_PIMPINAN" ? 4
       : status === "DISETUJUI_PIMPINAN" ? 5
-      : status === "SELESAI" ? 6 : 0
+      : status === "SELESAI" ? 7 : 0
     : status === "MENUNGGU_VALIDASI_UMUM" || status === "PERLU_REVISI_UMUM" ? 1
       : status === "MENUNGGU_NOTULEN" ? 2
       : status === "MENUNGGU_VALIDASI_PIMPINAN" || status === "PERLU_REVISI_PIMPINAN" ? 3
       : status === "DISETUJUI_PIMPINAN" ? 4
-      : status === "SELESAI" ? 5 : 0;
+      : status === "SELESAI" ? 6 : 0;
   const rejected = status.startsWith("DITOLAK");
 
   return (
@@ -83,8 +83,8 @@ export function ProjectApprovalSection({ project, status, workflowVersion, isLay
           })}
         </ol>
         {rejected && <p className="mt-4 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">Pengajuan ditolak. Silakan periksa catatan validasi.</p>}
-        {isRevisionPending && <p className="mt-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">Pengajuan perlu diperbaiki oleh pemilik proyek sebelum masuk kembali ke pemeriksaan Koordinator Layanan.</p>}
-        {status === "DISETUJUI_PIMPINAN" && <p className="mt-4 rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Proyek berjalan dan RO aktif setelah disetujui Pimpinan.</p>}
+        {isRevisionPending && <p className="mt-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">Pengajuan perlu diperbaiki oleh pemilik proyek sebelum masuk kembali ke verifikasi RO Teknis.</p>}
+        {status === "DISETUJUI_PIMPINAN" && <p className="mt-4 rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Status proyek: Berjalan. RO aktif setelah disetujui Pimpinan.</p>}
         {status === "SELESAI" && <p className="mt-4 rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Proyek telah dinyatakan selesai setelah pemilik proyek mengunggah BAST{project.selesai_pada ? ` pada ${formatDate(project.selesai_pada)}` : ""}.</p>}
         <p className="mt-4 text-xs text-muted-foreground">Setelah proyek disetujui, Billing menerbitkan invoice dan Bendahara mencatat pembayaran setelah dana masuk.</p>
       </div>
@@ -95,7 +95,7 @@ export function ProjectApprovalSection({ project, status, workflowVersion, isLay
             {project.riwayat_revisi.map((revision) => (
               <li key={revision.id} className="rounded-lg border bg-muted/20 p-3 text-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-medium">Revisi {revision.nomor_revisi} · {revision.tahap === "LAYANAN" ? "Koordinator Layanan" : revision.tahap === "UMUM" ? "Bagian Umum" : "Pimpinan"}</span>
+                  <span className="font-medium">Revisi {revision.nomor_revisi} · {revision.tahap === "LAYANAN" ? "Verifikator RO Teknis" : revision.tahap === "UMUM" ? "Bagian Umum" : "Pimpinan"}</span>
                   <span className="text-xs text-muted-foreground">Diminta {formatDate(revision.diminta_pada)}</span>
                 </div>
                 <p className="mt-1 whitespace-pre-wrap text-muted-foreground">{revision.alasan}</p>

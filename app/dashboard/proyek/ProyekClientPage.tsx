@@ -35,16 +35,16 @@ type ProjectLocalDraft = { id: string; savedAt: string; form: ProjectForm; jobs?
 const DRAFTS_STORAGE_KEY = "lemigas:proyek:drafts:v1";
 const PROJECT_STATUS_FILTERS = [
   { label: "Menunggu alokasi Job/RO DPM", value: "MENUNGGU_ALOKASI_DPM" },
-  { label: "Menunggu pemeriksaan Koordinator Layanan", value: "MENUNGGU_VALIDASI_LAYANAN" },
+  { label: "Menunggu verifikasi RO Teknis", value: "MENUNGGU_VALIDASI_LAYANAN" },
   { label: "Menunggu notulen", value: "MENUNGGU_NOTULEN" },
   { label: "Menunggu validasi Bagian Umum", value: "MENUNGGU_VALIDASI_UMUM" },
   { label: "Menunggu persetujuan Pimpinan", value: "MENUNGGU_VALIDASI_PIMPINAN" },
-  { label: "Perlu revisi Koordinator Layanan", value: "PERLU_REVISI_LAYANAN" },
+  { label: "Perlu revisi Verifikator RO Teknis", value: "PERLU_REVISI_LAYANAN" },
   { label: "Perlu revisi Bagian Umum", value: "PERLU_REVISI_UMUM" },
   { label: "Perlu revisi Pimpinan", value: "PERLU_REVISI_PIMPINAN" },
   { label: "Berjalan · Disetujui Pimpinan", value: "DISETUJUI_PIMPINAN" },
   { label: "Selesai", value: "SELESAI" },
-  { label: "Ditolak Koordinator Layanan", value: "DITOLAK_LAYANAN" },
+  { label: "Ditolak Verifikator RO Teknis", value: "DITOLAK_LAYANAN" },
   { label: "Ditolak Bagian Umum", value: "DITOLAK_UMUM" },
   { label: "Ditolak Pimpinan", value: "DITOLAK_PIMPINAN" },
 ];
@@ -67,18 +67,16 @@ const blankForm = (): ProjectForm => ({
   total_direct_cost: "",
   total_margin: "",
 });
-const blankRo = (unitId = ""): RoDraft => ({
+const blankRo = (): RoDraft => ({
   key: createClientId(),
   mak_id: "",
-  id_unit_koordinator: unitId,
   plafon: 0,
   plafonText: "",
   detailMode: "later",
   no_kontrak: "",
   pj: "",
-  unit_kolaborasi_ids: [],
 });
-const blankJob = (unitId = ""): JobDraft => ({ key: createClientId(), nama_job: "", kategori_job: "", ada_sampel: null, jenis_bukti_hasil: null, ros: [blankRo(unitId)] });
+const blankJob = (unitId = ""): JobDraft => ({ key: createClientId(), unit_pemilik_id: unitId, nama_job: "", kategori_job: "", ada_sampel: null, jenis_bukti_hasil: null, ros: [blankRo()] });
 const blankTermin = (persentase = ""): TerminDraft => ({ key: createClientId(), nomor_termin: 1, persentase: Number(persentase) || 0, persentaseText: persentase });
 
 function restoreJobDrafts(draft: ProjectLocalDraft, defaultUnitId: string): JobDraft[] {
@@ -88,9 +86,10 @@ function restoreJobDrafts(draft: ProjectLocalDraft, defaultUnitId: string): JobD
       key: job.key || createClientId(),
       nama_job: job.nama_job ?? "",
       kategori_job: job.kategori_job ?? "",
+      unit_pemilik_id: job.unit_pemilik_id ?? (job.ros?.[0] as (RoDraft & { id_unit_koordinator?: string }) | undefined)?.id_unit_koordinator ?? defaultUnitId,
       ada_sampel: typeof job.ada_sampel === "boolean" ? job.ada_sampel : null,
       jenis_bukti_hasil: job.jenis_bukti_hasil ?? null,
-      ros: job.ros.map((row) => ({ ...blankRo(defaultUnitId), ...row, key: row.key || createClientId() })),
+      ros: job.ros.map((row) => ({ ...blankRo(), ...row, key: row.key || createClientId() })),
     }));
   }
 
@@ -100,7 +99,7 @@ function restoreJobDrafts(draft: ProjectLocalDraft, defaultUnitId: string): JobD
     const groupKey = nomorJob || `__legacy_blank_${index}`;
     const { nomor_job: _legacyNumber, ...roFields } = legacyRow;
     const existing = grouped.get(groupKey);
-    const row = { ...blankRo(defaultUnitId), ...roFields, key: legacyRow.key || createClientId() };
+    const row = { ...blankRo(), ...roFields, key: legacyRow.key || createClientId() };
     if (existing) existing.ros.push(row);
     else grouped.set(groupKey, { key: createClientId(), nama_job: "", kategori_job: "", ada_sampel: null, jenis_bukti_hasil: null, ros: [row] });
   });
@@ -253,7 +252,7 @@ export default function ProyekClientPage() {
   const makNameById = Object.fromEntries(makOptions.map((option) => [option.id, String(option.nama_mak ?? "")]));
   const unitComboboxOptions = unitOptions.map((option) => ({ value: option.id, label: [option.kode_unit, option.nama_unit].filter(Boolean).join(" — ") }));
   const projectUnitIds = [...new Set([unitPengusulId, ...unitKolaborasiIds].filter(Boolean))];
-  const roUnitComboboxOptions = unitComboboxOptions.filter((option) => projectUnitIds.includes(option.value));
+  const projectUnitComboboxOptions = unitComboboxOptions.filter((option) => projectUnitIds.includes(option.value));
   const availableCollaboratorOptions = unitComboboxOptions.filter((option) => option.value !== unitPengusulId && !unitKolaborasiIds.includes(option.value));
 
   const validation = use_mutation({
@@ -267,7 +266,7 @@ export default function ProyekClientPage() {
       });
     },
     successMessage: (_response, variables) => {
-      const stageLabel = variables.stage === "layanan" ? "Koordinator Layanan" : variables.stage === "umum" ? "Bagian Umum" : "Pimpinan";
+      const stageLabel = variables.stage === "layanan" ? "Verifikator RO Teknis" : variables.stage === "umum" ? "Bagian Umum" : "Pimpinan";
       if (variables.revision) return `Permintaan revisi proyek berhasil dikirim ke ${stageLabel}.`;
       return variables.approved ? `Proyek berhasil disetujui pada tahap ${stageLabel}.` : `Pengajuan proyek berhasil ditolak pada tahap ${stageLabel}.`;
     },
@@ -343,15 +342,6 @@ export default function ProyekClientPage() {
   const roRows = jobs.flatMap((job) => job.ros);
   const roTotal = roRows.reduce((total, row) => total + (Number(row.plafonText) || 0), 0);
   const termsTotal = terms.reduce((total, term) => total + (Number(term.persentaseText) || 0), 0);
-  const assignedRoUnitIds = new Set(
-    roRows
-      .flatMap((row) => [row.id_unit_koordinator, ...(row.unit_kolaborasi_ids ?? [])])
-      .map(normalizeUnitId)
-      .filter(Boolean),
-  );
-  // Unit pengusul may coordinate the project without owning an RO; only project collaborators must be assigned to an RO.
-  const unassignedCollaboratorIds = unitKolaborasiIds.filter((unitId) => !assignedRoUnitIds.has(normalizeUnitId(unitId)));
-  const collaborationAssigned = unassignedCollaboratorIds.length === 0;
   const allocationsValid =
     jobs.length > 0 &&
     jobs.every(
@@ -359,14 +349,14 @@ export default function ProyekClientPage() {
         job.nama_job.trim() &&
         job.kategori_job &&
         jobWorkflowIsComplete(job.kategori_job, job.ada_sampel, job.jenis_bukti_hasil) &&
+        Boolean(job.unit_pemilik_id) &&
+        projectUnitIds.some((unitId) => normalizeUnitId(unitId) === normalizeUnitId(job.unit_pemilik_id)) &&
         job.nomor_job &&
         (job.id || job.nomor_job_reservasi_id) &&
         job.ros.length > 0 &&
         job.ros.every(
           (row) =>
             row.mak_id &&
-            projectUnitIds.some((unitId) => normalizeUnitId(unitId) === normalizeUnitId(row.id_unit_koordinator)) &&
-            (row.unit_kolaborasi_ids ?? []).every((unitId) => projectUnitIds.some((projectUnitId) => normalizeUnitId(projectUnitId) === normalizeUnitId(unitId)) && normalizeUnitId(unitId) !== normalizeUnitId(row.id_unit_koordinator)) &&
             Number(row.plafonText) > 0 &&
             (row.detailMode === "later" || row.pj.trim()),
         ),
@@ -412,9 +402,8 @@ export default function ProyekClientPage() {
               row.plafonText.trim() ||
               row.pj.trim() ||
               row.no_kontrak.trim() ||
-              row.unit_kolaborasi_ids?.length ||
               row.detailMode === "detail" ||
-              normalizeUnitId(row.id_unit_koordinator) !== normalizeUnitId(unitPengusulId),
+              Boolean(job.unit_pemilik_id && normalizeUnitId(job.unit_pemilik_id) !== normalizeUnitId(unitPengusulId)),
             ),
           ),
       );
@@ -468,15 +457,7 @@ export default function ProyekClientPage() {
     setJobs((currentJobs) =>
       currentJobs.map((job) => ({
         ...job,
-        ros: job.ros.map((row) =>
-          row.key === key
-            ? {
-                ...row,
-                [field]: value,
-                ...(field === "id_unit_koordinator" ? { unit_kolaborasi_ids: (row.unit_kolaborasi_ids ?? []).filter((unitId) => unitId !== value) } : {}),
-              }
-            : row,
-        ),
+        ros: job.ros.map((row) => row.key === key ? { ...row, [field]: value } : row),
       })),
     );
   }
@@ -508,7 +489,7 @@ export default function ProyekClientPage() {
     setJobs((currentJobs) => currentJobs.filter((job) => job.key !== key));
   }
   function addRo(jobKey: string) {
-    setJobs((currentJobs) => currentJobs.map((job) => (job.key === jobKey ? { ...job, ros: [...job.ros, blankRo(unitPengusulId)] } : job)));
+    setJobs((currentJobs) => currentJobs.map((job) => (job.key === jobKey ? { ...job, ros: [...job.ros, blankRo()] } : job)));
   }
   function removeRo(key: string) {
     setJobs((currentJobs) => currentJobs.map((job) => (job.ros.length > 1 ? { ...job, ros: job.ros.filter((row) => row.key !== key) } : job)));
@@ -520,35 +501,7 @@ export default function ProyekClientPage() {
   function removeCollaborator(unitId: string) {
     setUnitKolaborasiIds((ids) => ids.filter((id) => id !== unitId));
     setJobs((currentJobs) =>
-      currentJobs.map((job) => ({
-        ...job,
-        ros: job.ros.map((row) => ({
-          ...row,
-          ...(row.id_unit_koordinator === unitId ? { id_unit_koordinator: unitPengusulId } : {}),
-          unit_kolaborasi_ids: (row.unit_kolaborasi_ids ?? []).filter((id) => id !== unitId),
-        })),
-      })),
-    );
-  }
-  function addRoCollaborator(roKey: string, unitId: string) {
-    if (!unitId) return;
-    setJobs((currentJobs) =>
-      currentJobs.map((job) => ({
-        ...job,
-        ros: job.ros.map((row) => {
-          if (row.key !== roKey || normalizeUnitId(row.id_unit_koordinator) === normalizeUnitId(unitId)) return row;
-          const currentIds = row.unit_kolaborasi_ids ?? [];
-          return currentIds.some((id) => normalizeUnitId(id) === normalizeUnitId(unitId)) ? row : { ...row, unit_kolaborasi_ids: [...currentIds, unitId] };
-        }),
-      })),
-    );
-  }
-  function removeRoCollaborator(roKey: string, unitId: string) {
-    setJobs((currentJobs) =>
-      currentJobs.map((job) => ({
-        ...job,
-        ros: job.ros.map((row) => (row.key === roKey ? { ...row, unit_kolaborasi_ids: (row.unit_kolaborasi_ids ?? []).filter((id) => id !== unitId) } : row)),
-      })),
+      currentJobs.map((job) => job.unit_pemilik_id === unitId ? { ...job, unit_pemilik_id: unitPengusulId } : job),
     );
   }
   function changeLeadUnit(unitId: string) {
@@ -556,15 +509,10 @@ export default function ProyekClientPage() {
     setUnitPengusulId(unitId);
     setUnitKolaborasiIds((ids) => {
       const next = ids.filter((id) => id !== unitId);
-      if (previousLeadId && previousLeadId !== unitId && roRows.some((row) => row.id_unit_koordinator === previousLeadId) && !next.includes(previousLeadId)) next.push(previousLeadId);
+      if (previousLeadId && previousLeadId !== unitId && jobs.some((job) => job.unit_pemilik_id === previousLeadId) && !next.includes(previousLeadId)) next.push(previousLeadId);
       return next;
     });
-    setJobs((currentJobs) =>
-      currentJobs.map((job) => ({
-        ...job,
-        ros: job.ros.map((row) => (!row.id_unit_koordinator ? { ...row, id_unit_koordinator: unitId } : row)),
-      })),
-    );
+    setJobs((currentJobs) => currentJobs.map((job) => job.unit_pemilik_id ? job : { ...job, unit_pemilik_id: unitId }));
   }
   function updateTerm(key: string, value: string) {
     setTerms((rows) => rows.map((row) => (row.key === key ? { ...row, persentaseText: value } : row)));
@@ -864,7 +812,7 @@ export default function ProyekClientPage() {
         }}
         title={
           String(validationProject?.status_proyek) === "MENUNGGU_VALIDASI_LAYANAN"
-            ? "Pemeriksaan Koordinator Layanan"
+            ? "Verifikasi RO Teknis"
             : String(validationProject?.status_proyek) === "MENUNGGU_VALIDASI_UMUM"
               ? "Validasi Bagian Umum"
               : "Validasi Pengajuan Proyek"
@@ -978,8 +926,6 @@ export default function ProyekClientPage() {
         availableCollaboratorOptions={availableCollaboratorOptions}
         addCollaborator={addCollaborator}
         unitKolaborasiIds={unitKolaborasiIds}
-        assignedRoUnitIds={assignedRoUnitIds}
-        normalizeUnitId={normalizeUnitId}
         removeCollaborator={removeCollaborator}
         numeric={numeric}
         contractOk={contractOk}
@@ -990,9 +936,7 @@ export default function ProyekClientPage() {
         updateRo={updateRo}
         addRo={addRo}
         removeRo={removeRo}
-        addRoCollaborator={addRoCollaborator}
-        removeRoCollaborator={removeRoCollaborator}
-        roUnitComboboxOptions={roUnitComboboxOptions}
+        projectUnitComboboxOptions={projectUnitComboboxOptions}
         makComboboxOptions={makComboboxOptions}
         makNameById={makNameById}
         roTotal={roTotal}

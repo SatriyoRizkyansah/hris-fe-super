@@ -29,7 +29,7 @@ export function ProjectDetailActionDialogs({ project, workflow, setWorkflow, app
       <Dialog open={workflow !== null} onOpenChange={(value) => !value && setWorkflow(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{workflow === "notulen" ? "Unggah Notulen" : workflow === "bast" ? "Unggah BAST dan Selesaikan Proyek" : `Validasi ${workflow === "layanan" ? "Koordinator Layanan" : workflow === "umum" ? "Bagian Umum" : "Pimpinan"}`}</DialogTitle>
+            <DialogTitle>{workflow === "notulen" ? "Unggah Notulen" : workflow === "bast" ? "Unggah BAST dan Selesaikan Proyek" : `Validasi ${workflow === "layanan" ? "RO Teknis" : workflow === "umum" ? "Bagian Umum" : "Pimpinan"}`}</DialogTitle>
             <DialogDescription>{workflow === "notulen" ? "Unggah PDF, DOC, atau DOCX notulen." : workflow === "bast" ? "Unggah Berita Acara Serah Terima dalam format PDF. Setelah berhasil, status proyek berubah menjadi Selesai." : "Setujui, minta revisi, atau tolak pengajuan. Catatan wajib untuk revisi dan penolakan."}</DialogDescription>
           </DialogHeader>
           {workflow === "notulen" || workflow === "bast" ? (

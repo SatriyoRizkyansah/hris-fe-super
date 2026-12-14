@@ -39,8 +39,6 @@ type Props = {
   availableCollaboratorOptions: Option[];
   addCollaborator: (unitId: string) => void;
   unitKolaborasiIds: string[];
-  assignedRoUnitIds: Set<string>;
-  normalizeUnitId: (value: unknown) => string;
   removeCollaborator: (unitId: string) => void;
   numeric: (key: MoneyKey) => number;
   contractOk: boolean;
@@ -51,9 +49,7 @@ type Props = {
   updateRo: (roKey: string, field: keyof RoDraft, value: string) => void;
   addRo: (jobKey: string) => void;
   removeRo: (roKey: string) => void;
-  addRoCollaborator: (roKey: string, unitId: string) => void;
-  removeRoCollaborator: (roKey: string, unitId: string) => void;
-  roUnitComboboxOptions: Option[];
+  projectUnitComboboxOptions: Option[];
   makComboboxOptions: Option[];
   makNameById: Record<string, string>;
   roTotal: number;
@@ -95,10 +91,10 @@ export function ProjectApplicationModal(props: Props) {
     open, closeModal, form, setForm, contractDatesRequired, editingDraftId, nomorOrderPreview,
     mode = "create", piltInitiation = false, revisionNote, currentSk, currentRab,
     identity, currentUnit, unitComboboxOptions, unitPengusulId, changeLeadUnit,
-    availableCollaboratorOptions, addCollaborator, unitKolaborasiIds, assignedRoUnitIds,
-    normalizeUnitId, removeCollaborator, numeric, contractOk, jobs, addJob, removeJob,
-    updateJob, updateRo, addRo, removeRo, addRoCollaborator, removeRoCollaborator,
-    roUnitComboboxOptions, makComboboxOptions, makNameById, roTotal, terms,
+    availableCollaboratorOptions, addCollaborator, unitKolaborasiIds,
+    removeCollaborator, numeric, contractOk, jobs, addJob, removeJob,
+    updateJob, updateRo, addRo, removeRo,
+    projectUnitComboboxOptions, makComboboxOptions, makNameById, roTotal, terms,
     setTerms, addTerm, updateTerm, termsTotal, sk, setSk, rab, setRab, formError, saveDraft,
     submit, submitting,
   } = props;
@@ -119,7 +115,7 @@ export function ProjectApplicationModal(props: Props) {
         open={open}
         onClose={closeModal}
         title={mode === "revision" ? "Perbaiki Pengajuan Proyek" : piltInitiation ? "Inisiasi Proyek melalui PILT" : "Ajukan Proyek"}
-        description={mode === "revision" ? "Perbarui informasi proyek, unit, Job/RO, anggaran, termin, dan dokumen. Setelah dikirim ulang, pengajuan kembali ke pemeriksaan Koordinator Layanan dan menjalani urutan persetujuan dari awal." : piltInitiation ? "PILT mencatat order dan memilih satu DPM utama. Setelah draft dibuat, DPM utama dapat menambahkan DPM kolaborator." : undefined}
+        description={mode === "revision" ? "Perbarui informasi proyek, unit, Job/RO, anggaran, termin, dan dokumen. Setelah dikirim ulang, pengajuan kembali ke verifikasi RO Teknis dan menjalani urutan persetujuan dari awal." : piltInitiation ? "PILT mencatat order dan memilih satu DPM utama. Setelah draft dibuat, DPM utama dapat menambahkan DPM kolaborator." : undefined}
         size={mode === "revision" ? "xl" : "md"}
         bodyClassName="space-y-4"
         footer={
@@ -141,7 +137,7 @@ export function ProjectApplicationModal(props: Props) {
         {mode === "create" ? <div className="space-y-3">
           <Alert>
             <AlertTitle>{piltInitiation ? "Tahap inisiasi PILT" : "Tahapan persetujuan"}</AlertTitle>
-            <AlertDescription>{piltInitiation ? "PILT mencatat nomor order dan data klien, lalu memilih satu DPM utama. DPM utama melengkapi informasi proyek, Job, dan RO setelah draft dibuat." : "Pengajuan → pemeriksaan Koordinator Layanan → rapat dan unggah notulen → validasi Bagian Umum → persetujuan Pimpinan. RO aktif setelah disetujui Pimpinan."}</AlertDescription>
+            <AlertDescription>{piltInitiation ? "PILT mencatat nomor order dan data klien, lalu memilih satu DPM utama. DPM utama melengkapi informasi proyek, Job, dan RO setelah draft dibuat." : "Pengajuan → verifikasi RO Teknis → rapat dan unggah notulen → validasi Bagian Umum → persetujuan Pimpinan. RO aktif setelah disetujui Pimpinan."}</AlertDescription>
           </Alert>
           <p className="text-xs text-muted-foreground">Perubahan otomatis disimpan sebagai draft saat modal ditutup.</p>
           {editingDraftId && (
@@ -264,9 +260,6 @@ export function ProjectApplicationModal(props: Props) {
                     <div key={unitId} title={unitLabel} className="inline-flex min-h-9 min-w-0 max-w-full items-center gap-2 rounded-full border bg-background px-2.5 py-1.5 text-xs">
                       <span className="shrink-0 rounded-full bg-muted px-2 py-1 font-medium text-muted-foreground">{piltInitiation ? "DPM terlibat" : "Kolaborator"}</span>
                       <span className="max-w-[min(52vw,28rem)] truncate">{unitLabel}</span>
-                      <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] ${assignedRoUnitIds.has(normalizeUnitId(unitId)) ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}>
-                        {assignedRoUnitIds.has(normalizeUnitId(unitId)) ? "Ada di RO" : "Belum di RO"}
-                      </span>
                       <button type="button" aria-label={`Hapus ${unitLabel}`} onClick={() => removeCollaborator(unitId)} className="shrink-0 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"><X size={13} /></button>
                     </div>
                   );
@@ -321,7 +314,7 @@ export function ProjectApplicationModal(props: Props) {
                     <Input aria-label="Nomor Job" readOnly value={job.nomor_job ?? "Menyiapkan nomor..."} className="max-w-xl cursor-not-allowed bg-muted/40 font-mono" />
                     <span className="text-xs font-normal text-muted-foreground">Dibuat otomatis saat form dibuka dan tidak dapat diubah.</span>
                   </label>
-                  <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="grid gap-4 sm:grid-cols-3">
                     <Field label="Nama Job *" required value={job.nama_job} onChange={(value) => updateJob(job.key, "nama_job", value)} />
                     <label className="grid min-w-0 gap-1.5 text-sm font-medium">
                       <span>Kategori Job *</span>
@@ -329,6 +322,10 @@ export function ProjectApplicationModal(props: Props) {
                         <option value="">Pilih kategori</option>
                         {kategoriJobOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                       </select>
+                    </label>
+                    <label className="grid min-w-0 gap-1.5 text-sm font-medium">
+                      <span>DPM pemilik Job *</span>
+                      <FilterCombobox options={projectUnitComboboxOptions} value={job.unit_pemilik_id ?? ""} onValueChange={(value) => updateJob(job.key, "unit_pemilik_id", value)} label="Pilih DPM pemilik Job" />
                     </label>
                   </div>
                   <JobWorkflowFields
@@ -339,14 +336,12 @@ export function ProjectApplicationModal(props: Props) {
                     onOutputChange={(value) => updateJob(job.key, "jenis_bukti_hasil", value ?? "")}
                   />
                   <div className="space-y-3">
-                    {job.ros.map((row, rowIndex) => {
-                      const availableRoCollaborators = roUnitComboboxOptions.filter((option) => option.value !== row.id_unit_koordinator && !(row.unit_kolaborasi_ids ?? []).includes(option.value));
-                      return (
+                    {job.ros.map((row, rowIndex) => (
                         <article key={row.key} className="overflow-hidden rounded-lg border">
                           <header className="flex flex-wrap items-center justify-between gap-2 border-b bg-background px-3 py-2">
                             <div>
                               <h4 className="text-sm font-semibold">RO {String(rowIndex + 1).padStart(2, "0")}{row.mak_id && makNameById[row.mak_id] ? ` · ${makNameById[row.mak_id]}` : ""}</h4>
-                              <p className="text-xs text-muted-foreground">{row.detailMode === "detail" ? "PJ RO diisi sekarang" : "PJ RO dilengkapi nanti"}</p>
+                              <p className="text-xs text-muted-foreground">DPM pemilik mengikuti Job: {projectUnitComboboxOptions.find((option) => option.value === job.unit_pemilik_id)?.label ?? "Belum dipilih"}</p>
                             </div>
                             {job.ros.length > 1 && <Button type="button" variant="ghost" size="sm" className="text-destructive" onClick={() => removeRo(row.key)}><Trash2 size={14} /> Hapus RO</Button>}
                           </header>
@@ -384,30 +379,9 @@ export function ProjectApplicationModal(props: Props) {
                                 </div>
                               </>
                             )}
-                            <label className="grid min-w-0 gap-1.5 text-sm font-medium">
-                              <span>Unit pemilik RO *</span>
-                              <FilterCombobox options={roUnitComboboxOptions} value={row.id_unit_koordinator} onValueChange={(value) => updateRo(row.key, "id_unit_koordinator", value)} label="Pilih unit pemilik RO" />
-                            </label>
-                            <div className="grid min-w-0 content-start gap-1.5 text-sm font-medium sm:col-span-2">
-                              <span>Unit kolaborasi RO</span>
-                              {availableRoCollaborators.length ? (
-                                <FilterCombobox options={availableRoCollaborators} value="" onValueChange={(value) => addRoCollaborator(row.key, value)} label="Pilih unit untuk langsung ditambahkan ke RO ini" />
-                              ) : <p className="flex h-10 items-center rounded-md border border-dashed px-3 text-xs font-normal text-muted-foreground">Tidak ada unit lain untuk dipilih.</p>}
-                              {(row.unit_kolaborasi_ids ?? []).length ? (
-                                <div className="grid gap-1.5 pt-1">
-                                  {(row.unit_kolaborasi_ids ?? []).map((unitId) => (
-                                    <div key={unitId} title={unitComboboxOptions.find((option) => option.value === unitId)?.label ?? "Unit kolaborator"} className="flex min-h-9 min-w-0 items-center gap-2 rounded-md border bg-background px-2.5 py-1.5 text-xs font-normal">
-                                      <span className="min-w-0 flex-1 truncate text-foreground">{unitComboboxOptions.find((option) => option.value === unitId)?.label ?? "Unit kolaborator"}</span>
-                                      <button type="button" aria-label="Hapus unit kolaborasi" onClick={() => removeRoCollaborator(row.key, unitId)} className="shrink-0 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"><X size={12} /></button>
-                                    </div>
-                                  ))}
-                                </div>
-                              ) : <span className="text-xs font-normal text-muted-foreground">Opsional. Gunakan untuk unit yang ikut terlibat dalam RO ini.</span>}
-                            </div>
                           </div>
                         </article>
-                      );
-                    })}
+                    ))}
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3">
                     <p className="text-xs text-muted-foreground">Total alokasi Job: <strong className="text-foreground">{formatRupiah(jobRoTotal)}</strong></p>

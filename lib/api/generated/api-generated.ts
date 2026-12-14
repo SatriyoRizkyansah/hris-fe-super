@@ -2923,7 +2923,7 @@ export class Api<
      *
      * @tags Master - Proyek
      * @name ProyekValidasiLayananControllerValidasiLayanan
-     * @summary Validasi Koordinator Layanan proyek (Superadmin, Koordinator)
+     * @summary Validasi RO Teknis proyek (Superadmin, Verifikator RO Teknis)
      * @request POST:/api/proyek/{id}/validasi-layanan
      * @secure
      */
@@ -3096,7 +3096,7 @@ export class Api<
      *
      * @tags Master - Proyek
      * @name ActiveRoRevisionReviewLayananControllerReview
-     * @summary Validasi revisi RO aktif Koordinator Layanan (Superadmin, Koordinator)
+     * @summary Validasi revisi RO aktif oleh Verifikator RO Teknis
      * @request PATCH:/api/proyek/{id}/revisi-ro-aktif/{revisionId}/validasi-layanan
      * @secure
      */
