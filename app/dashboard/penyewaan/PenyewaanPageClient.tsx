@@ -91,10 +91,6 @@ export default function PenyewaanPageClient() {
   const [issueTarget, setIssueTarget] = useState<Row | null>(null);
   const [tanggalTerbit, setTanggalTerbit] = useState(today());
   const [tanggalJatuhTempo, setTanggalJatuhTempo] = useState("");
-  const [taxStatus, setTaxStatus] = useState<"TERBIT" | "TIDAK_DIPERLUKAN">("TIDAK_DIPERLUKAN");
-  const [nsfp, setNsfp] = useState("");
-  const [taxReason, setTaxReason] = useState("");
-  const [taxFile, setTaxFile] = useState<File | null>(null);
   const [taxRate, setTaxRate] = useState("12");
   const [billingNote, setBillingNote] = useState("");
   const [advanceTarget, setAdvanceTarget] = useState<Row | null>(null);
@@ -215,14 +211,9 @@ export default function PenyewaanPageClient() {
         : "Invoice Penyewaan berhasil diterbitkan.";
     },
     mutationFn: async ({ id }) => {
-      if (taxStatus === "TERBIT" && (!taxFile || !/^\d{17}$/.test(nsfp))) throw new Error("NSFP 17 digit dan PDF Faktur Pajak wajib diisi.");
-      if (taxStatus === "TIDAK_DIPERLUKAN" && !taxReason.trim()) throw new Error("Isi alasan Faktur Pajak tidak diperlukan.");
-      return uploadHrisForm(`/api/penyewaan/pengajuan-invoice/${id}/terbitkan`, {
-        tanggal_terbit: tanggalTerbit, tanggal_jatuh_tempo: tanggalJatuhTempo, status_faktur_pajak: taxStatus,
-        nsfp: taxStatus === "TERBIT" ? nsfp : "", alasan_faktur_tidak_diperlukan: taxStatus === "TIDAK_DIPERLUKAN" ? taxReason : "",
-      }, taxStatus === "TERBIT" ? taxFile ?? undefined : undefined);
+      return requestHrisApi(`/api/penyewaan/pengajuan-invoice/${id}/terbitkan`, { method: "POST", body: JSON.stringify({ tanggal_terbit: tanggalTerbit, tanggal_jatuh_tempo: tanggalJatuhTempo || undefined }) });
     },
-    onSuccess: () => { setIssueTarget(null); setTaxFile(null); setNsfp(""); setTaxReason(""); setIssueError(""); },
+    onSuccess: () => { setIssueTarget(null); setIssueError(""); },
   });
   const advanceMutation = use_mutation<unknown, Error, { id: string }>({
     tag: "penyewaan", method: "record-advance", invalidateKeys: [apiQueryKeys.resource("penyewaan"), apiQueryKeys.resource("mutasiBank")], successMessage: (_data, { id }) => {
@@ -684,14 +675,7 @@ export default function PenyewaanPageClient() {
               <label className="grid gap-1.5 text-sm font-medium"><span>Jatuh tempo</span><Input type="date" value={tanggalJatuhTempo} onChange={(event) => setTanggalJatuhTempo(event.target.value)} /></label>
             </div>
           </ModalSection>
-          <ModalSection title="Faktur Pajak" description="Tentukan apakah Faktur Pajak diterbitkan untuk invoice ini.">
-            <fieldset className="grid gap-2 sm:grid-cols-2">
-              <legend className="sr-only">Status Faktur Pajak</legend>
-              <label className={`flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 text-xs transition-colors ${taxStatus === "TERBIT" ? "border-slate-900 bg-slate-50" : "hover:bg-muted/30"}`}><input type="radio" name="status_faktur_pajak_penyewaan" className="mt-0.5 accent-slate-900" checked={taxStatus === "TERBIT"} onChange={() => setTaxStatus("TERBIT")} /><span><strong className="block">Faktur Pajak diterbitkan</strong><span className="text-[11px] text-muted-foreground">Isi NSFP dan unggah PDF Faktur Pajak.</span></span></label>
-              <label className={`flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 text-xs transition-colors ${taxStatus === "TIDAK_DIPERLUKAN" ? "border-slate-900 bg-slate-50" : "hover:bg-muted/30"}`}><input type="radio" name="status_faktur_pajak_penyewaan" className="mt-0.5 accent-slate-900" checked={taxStatus === "TIDAK_DIPERLUKAN"} onChange={() => setTaxStatus("TIDAK_DIPERLUKAN")} /><span><strong className="block">Tidak diperlukan</strong><span className="text-[11px] text-muted-foreground">Wajib sertakan alasan.</span></span></label>
-            </fieldset>
-            {taxStatus === "TERBIT" ? <div className="grid gap-4 sm:grid-cols-2"><label className="grid gap-1.5 text-sm font-medium"><span>NSFP * <span className="text-[11px] font-normal text-muted-foreground">{nsfp.length}/17 digit</span></span><Input inputMode="numeric" placeholder="17 digit angka" value={nsfp} maxLength={17} onChange={(event) => setNsfp(event.target.value.replace(/\D/g, ""))} /></label><div className="sm:col-span-2"><DocumentUploadField label="Faktur Pajak (PDF) *" accept=".pdf,application/pdf" value={taxFile} onChange={setTaxFile} /></div></div> : <label className="grid gap-1.5 text-sm font-medium"><span>Alasan Faktur Pajak tidak diperlukan *</span><Input value={taxReason} onChange={(event) => setTaxReason(event.target.value)} placeholder="Tuliskan alasan dan dasar pengecualian" /></label>}
-          </ModalSection>
+          <Alert className="border-sky-200 bg-sky-50 py-2.5 text-sky-950"><AlertDescription className="text-xs leading-5">Invoice dapat diterbitkan lebih dahulu. Pencatatan NSFP, tanggal Faktur Pajak, dan PDF dilakukan setelahnya melalui menu Pajak &amp; Pembukuan → Faktur Pajak.</AlertDescription></Alert>
         </div>
       </Modal>
     </section>

@@ -27,7 +27,7 @@ import { printInvoiceDocument } from "@/lib/hris/invoice-print";
 import type { BayarInvoiceDto, CreateInvoiceDto } from "@/lib/api/generated/api-generated";
 
 type Row = Record<string, any>;
-type InvoiceForm = { termin_id: string; retail_job_id: string; nomor_invoice: string; kode_program: string; nsfp: string; tarif_ppn: string; tanggal_jatuh_tempo: string };
+type InvoiceForm = { termin_id: string; retail_job_id: string; nomor_invoice: string; kode_program: string; tarif_ppn: string; tanggal_jatuh_tempo: string };
 type JobInvoiceAllocation = { job_proyek_id: string; unit_pemilik_id?: string | null; nilai_alokasi?: number | string | null; nilai_ditagihkan?: number | string; sisa_alokasi?: number | string; nomor_job?: string; nama_job?: string | null; unit_pemilik?: { nama_unit?: string } | null };
 type ProjectInvoiceAllocationMode = "PROPORTIONAL" | "EQUAL" | "PERCENT";
 type ReceiptForm = { rekening_id: string; tanggal_transaksi: string; nominal: string; nominal_valas: string; kurs_realisasi: string; referensi_bank: string; nama_pengirim: string; keterangan: string };
@@ -103,7 +103,7 @@ function distributeInvoiceEqually(total: number, jobs: JobInvoiceAllocation[]) {
   }
   return amounts;
 }
-const blankInvoice = (): InvoiceForm => ({ termin_id: "", retail_job_id: "", nomor_invoice: "", kode_program: "", nsfp: "", tarif_ppn: "12", tanggal_jatuh_tempo: "" });
+const blankInvoice = (): InvoiceForm => ({ termin_id: "", retail_job_id: "", nomor_invoice: "", kode_program: "", tarif_ppn: "12", tanggal_jatuh_tempo: "" });
 const blankReceipt = (): ReceiptForm => ({ rekening_id: "", tanggal_transaksi: today(), nominal: "", nominal_valas: "", kurs_realisasi: "", referensi_bank: "", nama_pengirim: "", keterangan: "" });
 function receiptDefaults(invoice: Row): ReceiptForm {
   if (String(invoice.mata_uang ?? "IDR") === "USD") {
@@ -837,17 +837,11 @@ export default function InvoicePageClient() {
       setError("Tarif PPN harus berupa angka 0-100.");
       return;
     }
-    const nsfp = invoiceForm.nsfp.replace(/\D/g, "");
-    if (nsfp && nsfp.length !== 17) {
-      setError("NSFP Coretax harus 17 digit angka (mis. 04002600420989765).");
-      return;
-    }
     try {
       setError("");
       const shared = {
         nomor_invoice: invoiceForm.nomor_invoice.trim() || undefined,
         kode_program: invoiceForm.kode_program.trim() || undefined,
-        ...(nsfp ? { nsfp } : {}),
         tarif_ppn: tarifPpn,
         tanggal_terbit: today(),
         tanggal_jatuh_tempo: invoiceForm.tanggal_jatuh_tempo || undefined,
@@ -1967,11 +1961,6 @@ export default function InvoicePageClient() {
             <p className="mt-1.5 text-muted-foreground">Nomor ini baru terpakai setelah invoice diterbitkan.</p>
           </div>
         )}
-        <label className="grid gap-1 text-sm">
-          NSFP Coretax (opsional)
-          <Input maxLength={20} inputMode="numeric" placeholder="mis. 04002600420989765" value={invoiceForm.nsfp} onChange={(event) => setInvoiceForm((current) => ({ ...current, nsfp: event.target.value }))} />
-          <span className="text-xs text-muted-foreground">17 digit: kode transaksi 04 + kode barang/jasa 160404 + nomor seri. Kosongkan bila belum tersedia dari Coretax.</span>
-        </label>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="grid gap-1 text-sm">
             Tarif PPN (%)

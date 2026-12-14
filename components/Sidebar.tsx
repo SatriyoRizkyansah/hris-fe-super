@@ -129,6 +129,12 @@ const sections: SidebarSection[] = [
         ],
       },
       {
+        title: "Pajak & Pembukuan",
+        items: [
+          { href: "/dashboard/faktur-pajak", label: "Faktur Pajak", icon: ReceiptText, roles: billing },
+        ],
+      },
+      {
         title: "Kas & Pengaturan",
         items: [
           { href: "/dashboard/dana-operasional", label: "Dana Operasional", icon: Wallet, roles: ["superadmin", "keu_penguji", "keu_subkoor", "keu_kasubag"] },
@@ -222,6 +228,7 @@ const allowedPath: Record<string, string[]> = {
   "/dashboard/katalog-analisis": ["superadmin"],
   "/dashboard/termin": ["superadmin", "keu_billing"],
   "/dashboard/invoice": ["superadmin", "keu_penguji", "keu_billing", "keu_bendahara_pendapatan", "pimpinan", "spi"],
+  "/dashboard/faktur-pajak": ["superadmin", "keu_billing"],
   "/dashboard/piutang": ["superadmin", "keu_bendahara_pendapatan"],
   "/dashboard/retail": ["superadmin", "pilt_cs", "pilt_manager_operasional", "pilt_pemtek", "pilt_kasir", "ketua_kelompok", "laboratorium", "analis", "pju_admin", "koordinator", "subkoor", "keu_penguji", "keu_billing", "keu_bendahara_pendapatan", "keu_subkoor", "keu_kasubag", "kepala_bagian_umum"],
   "/dashboard/kontrak": ["superadmin", "pilt_cs", "pilt_manager_operasional", "pilt_pemtek", "pilt_kasir", "ketua_kelompok", "laboratorium", "analis", "pju_admin", "koordinator", "subkoor", "ro_verifikator_teknis", "keu_penguji", "keu_billing", "keu_bendahara_pendapatan", "keu_subkoor", "keu_kasubag", "kepala_bagian_umum", "pimpinan"],

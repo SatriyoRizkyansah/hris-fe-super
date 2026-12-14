@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/input";
 import { DataTable } from "@/components/table";
 import { Modal } from "@/components/modal/Modal";
-import { DocumentUploadField } from "@/components/common/DocumentUploadField";
 import { use_mutation } from "@/lib/api/use_mutation";
 import { use_query } from "@/lib/api/use_query";
 import { apiQueryKeys } from "@/lib/api/query-keys";
@@ -17,7 +16,6 @@ import { jobOutputLabel } from "@/lib/pengujian/job-workflow";
 
 type Row = Record<string, any>;
 type Action = "correction" | "proforma" | "issue";
-type TaxInvoiceChoice = "TERBIT" | "TIDAK_DIPERLUKAN";
 const today = () => new Date().toISOString().slice(0, 10);
 
 function uploadedDocumentUrl(path: string, inline = false) {
@@ -71,10 +69,6 @@ export function InvoiceRequestBillingQueue({ initialRequestId = "" }: { initialR
   const [taxFxDate, setTaxFxDate] = useState(today());
   const [issueDate, setIssueDate] = useState(today());
   const [dueDate, setDueDate] = useState("");
-  const [nsfp, setNsfp] = useState("");
-  const [taxInvoiceChoice, setTaxInvoiceChoice] = useState<TaxInvoiceChoice>("TERBIT");
-  const [taxInvoiceFile, setTaxInvoiceFile] = useState<File | null>(null);
-  const [taxInvoiceReason, setTaxInvoiceReason] = useState("");
   const [formError, setFormError] = useState("");
 
   useEffect(() => {
@@ -133,20 +127,7 @@ export function InvoiceRequestBillingQueue({ initialRequestId = "" }: { initialR
         return requestHrisApi(`/api/keuangan/pengajuan-invoice/${id}/proforma`, { method: "POST", body: JSON.stringify(body) });
       }
       if (!issueDate) throw new Error("Tanggal terbit invoice wajib diisi.");
-      const form = new FormData();
-      form.append("tanggal_terbit", issueDate);
-      if (dueDate) form.append("tanggal_jatuh_tempo", dueDate);
-      form.append("status_faktur_pajak", taxInvoiceChoice);
-      if (taxInvoiceChoice === "TERBIT") {
-        if (!/^\d{17}$/.test(nsfp.trim())) throw new Error("NSFP wajib terdiri dari 17 digit angka.");
-        if (!taxInvoiceFile) throw new Error("PDF Faktur Pajak wajib dilampirkan.");
-        form.append("nsfp", nsfp.trim());
-        form.append("file", taxInvoiceFile);
-      } else {
-        if (!taxInvoiceReason.trim()) throw new Error("Alasan Faktur Pajak tidak diperlukan wajib diisi.");
-        form.append("alasan_faktur_tidak_diperlukan", taxInvoiceReason.trim());
-      }
-      return requestHrisApi(`/api/keuangan/pengajuan-invoice/${id}/terbitkan`, { method: "POST", body: form });
+      return requestHrisApi(`/api/keuangan/pengajuan-invoice/${id}/terbitkan`, { method: "POST", body: JSON.stringify({ tanggal_terbit: issueDate, tanggal_jatuh_tempo: dueDate || undefined }) });
     },
     onSuccess: () => { setAction(null); setNote(""); setFormError(""); void detailQuery.refetch(); },
   });
@@ -160,10 +141,6 @@ export function InvoiceRequestBillingQueue({ initialRequestId = "" }: { initialR
     setTaxFxDate(String(detail.tanggal_kurs_pajak ?? today()).slice(0, 10));
     setIssueDate(today());
     setDueDate("");
-    setNsfp("");
-    setTaxInvoiceChoice("TERBIT");
-    setTaxInvoiceFile(null);
-    setTaxInvoiceReason("");
   };
 
   const startMutation = () => {
@@ -304,14 +281,6 @@ export function InvoiceRequestBillingQueue({ initialRequestId = "" }: { initialR
         </>}
         {action === "issue" && <>
           <div className="grid gap-3 sm:grid-cols-2"><label className="grid gap-1.5 text-sm">Tanggal terbit *<Input type="date" value={issueDate} onChange={(event) => setIssueDate(event.target.value)} /></label><label className="grid gap-1.5 text-sm">Jatuh tempo<Input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></label></div>
-          <fieldset className="space-y-2"><legend className="mb-2 text-sm font-medium">Status Faktur Pajak *</legend>
-            <label className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 ${taxInvoiceChoice === "TERBIT" ? "border-primary bg-primary/5" : "border-border"}`}><input type="radio" name="status-faktur-pajak" value="TERBIT" checked={taxInvoiceChoice === "TERBIT"} onChange={() => { setTaxInvoiceChoice("TERBIT"); setTaxInvoiceReason(""); }} className="mt-1" /><span><span className="block text-sm font-medium">Faktur Pajak diterbitkan</span><span className="mt-0.5 block text-xs text-muted-foreground">Masukkan NSFP dan arsipkan PDF Faktur Pajak bersama invoice.</span></span></label>
-            <label className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 ${taxInvoiceChoice === "TIDAK_DIPERLUKAN" ? "border-amber-300 bg-amber-50" : "border-border"}`}><input type="radio" name="status-faktur-pajak" value="TIDAK_DIPERLUKAN" checked={taxInvoiceChoice === "TIDAK_DIPERLUKAN"} onChange={() => { setTaxInvoiceChoice("TIDAK_DIPERLUKAN"); setNsfp(""); setTaxInvoiceFile(null); }} className="mt-1" /><span><span className="block text-sm font-medium">Faktur Pajak tidak diperlukan</span><span className="mt-0.5 block text-xs text-muted-foreground">Pilih hanya jika memang ada dasar pengecualian; alasannya dicatat.</span></span></label>
-          </fieldset>
-          {taxInvoiceChoice === "TERBIT" ? <>
-            <label className="grid gap-1.5 text-sm">NSFP *<Input inputMode="numeric" maxLength={17} value={nsfp} onChange={(event) => setNsfp(event.target.value.replace(/\D/g, ""))} placeholder="17 digit angka" /><span className="text-xs text-muted-foreground">Nomor Seri Faktur Pajak, 17 digit.</span></label>
-            <DocumentUploadField label="Faktur Pajak (PDF) *" accept=".pdf" value={taxInvoiceFile} onChange={setTaxInvoiceFile} />
-          </> : <label className="grid gap-1.5 text-sm">Alasan tidak menerbitkan Faktur Pajak *<textarea className="min-h-24 rounded-md border border-input bg-background px-3 py-2" maxLength={500} value={taxInvoiceReason} onChange={(event) => setTaxInvoiceReason(event.target.value)} placeholder="Tuliskan alasan dan dasar pengecualian" /></label>}
         </>}
         {(formError || mutation.isError) && <p className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{formError || mutation.error?.message || "Aksi gagal."}</p>}
       </Modal>
