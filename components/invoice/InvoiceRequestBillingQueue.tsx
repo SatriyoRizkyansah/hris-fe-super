@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Check, Eye, FileCheck2, FileText, LoaderCircle, RotateCcw } from "lucide-react";
+import { ArrowUpRight, Check, Eye, FileCheck2, FileText, LoaderCircle, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/input";
 import { DataTable } from "@/components/table";
@@ -13,16 +13,18 @@ import { apiQueryKeys } from "@/lib/api/query-keys";
 import { requestHrisApi } from "@/lib/hris/api";
 import { formatRupiah } from "@/lib/hris/format";
 import { InvoiceWorkflowBadge, InvoiceWorkflowProgress } from "@/components/invoice/InvoiceWorkflowStatus";
+import { jobOutputLabel } from "@/lib/pengujian/job-workflow";
 
 type Row = Record<string, any>;
 type Action = "correction" | "proforma" | "issue";
 type TaxInvoiceChoice = "TERBIT" | "TIDAK_DIPERLUKAN";
 const today = () => new Date().toISOString().slice(0, 10);
 
-function uploadedDocumentUrl(path: string) {
+function uploadedDocumentUrl(path: string, inline = false) {
   const normalized = path.replace(/^\/+/, "").replace(/^uploads\//, "").replace(/^api\//, "");
   const base = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "").replace(/\/$/, "");
-  return `${base}/api/${normalized.startsWith("uploaded/") ? normalized : `uploaded/${normalized}`}`;
+  const url = `${base}/api/${normalized.startsWith("uploaded/") ? normalized : `uploaded/${normalized}`}`;
+  return inline ? `${url}?inline=1` : url;
 }
 
 function rowsOf(value: unknown): Row[] {
@@ -44,6 +46,20 @@ function unwrap(value: unknown): Row {
 function amount(value: unknown, currency: string) {
   if (currency !== "USD") return formatRupiah(value);
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value ?? 0));
+}
+
+function dateLabel(value: unknown) {
+  if (!value) return "Belum dicatat";
+  const date = new Date(`${String(value).slice(0, 10)}T12:00:00`);
+  return Number.isNaN(date.getTime()) ? "Belum dicatat" : date.toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });
+}
+
+function DetailField({ label, value, wide = false }: { label: string; value: unknown; wide?: boolean }) {
+  const text = String(value ?? "").trim();
+  return <div className={wide ? "sm:col-span-2" : ""}>
+    <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
+    <dd className={`mt-1 break-words text-sm ${text ? "text-foreground" : "text-amber-800"}`}>{text || "Belum tercatat"}</dd>
+  </div>;
 }
 
 export function InvoiceRequestBillingQueue({ initialRequestId = "" }: { initialRequestId?: string }) {
@@ -82,6 +98,20 @@ export function InvoiceRequestBillingQueue({ initialRequestId = "" }: { initialR
   const detail = unwrap(detailQuery.data);
   const currency = String(detail.mata_uang ?? "IDR");
   const jobs = Array.isArray(detail.job_list) ? detail.job_list as Row[] : [];
+  const project = (detail.proyek ?? {}) as Row;
+  const client = (project.client ?? {}) as Row;
+  const contract = (project.kontrak ?? {}) as Row;
+  const clientName = contract.nama_pelanggan_snapshot ?? client.nama ?? project.nama_client;
+  const billingAddress = contract.alamat_snapshot ?? client.alamat_penagihan;
+  const clientRegisteredAddress = client.alamat_npwp ?? client.alamat;
+  const clientNpwp = contract.npwp_snapshot ?? client.npwp;
+  const billingContact = contract.bagian_penagihan ?? client.contact_person;
+  const supportDocuments = [
+    { label: "Kontrak bertanda tangan", path: contract.file_kontrak },
+    { label: "Notulen persetujuan", path: project.file_notulen },
+    { label: "Berita Acara Serah Terima (BAST)", path: project.file_bast },
+    { label: "Rencana Anggaran Biaya (RAB)", path: project.file_rab },
+  ].filter((item) => Boolean(item.path));
 
   const mutation = use_mutation<unknown, Error, { action: Action; id: string }>( {
     tag: "invoiceRequest",
@@ -166,7 +196,7 @@ export function InvoiceRequestBillingQueue({ initialRequestId = "" }: { initialR
         title="Tinjau pengajuan invoice Job"
         description="Pastikan identitas kontrak, Job, termin, mata uang, dan nilai tagihan sesuai sebelum menerbitkan dokumen."
         size="xl"
-        bodyClassName="space-y-3"
+        bodyClassName="space-y-4"
         footer={<>
           {!detailQuery.isLoading && !detailQuery.isError && detail.status === "DIAJUKAN" && <>
             <Button variant="outline" onClick={() => openAction("correction")} disabled={mutation.isPending}><RotateCcw size={15} /> Minta perbaikan</Button>
@@ -177,14 +207,85 @@ export function InvoiceRequestBillingQueue({ initialRequestId = "" }: { initialR
         </>}
       >
         {detailQuery.isLoading ? <p className="py-8 text-center text-sm text-muted-foreground">Memuat detail pengajuan…</p> : detailQuery.isError ? <p className="rounded-md bg-destructive/5 p-3 text-sm text-destructive">Detail pengajuan tidak dapat dimuat.</p> : <>
-          <div className="grid gap-3 rounded-lg border bg-muted/20 p-4 sm:grid-cols-2">
-            <div><p className="text-xs text-muted-foreground">Proyek / kontrak</p><p className="mt-1 font-medium">{detail.proyek?.nama_proyek ?? "—"} · {detail.proyek?.no_kontrak ?? "—"}</p></div>
-            <div><p className="text-xs text-muted-foreground">Klien</p><p className="mt-1 font-medium">{detail.proyek?.client?.nama ?? detail.proyek?.nama_client ?? "—"}</p></div>
-            <div><p className="text-xs text-muted-foreground">Termin</p><p className="mt-1 font-medium">Termin {detail.termin?.nomor_termin ?? "—"}</p></div>
-            <div><p className="text-xs text-muted-foreground">Mata uang</p><p className="mt-1 font-medium">{currency}</p><div className="mt-1"><InvoiceWorkflowBadge status={String(detail.status)} /></div></div>
-          </div>
+          <section className="rounded-xl border bg-card p-4">
+            <div className="mb-3 flex flex-wrap items-start justify-between gap-2 border-b pb-3">
+              <div><h3 className="font-semibold">Identitas proyek dan tagihan</h3><p className="mt-0.5 text-xs text-muted-foreground">Cocokkan order PILT, kontrak, klien, dan termin sebelum menerbitkan dokumen.</p></div>
+              <InvoiceWorkflowBadge status={String(detail.status)} />
+            </div>
+            <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
+              <DetailField label="Nama proyek" value={project.nama_proyek} />
+              <DetailField label="Nomor order PILT" value={project.nomor_order_pilt} />
+              <DetailField label="Tahun proyek" value={project.tahun_fiscal} />
+              <DetailField label="Nama klien" value={clientName} />
+              <DetailField label="Nomor kontrak" value={contract.nomor_kontrak} />
+              <DetailField label="Nama kontrak" value={contract.nama_kontrak} />
+              <DetailField label="Termin yang ditagihkan" value={detail.termin?.nomor_termin ? `Termin ${detail.termin.nomor_termin} · ${detail.termin.persentase ?? 0}%` : null} />
+              <DetailField label="Nilai termin (IDR)" value={detail.termin?.nilai_termin != null ? formatRupiah(detail.termin.nilai_termin) : null} />
+              <DetailField label="Mata uang kontrak" value={currency === "USD" ? `USD · kurs kontrak ${formatRupiah(contract.kurs_kontrak)}/USD` : "Rupiah (IDR)"} />
+              <DetailField label="Diajukan oleh" value={detail.pengaju?.nama} />
+              <DetailField label="Tanggal pengajuan" value={dateLabel(detail.created_at)} />
+            </dl>
+          </section>
+
+          <section className="rounded-xl border bg-card p-4">
+            <div className="mb-3 border-b pb-3"><h3 className="font-semibold">Identitas penagihan klien</h3><p className="mt-0.5 text-xs text-muted-foreground">Data ini menjadi acuan penerima invoice dan faktur pajak.</p></div>
+            <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
+              <DetailField label="Nama pada kontrak" value={clientName} />
+              <DetailField label="NPWP" value={clientNpwp} />
+              <DetailField label="Bagian / kontak penagihan" value={billingContact} />
+              <DetailField label="Alamat penagihan" value={billingAddress} wide />
+              <DetailField label="Alamat NPWP / terdaftar" value={clientRegisteredAddress} wide />
+              <DetailField label="Telepon klien" value={client.telepon} />
+            </dl>
+            {(!billingAddress || !clientNpwp) && <p className="mt-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950">Sebagian data penagihan belum tercatat di kontrak atau Master Client. Lengkapi atau konfirmasikan kepada DPM sebelum invoice resmi diterbitkan.</p>}
+          </section>
+
+          <section className="rounded-xl border bg-card p-4">
+            <div className="mb-3 border-b pb-3"><h3 className="font-semibold">Kontrak dan dokumen pendukung</h3><p className="mt-0.5 text-xs text-muted-foreground">Periksa nilai dan masa berlaku kontrak serta dokumen dasar penagihan.</p></div>
+            <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
+              <DetailField label="Jenis kontrak" value={contract.jenis_kontrak} />
+              <DetailField label="Nilai kontrak" value={contract.nilai_kontrak_idr != null ? amount(contract.nilai_kontrak_valas ?? contract.nilai_kontrak_idr, currency) : null} />
+              <DetailField label="Tanggal kontrak" value={dateLabel(contract.tanggal_kontrak)} />
+              <DetailField label="Masa berlaku" value={contract.tanggal_mulai || contract.tanggal_selesai ? `${dateLabel(contract.tanggal_mulai)} – ${dateLabel(contract.tanggal_selesai)}` : null} />
+              <DetailField label="Kontrak induk / payung" value={contract.kontrak_induk?.nomor_kontrak ? `${contract.kontrak_induk.nomor_kontrak} · ${contract.kontrak_induk.nama_kontrak}` : "Tidak ada"} />
+            </dl>
+            <div className="mt-4 border-t pt-3">
+              <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Lampiran proyek</p>
+              {supportDocuments.length ? <div className="flex flex-wrap gap-2">{supportDocuments.map((document) => <a key={document.label} href={uploadedDocumentUrl(String(document.path))} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium text-primary hover:bg-muted/50"><FileText size={15} />{document.label}<ArrowUpRight size={14} /></a>)}</div> : <p className="rounded-md border border-dashed px-3 py-3 text-sm text-muted-foreground">Belum ada file kontrak, BAST, atau RAB yang dilampirkan pada proyek.</p>}
+            </div>
+          </section>
+
           <InvoiceWorkflowProgress status={String(detail.status)} invoiceStatus={String(detail.invoice?.status ?? "")} />
-          <div className="overflow-x-auto rounded-lg border"><table className="w-full min-w-[620px] text-sm"><thead className="bg-muted/40 text-left text-xs text-muted-foreground"><tr><th className="px-3 py-2">Job / DPM</th><th className="px-3 py-2 text-right">Netto dialokasikan</th></tr></thead><tbody className="divide-y">{jobs.map((line) => <tr key={String(line.id)}><td className="px-3 py-3"><p className="font-medium">{line.job?.nomor_job} · {line.job?.nama_job}</p><p className="text-xs text-muted-foreground">{line.job?.unit_pemilik?.nama_unit ?? "DPM"}</p></td><td className="whitespace-nowrap px-3 py-3 text-right font-medium tabular-nums">{amount(line.nilai_netto_valas ?? line.nilai_netto_idr, currency)}</td></tr>)}</tbody><tfoot className="border-t bg-muted/20"><tr><td className="px-3 py-2 font-semibold">Total netto</td><td className="px-3 py-2 text-right font-semibold tabular-nums">{amount(detail.total_netto_valas ?? detail.nilai_netto_idr, currency)}</td></tr></tfoot></table></div>
+          <section className="overflow-hidden rounded-xl border bg-card">
+            <div className="border-b bg-muted/20 px-4 py-3"><h3 className="font-semibold">Job dan laporan hasil</h3><p className="mt-0.5 text-xs text-muted-foreground">Periksa ruang lingkup dan dokumen hasil yang mendukung tagihan setiap Job.</p></div>
+            <div className="divide-y">
+              {jobs.map((line) => {
+                const job = (line.job ?? {}) as Row;
+                const reports = Array.isArray(job.bukti_hasil_list) ? job.bukti_hasil_list as Row[] : [];
+                const report = reports[0];
+                const latestReview = Array.isArray(report?.review_list) ? report.review_list[0] as Row | undefined : undefined;
+                const ros = Array.isArray(job.ro_list) ? job.ro_list as Row[] : [];
+                return <article key={String(line.id)} className="grid gap-3 p-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start">
+                  <div className="min-w-0">
+                    <p className="font-medium">{job.nomor_job ?? "Job"} · {job.nama_job ?? "Nama Job belum diisi"}</p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">DPM pemilik: {job.unit_pemilik?.nama_unit ?? "Belum ditetapkan"}{ros.length ? ` · RO ${ros.map((ro) => ro.kode_ro).filter(Boolean).join(", ")}` : ""}</p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">Kategori pekerjaan: {String(job.kategori_job ?? "Belum ditetapkan").replaceAll("_", " ")} · Keluaran: {jobOutputLabel(job.jenis_bukti_hasil)}</p>
+                    <div className="mt-3 rounded-lg border bg-muted/20 p-3">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Laporan / dokumen hasil</p>
+                          {report ? <><p className="mt-1 text-sm font-medium">{report.jenis_laporan} · {report.nomor_laporan}</p><p className="mt-0.5 text-xs text-muted-foreground">Versi {report.versi} · tanggal {dateLabel(report.tanggal_laporan)} · status {String(report.status ?? "Belum diketahui").replaceAll("_", " ")}</p><p className="mt-0.5 text-xs text-muted-foreground">Diunggah oleh {report.pengunggah?.nama ?? "Belum tercatat"}{latestReview ? ` · Pemeriksaan terakhir: ${String(latestReview.keputusan ?? "").replaceAll("_", " ")} oleh ${latestReview.reviewer?.nama ?? "Belum tercatat"}` : ""}</p></> : <p className="mt-1 text-sm text-amber-800">Belum ada laporan hasil yang terhubung ke Job ini.</p>}
+                        </div>
+                        {report?.status === "FINAL_VERIFIED" && <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-medium text-emerald-800">Final verified</span>}
+                      </div>
+                      {report?.file_path && <a href={uploadedDocumentUrl(String(report.file_path), true)} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline">{report.jenis_laporan === "LHU" ? "Buka PDF LHU" : "Buka dokumen hasil"}<ArrowUpRight size={14} /></a>}
+                    </div>
+                  </div>
+                  <div className="rounded-lg bg-slate-50 px-4 py-3 text-left lg:min-w-44 lg:text-right"><p className="text-xs text-muted-foreground">Nilai netto Job</p><p className="mt-1 font-semibold tabular-nums">{amount(line.nilai_netto_valas ?? line.nilai_netto_idr, currency)}</p></div>
+                </article>;
+              })}
+            </div>
+            <div className="flex items-center justify-between border-t bg-muted/30 px-4 py-3 text-sm"><span className="font-semibold">Total netto pengajuan</span><span className="font-semibold tabular-nums">{amount(detail.total_netto_valas ?? detail.nilai_netto_idr, currency)}</span></div>
+          </section>
           {(detail.catatan_pemohon || detail.catatan_billing) && <div className="grid gap-2 sm:grid-cols-2">
             {detail.catatan_pemohon && <div className="rounded-md border bg-muted/20 px-3 py-2.5 text-sm"><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Catatan DPM</p><p className="mt-1 whitespace-pre-wrap">{detail.catatan_pemohon}</p></div>}
             {detail.catatan_billing && <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-950"><p className="text-xs font-semibold uppercase tracking-wide text-amber-800">Catatan Billing</p><p className="mt-1 whitespace-pre-wrap">{detail.catatan_billing}</p></div>}

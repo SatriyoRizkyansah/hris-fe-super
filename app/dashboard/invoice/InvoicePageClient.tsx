@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Ban, CircleDollarSign, Eye, FileCheck2, FileText, Landmark, LoaderCircle, Plus, ReceiptText, Scale, Trash2, Upload } from "lucide-react";
+import { Ban, CircleDollarSign, Eye, FileCheck2, FileText, Landmark, LoaderCircle, Plus, Printer, ReceiptText, Scale, Trash2, Upload } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -23,6 +23,7 @@ import { use_mutation } from "@/lib/api/use_mutation";
 import { use_query } from "@/lib/api/use_query";
 import { apiErrorMessage, bodyData, envelopeData, requestHrisApi, uploadHrisFile } from "@/lib/hris/api";
 import { formatRupiah } from "@/lib/hris/format";
+import { printInvoiceDocument } from "@/lib/hris/invoice-print";
 import type { BayarInvoiceDto, CreateInvoiceDto } from "@/lib/api/generated/api-generated";
 
 type Row = Record<string, any>;
@@ -242,7 +243,7 @@ function previewJobReceiptAllocation(invoice: Row, currentNetto: number) {
     const owner = nested(job, "unit_pemilik");
     return {
       ...line,
-      title: [job.nomor_job, job.nama_job].filter(Boolean).join(" Â· ") || "Job proyek",
+      title: [job.nomor_job, job.nama_job].filter(Boolean).join(" · ") || "Job proyek",
       owner: owner?.nama_unit ?? owner?.kode_unit ?? "DPM belum ditetapkan",
     };
   });
@@ -2066,9 +2067,63 @@ export default function InvoicePageClient() {
             }, 0) + retailAdvances.reduce((sum, advance) => sum + Number(advance.nominal_bruto ?? 0), 0);
             const invoiceStatus = String(detailInvoice.status ?? "");
             const invoiceTone = invoiceStatus === "LUNAS" ? "ok" : invoiceStatus === "DITOLAK_KEUANGAN" || invoiceStatus === "DIBATALKAN" ? "danger" : invoiceStatus === "SEBAGIAN_DIBAYAR" ? "warn" : "neutral";
+            const invoiceIsPrintable = ["RETAIL", "PROYEK"].includes(String(detailInvoice.jenis ?? "").toUpperCase())
+              && ["DITERBITKAN", "SEBAGIAN_DIBAYAR", "LUNAS"].includes(invoiceStatus);
+            const receiptIsPrintable = invoiceStatus === "LUNAS" && Boolean(detailInvoice.no_kwitansi);
             return (
               <div className="space-y-4">
                 {detailLoadingId === String(detailInvoice.id) && <p className="text-xs text-muted-foreground">Memuat rincian terkini…</p>}
+                {invoiceIsPrintable && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border bg-white px-3 py-2.5">
+                    <div>
+                      <p className="text-sm font-semibold">Cetak dokumen tagihan</p>
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        Format mengikuti contoh JLT v2. Kwitansi tersedia setelah penerimaan invoice lunas.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          if (!printInvoiceDocument(detailInvoice, "invoice")) {
+                            setError("Jendela cetak diblokir browser. Izinkan pop-up lalu coba lagi.");
+                          }
+                        }}
+                      >
+                        <Printer className="size-4" /> Cetak Invoice
+                      </Button>
+                      {receiptIsPrintable && (
+                        <>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              if (!printInvoiceDocument(detailInvoice, "receipt")) {
+                                setError("Jendela cetak diblokir browser. Izinkan pop-up lalu coba lagi.");
+                              }
+                            }}
+                          >
+                            <Printer className="size-4" /> Cetak Kwitansi
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            onClick={() => {
+                              if (!printInvoiceDocument(detailInvoice, "both")) {
+                                setError("Jendela cetak diblokir browser. Izinkan pop-up lalu coba lagi.");
+                              }
+                            }}
+                          >
+                            <Printer className="size-4" /> Cetak 2 halaman
+                          </Button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                )}
                 <ModalSection title="Informasi invoice" action={<StatusBadge status={invoiceTone}>{statusLabels[invoiceStatus] ?? (invoiceStatus || "—")}</StatusBadge>}>
                   <dl className="grid grid-cols-1 divide-y sm:grid-cols-2 sm:divide-y-0 sm:gap-x-8">
                     {[

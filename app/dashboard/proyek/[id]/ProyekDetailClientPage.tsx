@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { EmptyData } from "@/components/loading/EmptyData";
@@ -21,6 +22,7 @@ import { ProjectDetailActionDialogs, type ProjectWorkflowAction } from "@/compon
 import type { ProjectDetail, ProjectDetailRow as Row } from "@/components/proyek/project-detail/types";
 import { browserApi } from "@/lib/api/browser-client";
 import { setBrowserToken } from "@/lib/api/hooks";
+import { apiQueryKeys } from "@/lib/api/query-keys";
 import { use_mutation } from "@/lib/api/use_mutation";
 import { use_query } from "@/lib/api/use_query";
 import { apiErrorMessage, envelopeData, envelopeRows, requestHrisApi, unwrapEnvelope, uploadHrisFile } from "@/lib/hris/api";
@@ -69,6 +71,7 @@ const normalizeUnitId = (value: unknown) =>
 const financeOf = (row: Row): Row => (row.balance && typeof row.balance === "object" ? (row.balance as Row) : {});
 const dateKey = (value: unknown) => String(value ?? "").slice(0, 10);
 export default function ProyekDetailClientPage({ id }: { id: string }) {
+  const queryClient = useQueryClient();
   const [identity, setIdentity] = useState<ReturnType<typeof browserIdentity>>({ role: null, userId: "", unitKerjaId: "", token: "" });
   const [workflow, setWorkflow] = useState<Workflow>(null);
   const [approved, setApproved] = useState(true);
@@ -234,7 +237,13 @@ export default function ProyekDetailClientPage({ id }: { id: string }) {
     }
   }, [revisionOpen, revisionJobs]);
   const invalidate = async (): Promise<void> => {
-    await Promise.all([detail.refetch(), ros.refetch(), terms.refetch(), distribution.refetch()]);
+    await Promise.all([
+      detail.refetch(),
+      ros.refetch(),
+      terms.refetch(),
+      distribution.refetch(),
+      queryClient.invalidateQueries({ queryKey: apiQueryKeys.resource("invoiceRequest") }),
+    ]);
   };
   const workflowMutation = use_mutation({
     tag: "masterProyek",
@@ -625,6 +634,9 @@ export default function ProyekDetailClientPage({ id }: { id: string }) {
           />
           <ProjectRoSection roRows={roRows} project={project} roDetails={roDetails} roLoading={roLoading} expandedRos={expandedRos} toggleRo={toggleRo} />
           <ProjectJobEvidenceSection project={project} onChanged={invalidate} />
+          {status === "DISETUJUI_PIMPINAN" && ["superadmin", "koordinator", "subkoor"].includes(identity.role ?? "") && (
+            <ProjectInvoiceRequestSection projectId={id} />
+          )}
           <ActiveRoRevisionSection
             project={project}
             isLayanan={isLayanan}
@@ -642,9 +654,6 @@ export default function ProyekDetailClientPage({ id }: { id: string }) {
         </>
       )}
       <ProjectDocumentsSection project={project} />
-      {status === "DISETUJUI_PIMPINAN" && ["superadmin", "koordinator", "subkoor"].includes(identity.role ?? "") && (
-        <ProjectInvoiceRequestSection projectId={id} />
-      )}
       {!isDpmAllocationPending && <ProjectMarginSection settings={settingRows} distributions={distributionRows} margin={margin} distributed={marginDistributed} percentage={marginPercent} remaining={marginRemaining} />}
       <ProjectApplicationModal
         open={revisionOpen}

@@ -1383,11 +1383,6 @@ export interface BatalkanInvoiceDto {
 export interface InvoiceRequestJobInputDto {
   /** Job yang akan ditagihkan */
   job_proyek_id: string;
-  /**
-   * Nilai netto Job dalam mata uang kontrak
-   * @example 60000000
-   */
-  nilai_netto: number;
 }
 
 export interface SubmitInvoiceRequestDto {
@@ -1395,7 +1390,7 @@ export interface SubmitInvoiceRequestDto {
   proyek_id: string;
   /** Termin kontrak yang dikurangi oleh invoice ini */
   termin_id: string;
-  /** Satu pengajuan invoice hanya untuk satu Job. */
+  /** Daftar Job; nilai sisa termin dibagi rata ke Job terpilih oleh server. */
   job_list: InvoiceRequestJobInputDto[];
   catatan_pemohon?: string;
 }

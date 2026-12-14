@@ -1,11 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { Check, CircleHelp, LoaderCircle, RotateCcw } from "lucide-react";
+import { Check, CircleHelp, FileUp, LoaderCircle, RotateCcw } from "lucide-react";
 import { DocumentUploadField } from "@/components/common/DocumentUploadField";
 import { DocumentLinks } from "@/components/common/DocumentLinks";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { Button } from "@/components/ui/Button";
+import { Modal } from "@/components/modal/Modal";
 import { apiErrorMessage, requestHrisApi, uploadHrisFile } from "@/lib/hris/api";
 import { formatDate } from "@/lib/hris/format";
 import { jobOutputLabel } from "@/lib/pengujian/job-workflow";
@@ -44,19 +45,37 @@ export function ProjectJobEvidenceSection({
   const [uploadNotes, setUploadNotes] = useState<Record<string, string>>({});
   const [reviewNotes, setReviewNotes] = useState<Record<string, string>>({});
   const [workingJob, setWorkingJob] = useState<string | null>(null);
+  const [submissionJobId, setSubmissionJobId] = useState<string | null>(null);
   const [error, setError] = useState("");
 
   if (!project.pakai_alokasi_job_termin) return null;
   const jobs = project.job_list ?? [];
   if (!jobs.length) return null;
+  const submissionJob = jobs.find((job) => job.id === submissionJobId) ?? null;
+  const submissionBusy = Boolean(submissionJob && workingJob === submissionJob.id);
   const isProjectApproved = project.status_proyek === "DISETUJUI_PIMPINAN";
   const isProjectClosed = project.status_proyek === "SELESAI";
+
+  function openSubmission(job: Job) {
+    setError("");
+    setSubmissionJobId(job.id);
+  }
+
+  function closeSubmission() {
+    if (submissionBusy) return;
+    setSubmissionJobId(null);
+    setError("");
+  }
 
   async function upload(job: Job) {
     const file = files[job.id];
     const tanggal = reportDates[job.id];
     if (!file || !tanggal) {
       setError(`Lengkapi file dan tanggal ${jobOutputLabel(job.jenis_bukti_hasil)} untuk Job ${job.nomor_job}.`);
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setError("Ukuran dokumen hasil maksimal 10 MB.");
       return;
     }
     setWorkingJob(job.id);
@@ -73,6 +92,7 @@ export function ProjectJobEvidenceSection({
       setFiles((current) => ({ ...current, [job.id]: null }));
       setReportDates((current) => ({ ...current, [job.id]: "" }));
       setUploadNotes((current) => ({ ...current, [job.id]: "" }));
+      setSubmissionJobId(null);
       await onChanged();
     } catch (cause) {
       setError(apiErrorMessage(cause, "Laporan hasil gagal diajukan."));
@@ -106,13 +126,13 @@ export function ProjectJobEvidenceSection({
   return (
     <section className="overflow-hidden rounded-2xl border border-border bg-background shadow-sm">
       <div className="border-b bg-muted/40 px-5 py-4">
-        <h2 className="font-semibold">Dokumen hasil Job sebelum invoice</h2>
+        <h2 className="font-semibold">Penyelesaian teknis Job</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          LHU melewati checkpoint Ketua Kelompok lalu Koordinator. LHS, sertifikat kalibrasi, dan laporan/dokumen hasil diajukan ke Koordinator. Persetujuan Pimpinan dilewati saat ini.
+          Ajukan dokumen hasil Job untuk diverifikasi. LHU melewati Ketua Kelompok lalu Koordinator; keluaran lain diajukan ke Koordinator. Setelah final verified, lanjutkan pengajuan proforma ke Billing pada bagian berikutnya.
         </p>
       </div>
       <div className="space-y-4 p-5">
-        {error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">{error}</p>}
+        {error && !submissionJob && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">{error}</p>}
         {!isProjectApproved && !isProjectClosed && (
           <div className="flex items-start gap-3 rounded-xl border border-primary/15 bg-primary/5 p-4 text-sm">
             <CircleHelp className="mt-0.5 size-5 shrink-0 text-primary" />
@@ -156,7 +176,14 @@ export function ProjectJobEvidenceSection({
                     {job.status_pelaksanaan ? ` · Status teknis: ${job.status_pelaksanaan.replaceAll("_", " ").toLocaleLowerCase("id-ID")}` : ""}
                   </p>
                 </div>
-                {latest ? <StatusBadge status={statusTone(latest.status)}>{statusLabel[latest.status]}</StatusBadge> : <StatusBadge>Bukti belum diajukan</StatusBadge>}
+                <div className="flex flex-wrap items-center gap-2">
+                  {latest ? <StatusBadge status={statusTone(latest.status)}>{statusLabel[latest.status]}</StatusBadge> : <StatusBadge>Bukti belum diajukan</StatusBadge>}
+                  {isProjectApproved && !isProjectClosed && job.can_upload_bukti_hasil && expected && (
+                    <Button type="button" size="sm" onClick={() => openSubmission(job)}>
+                      <FileUp className="size-4" /> Ajukan selesai Job
+                    </Button>
+                  )}
+                </div>
               </div>
 
               {latest && <div className="rounded-lg bg-muted/30 px-3 py-2 text-sm">
@@ -175,35 +202,7 @@ export function ProjectJobEvidenceSection({
 
               {documents.length > 0 && <DocumentLinks documents={documents} columns={2} />}
 
-              {isProjectApproved && job.can_upload_bukti_hasil && expected && (
-                <div className="grid items-end gap-3 rounded-xl bg-muted/20 p-3 sm:p-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(14rem,0.85fr)]">
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <div className="rounded-lg border bg-background px-3 py-2 text-sm sm:col-span-2">
-                      <p className="font-medium">Nomor dokumen dibuat otomatis</p>
-                      <p className="mt-1 text-xs text-muted-foreground">Nomor mengikuti jenis keluaran, kode unit, dan nomor Job.</p>
-                    </div>
-                    <label className="grid gap-1.5 text-sm font-medium">Tanggal laporan *
-                      <input type="date" value={reportDates[job.id] ?? ""} onChange={(event) => setReportDates((current) => ({ ...current, [job.id]: event.target.value }))} className="h-10 rounded-lg border border-input bg-background px-3 font-normal" />
-                    </label>
-                    <DocumentUploadField
-                      label={`Unggah ${expected} · PDF maksimal 10 MB`}
-                      accept=".pdf,application/pdf"
-                      value={files[job.id] ?? null}
-                      onChange={(file) => setFiles((current) => ({ ...current, [job.id]: file }))}
-                      onUpload={() => void upload(job)}
-                      actionLabel={expected === "LHU" ? "Ajukan ke Ketua Kelompok" : "Ajukan ke Koordinator"}
-                      pendingLabel="Mengirim..."
-                      pending={busy}
-                      disabled={busy}
-                      className="border-0 bg-transparent p-0 shadow-none sm:col-span-2"
-                    />
-                  </div>
-                  <label className="grid gap-1.5 text-sm font-medium">
-                    Catatan pengajuan <span className="font-normal text-muted-foreground">(opsional)</span>
-                    <textarea value={uploadNotes[job.id] ?? ""} onChange={(event) => setUploadNotes((current) => ({ ...current, [job.id]: event.target.value }))} maxLength={1000} rows={3} placeholder="Tambahkan keterangan jika diperlukan" className="min-h-16 resize-y rounded-lg border border-input bg-background px-3 py-2 text-sm font-normal outline-none transition focus-visible:ring-2 focus-visible:ring-ring" />
-                  </label>
-                </div>
-              )}
+              {latest?.status === "FINAL_VERIFIED" && <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">Dokumen hasil sudah final verified. Job siap diproses pada pengajuan proforma di bawah.</p>}
 
               {canReview && latest && reviewStage && (
                 <div className="grid gap-2 rounded-lg border border-primary/20 bg-primary/5 p-3">
@@ -228,6 +227,51 @@ export function ProjectJobEvidenceSection({
           );
         })}
       </div>
+      <Modal
+        open={Boolean(submissionJob)}
+        onClose={closeSubmission}
+        title="Ajukan penyelesaian Job"
+        description={submissionJob ? `Unggah ${jobOutputLabel(submissionJob.jenis_bukti_hasil)} untuk Job ${submissionJob.nomor_job}. Setelah diverifikasi, Job dapat diajukan ke Billing untuk proforma.` : undefined}
+        size="lg"
+        bodyClassName="space-y-4"
+        footer={<>
+          <Button type="button" variant="outline" disabled={submissionBusy} onClick={closeSubmission}>Batal</Button>
+          <Button type="button" disabled={!submissionJob || !files[submissionJob.id] || !reportDates[submissionJob.id] || submissionBusy} onClick={() => submissionJob && void upload(submissionJob)}>
+            {submissionBusy ? <LoaderCircle className="size-4 animate-spin" /> : <FileUp className="size-4" />}
+            {submissionBusy ? "Mengirim..." : submissionJob?.jenis_bukti_hasil === "LHU" ? "Ajukan ke Ketua Kelompok" : "Ajukan ke Koordinator"}
+          </Button>
+        </>}
+      >
+        {submissionJob && <>
+          <div className="rounded-xl border bg-muted/20 p-4">
+            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Job yang diselesaikan</p>
+            <p className="mt-1 font-semibold">{submissionJob.nomor_job}{submissionJob.nama_job ? ` · ${submissionJob.nama_job}` : ""}</p>
+            <p className="mt-1 text-sm text-muted-foreground">{submissionJob.unit_pemilik?.nama_unit ?? "DPM belum tersedia"} · Keluaran wajib: {jobOutputLabel(submissionJob.jenis_bukti_hasil)}</p>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="grid gap-1.5 text-sm font-medium">Tanggal laporan *
+              <input type="date" value={reportDates[submissionJob.id] ?? ""} onChange={(event) => setReportDates((current) => ({ ...current, [submissionJob.id]: event.target.value }))} className="h-10 rounded-lg border border-input bg-background px-3 font-normal" />
+            </label>
+            <div className="rounded-lg border bg-sky-50/70 px-3 py-2.5 text-sm text-sky-950">
+              <p className="font-medium">Nomor dokumen dibuat otomatis</p>
+              <p className="mt-1 text-xs leading-relaxed text-sky-800">Nomor mengikuti jenis keluaran, kode unit, dan nomor Job.</p>
+            </div>
+          </div>
+          <DocumentUploadField
+            label={`Unggah ${jobOutputLabel(submissionJob.jenis_bukti_hasil)} · PDF maksimal 10 MB`}
+            accept=".pdf,application/pdf"
+            value={files[submissionJob.id] ?? null}
+            onChange={(file) => setFiles((current) => ({ ...current, [submissionJob.id]: file }))}
+            disabled={submissionBusy}
+            className="bg-background"
+          />
+          <label className="grid gap-1.5 text-sm font-medium">
+            Catatan pengajuan <span className="font-normal text-muted-foreground">(opsional)</span>
+            <textarea value={uploadNotes[submissionJob.id] ?? ""} onChange={(event) => setUploadNotes((current) => ({ ...current, [submissionJob.id]: event.target.value }))} maxLength={1000} rows={3} placeholder="Tambahkan keterangan jika diperlukan" className="min-h-20 resize-y rounded-lg border border-input bg-background px-3 py-2 text-sm font-normal outline-none transition focus-visible:ring-2 focus-visible:ring-ring" />
+          </label>
+          {error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">{error}</p>}
+        </>}
+      </Modal>
     </section>
   );
 }
