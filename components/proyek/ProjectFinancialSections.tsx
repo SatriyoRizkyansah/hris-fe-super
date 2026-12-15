@@ -3,6 +3,7 @@
 import { MoneyFlow } from "@/components/common/MoneyFlow";
 import { ProjectOverviewCharts } from "@/components/proyek/ProjectOverviewCharts";
 import { formatDate, formatRupiah } from "@/lib/hris/format";
+import { ChevronDown } from "lucide-react";
 
 type Row = Record<string, any>;
 type FinanceSummary = {
@@ -122,11 +123,19 @@ export function ProjectFinancialSections({ summary, roRows, termRows, termTotal,
         </div>
       </section>
       <section className="overflow-hidden rounded-2xl border border-border bg-background shadow-sm">
-        <details>
-          <summary className="cursor-pointer bg-muted/30 px-5 py-4 marker:text-muted-foreground hover:bg-muted/50">
-            <span className="flex flex-wrap items-center justify-between gap-3">
-              <span className="block font-semibold">Jadwal termin invoice <span className="ml-2 rounded-full bg-background px-2 py-0.5 text-xs">{termRows.length}</span></span>
-              <span className="mt-1 block text-sm text-muted-foreground">Total {formatRupiah(termTotal)} <span className="mx-1.5">·</span> diterima {formatRupiah(termPaid)} <span className="mx-1.5">·</span> sisa {formatRupiah(termRemaining)}</span>
+        <details className="group/term-list">
+          <summary className="flex list-none cursor-pointer flex-col gap-3 bg-muted/30 px-4 py-4 transition-colors hover:bg-muted/50 sm:flex-row sm:items-center sm:justify-between sm:px-5 [&::-webkit-details-marker]:hidden">
+            <span className="flex min-w-0 items-center gap-3">
+              <span className="grid size-9 shrink-0 place-items-center rounded-full border bg-background text-muted-foreground transition-transform group-open/term-list:rotate-180"><ChevronDown size={17} /></span>
+              <span className="min-w-0">
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold">Jadwal termin invoice <span className="rounded-full bg-background px-2 py-0.5 text-xs font-medium text-muted-foreground">{termRows.length} termin</span></span>
+                <span className="mt-0.5 block text-xs text-muted-foreground">Jadwal tagihan dan status penerimaan proyek</span>
+              </span>
+            </span>
+            <span className="grid grid-cols-3 gap-3 pl-12 text-left sm:pl-0 sm:text-right">
+              <span><span className="block text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Total</span><span className="block whitespace-nowrap text-xs font-semibold tabular-nums sm:text-sm">{formatRupiah(termTotal)}</span></span>
+              <span><span className="block text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Diterima</span><span className="block whitespace-nowrap text-xs font-semibold tabular-nums sm:text-sm">{formatRupiah(termPaid)}</span></span>
+              <span><span className="block text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Sisa</span><span className="block whitespace-nowrap text-xs font-semibold tabular-nums sm:text-sm">{formatRupiah(termRemaining)}</span></span>
             </span>
           </summary>
           <div className="border-t border-border">
@@ -160,9 +169,10 @@ export function ProjectFinancialSections({ summary, roRows, termRows, termTotal,
                       ? "Invoice perlu diperiksa ulang"
                       : "Menunggu invoice dari Billing";
               return (
-                <details key={String(term.id)} className="group overflow-hidden rounded-xl border border-border bg-background">
-                  <summary className="cursor-pointer px-4 py-3 marker:text-muted-foreground hover:bg-muted/30">
-                    <span className="ml-1 inline-flex w-[calc(100%-1rem)] flex-wrap items-center justify-between gap-x-4 gap-y-2 align-middle">
+                <details key={String(term.id)} className="group/term-item overflow-hidden rounded-xl border border-border bg-background">
+                  <summary className="flex list-none cursor-pointer items-center justify-between gap-3 px-4 py-3 hover:bg-muted/30 [&::-webkit-details-marker]:hidden">
+                    <span className="flex min-w-0 items-center gap-3">
+                      <ChevronDown size={16} className="shrink-0 text-muted-foreground transition-transform group-open/term-item:rotate-180" />
                       <span className="min-w-0">
                         <span className="block font-medium">Termin {String(term.nomor_termin ?? "-")} - {String(term.persentase ?? 0)}%</span>
                         <span className="mt-0.5 block text-sm text-muted-foreground">
@@ -173,8 +183,8 @@ export function ProjectFinancialSections({ summary, roRows, termRows, termTotal,
                           {invoices.length} invoice
                         </span>
                       </span>
-                      <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${termStatus === "CAIR" ? "bg-emerald-100 text-emerald-800" : "bg-muted text-muted-foreground"}`}>{stage}</span>
                     </span>
+                    <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${termStatus === "CAIR" ? "bg-emerald-100 text-emerald-800" : "bg-muted text-muted-foreground"}`}>{stage}</span>
                   </summary>
                   <div className="space-y-3 border-t border-border p-4">
                     <div className="grid gap-2 rounded-lg bg-muted/20 p-3 text-sm sm:grid-cols-2 xl:grid-cols-4">

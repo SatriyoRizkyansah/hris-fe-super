@@ -1,7 +1,7 @@
 ﻿"use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { CheckCircle2, FilePlus2, LoaderCircle, PencilLine, Send } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { CheckCircle2, ChevronDown, LoaderCircle, PencilLine, Send } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { EmptyData } from "@/components/loading/EmptyData";
 import { Modal } from "@/components/modal/Modal";
@@ -14,7 +14,7 @@ import { InvoiceWorkflowBadge } from "@/components/invoice/InvoiceWorkflowStatus
 import { jobOutputLabel } from "@/lib/pengujian/job-workflow";
 
 type Row = Record<string, any>;
-type Props = { projectId: string };
+type Props = { projectId: string; onQuickActionChange?: (handler: (() => void) | null) => void };
 
 function unwrap<T>(value: unknown): T | null {
   let current: any = value;
@@ -105,13 +105,15 @@ function divideEvenlyWithinLimits(items: Array<{ id: string; limit: number }>, t
   return result;
 }
 
-export function ProjectInvoiceRequestSection({ projectId }: Props) {
+export function ProjectInvoiceRequestSection({ projectId, onQuickActionChange }: Props) {
   const [open, setOpen] = useState(false);
   const [editingRequest, setEditingRequest] = useState<Row | null>(null);
   const [terminId, setTerminId] = useState("");
   const [selectedJobIds, setSelectedJobIds] = useState<string[]>([]);
   const [allocationError, setAllocationError] = useState("");
   const [note, setNote] = useState("");
+  const quickActionRef = useRef<() => void>(() => undefined);
+  const triggerQuickAction = useCallback(() => quickActionRef.current(), []);
   const optionsQuery = use_query({
     tag: "invoiceRequest",
     method: "projectOptions",
@@ -279,17 +281,28 @@ export function ProjectInvoiceRequestSection({ projectId }: Props) {
     setOpen(true);
   }
 
+  quickActionRef.current = openNewRequest;
+
+  useEffect(() => {
+    const canOpen = !optionsQuery.isLoading && !optionsQuery.isError && canSubmitProforma;
+    onQuickActionChange?.(canOpen ? triggerQuickAction : null);
+    return () => onQuickActionChange?.(null);
+  }, [canSubmitProforma, onQuickActionChange, optionsQuery.isError, optionsQuery.isLoading, triggerQuickAction]);
+
   return (
     <section className="overflow-hidden rounded-2xl border border-border bg-background shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b bg-muted/30 px-5 py-4">
-        <div>
-          <h2 className="font-semibold">Pengajuan proforma ke Billing</h2>
-          <p className="mt-1 max-w-3xl text-sm text-muted-foreground">{upfront ? "Ajukan tagihan penuh setelah proyek disetujui. Billing menyiapkan draft pajak, lalu validasi berjenjang mengesahkan draft yang sama sebagai proforma sebelum pekerjaan teknis dimulai." : "Setelah dokumen hasil Job final verified, ajukan tagihannya di sini. Billing menyiapkan draft pajak; Penguji, Subkoordinator Keuangan, dan Kepala Bagian Umum memvalidasi berurutan. Persetujuan terakhir otomatis mengesahkan draft sebagai proforma."}</p>
-        </div>
-        <Button onClick={openNewRequest} disabled={optionsQuery.isLoading || optionsQuery.isError || !canSubmitProforma}>
-          <FilePlus2 size={16} /> Ajukan untuk validasi proforma
-        </Button>
-      </div>
+      <details className="group/invoice-requests">
+        <summary className="flex list-none cursor-pointer flex-col gap-3 bg-muted/30 px-4 py-4 transition-colors hover:bg-muted/50 sm:flex-row sm:items-center sm:justify-between sm:px-5 [&::-webkit-details-marker]:hidden">
+          <span className="flex min-w-0 items-center gap-3">
+            <span className="grid size-9 shrink-0 place-items-center rounded-full border bg-background text-muted-foreground transition-transform group-open/invoice-requests:rotate-180"><ChevronDown size={17} /></span>
+            <span className="min-w-0">
+              <span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold">Pengajuan proforma ke Billing <span className="rounded-full bg-background px-2 py-0.5 text-xs font-medium text-muted-foreground">{history.length} pengajuan</span></span>
+              <span className="mt-0.5 block text-xs text-muted-foreground">{upfront ? "Ajukan tagihan penuh setelah proyek disetujui; pembayaran lunas membuka pekerjaan teknis." : "Ajukan Job yang siap ditagihkan dan pantau proses validasi proforma."}</span>
+            </span>
+          </span>
+          <span className="ml-12 text-xs text-muted-foreground sm:ml-0">{upfront ? "Pembayaran di muka" : "Tagihan per termin"}</span>
+        </summary>
+        <div className="border-t">
       {!optionsQuery.isLoading && !optionsQuery.isError && <div className="px-5 pt-4">
         {canSubmitProforma ? (
           <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-sm text-emerald-900">
@@ -350,6 +363,8 @@ export function ProjectInvoiceRequestSection({ projectId }: Props) {
           </table>
         </div>
       )}
+        </div>
+      </details>
 
       <Modal
         open={open}

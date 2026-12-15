@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, CircleHelp, FileUp, LoaderCircle, RotateCcw } from "lucide-react";
+import { Check, ChevronDown, CircleHelp, FileUp, LoaderCircle, RotateCcw } from "lucide-react";
 import { DocumentUploadField } from "@/components/common/DocumentUploadField";
 import { DocumentLinks } from "@/components/common/DocumentLinks";
 import { StatusBadge } from "@/components/common/StatusBadge";
@@ -51,6 +51,8 @@ export function ProjectJobEvidenceSection({
   if (!project.pakai_alokasi_job_termin) return null;
   const jobs = project.job_list ?? [];
   if (!jobs.length) return null;
+  const jobsWithDocuments = jobs.filter((job) => (job.bukti_hasil_list ?? []).length > 0).length;
+  const jobsFinalVerified = jobs.filter((job) => job.bukti_hasil_list?.[0]?.status === "FINAL_VERIFIED").length;
   const submissionJob = jobs.find((job) => job.id === submissionJobId) ?? null;
   const submissionBusy = Boolean(submissionJob && workingJob === submissionJob.id);
   const isProjectApproved = project.status_proyek === "DISETUJUI_PIMPINAN";
@@ -125,13 +127,25 @@ export function ProjectJobEvidenceSection({
 
   return (
     <section className="overflow-hidden rounded-2xl border border-border bg-background shadow-sm">
-      <div className="border-b bg-muted/40 px-5 py-4">
-        <h2 className="font-semibold">Penyelesaian teknis Job</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Ajukan dokumen hasil Job untuk diverifikasi. LHU melewati Ketua Kelompok lalu Koordinator; keluaran lain diajukan ke Koordinator. Setelah final verified, lanjutkan pengajuan proforma ke Billing pada bagian berikutnya.
-        </p>
-      </div>
-      <div className="space-y-4 p-5">
+      <details className="group/job-evidence">
+        <summary className="flex list-none cursor-pointer flex-col gap-3 bg-muted/30 px-4 py-4 transition-colors hover:bg-muted/50 sm:flex-row sm:items-center sm:justify-between sm:px-5 [&::-webkit-details-marker]:hidden">
+          <span className="flex min-w-0 items-center gap-3">
+            <span className="grid size-9 shrink-0 place-items-center rounded-full border bg-background text-muted-foreground transition-transform group-open/job-evidence:rotate-180"><ChevronDown size={17} /></span>
+            <span className="min-w-0">
+              <span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold">Penyelesaian teknis Job <span className="rounded-full bg-background px-2 py-0.5 text-xs font-medium text-muted-foreground">{jobs.length} Job</span></span>
+              <span className="mt-0.5 block text-xs text-muted-foreground">Pantau dokumen hasil, verifikasi teknis, dan kesiapan Job untuk ditagihkan</span>
+            </span>
+          </span>
+          <span className="ml-12 flex items-center gap-2 sm:ml-0">
+            <span className="rounded-full border bg-background px-2.5 py-1 text-xs text-muted-foreground">Dokumen {jobsWithDocuments}/{jobs.length}</span>
+            <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-800">Final {jobsFinalVerified}/{jobs.length}</span>
+          </span>
+        </summary>
+        <div className="border-t p-4 sm:p-5">
+          <p className="mb-4 text-sm leading-relaxed text-muted-foreground">
+            LHU diverifikasi Ketua Kelompok lalu Koordinator. Keluaran lain diverifikasi Koordinator. Setelah final verified, Job dapat diajukan ke Billing untuk proforma.
+          </p>
+          <div className="space-y-4">
         {error && !submissionJob && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">{error}</p>}
         {!isProjectApproved && !isProjectClosed && (
           <div className="flex items-start gap-3 rounded-xl border border-primary/15 bg-primary/5 p-4 text-sm">
@@ -226,7 +240,9 @@ export function ProjectJobEvidenceSection({
             </article>
           );
         })}
-      </div>
+          </div>
+        </div>
+      </details>
       <Modal
         open={Boolean(submissionJob)}
         onClose={closeSubmission}

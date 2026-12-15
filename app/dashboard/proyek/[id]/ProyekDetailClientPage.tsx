@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, FileClock, FilePlus2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { EmptyData } from "@/components/loading/EmptyData";
 import { ProjectFinancialSections } from "@/components/proyek/ProjectFinancialSections";
@@ -34,6 +34,7 @@ import type { JobDraft, JobMetadataField, KategoriJob, ProjectForm, RoDraft, Ter
 type Workflow = ProjectWorkflowAction;
 type LookupRow = { id: string; [key: string]: unknown };
 type Option = { value: string; label: string };
+type QuickActionHandler = (() => void) | null;
 
 function responseRows<T>(response: unknown): T[] {
   let value: unknown = response;
@@ -93,6 +94,14 @@ export default function ProyekDetailClientPage({ id }: { id: string }) {
   const [expandedRos, setExpandedRos] = useState<Record<string, boolean>>({});
   const [roDetails, setRoDetails] = useState<Record<string, Row>>({});
   const [roLoading, setRoLoading] = useState<Record<string, boolean>>({});
+  const [quickActions, setQuickActions] = useState<{ proforma: QuickActionHandler; revision: QuickActionHandler }>({ proforma: null, revision: null });
+
+  const registerProformaQuickAction = useCallback((handler: QuickActionHandler) => {
+    setQuickActions((current) => current.proforma === handler ? current : { ...current, proforma: handler });
+  }, []);
+  const registerRevisionQuickAction = useCallback((handler: QuickActionHandler) => {
+    setQuickActions((current) => current.revision === handler ? current : { ...current, revision: handler });
+  }, []);
 
   useEffect(() => {
     setIdentity(browserIdentity());
@@ -589,6 +598,16 @@ export default function ProyekDetailClientPage({ id }: { id: string }) {
         isSubmitter={isSubmitter}
         onWorkflow={openWorkflow}
       />
+      {(quickActions.proforma || quickActions.revision) && <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-background px-4 py-3 shadow-sm sm:px-5">
+        <div>
+          <h2 className="text-sm font-semibold">Aksi yang tersedia</h2>
+          <p className="mt-0.5 text-xs text-muted-foreground">Ditampilkan sesuai tahap proyek dan hak akses Anda.</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {quickActions.proforma && <Button size="sm" onClick={quickActions.proforma}><FilePlus2 className="size-4" /> Ajukan proforma</Button>}
+          {quickActions.revision && <Button size="sm" variant="outline" onClick={quickActions.revision}><FileClock className="size-4" /> Ajukan revisi proyek</Button>}
+        </div>
+      </section>}
       {isDpmAllocationPending ? (
         <>
           <ProjectPendingValueSummary contractValue={contract} directCost={roPlan} filledRoCount={filledRoCount} />
@@ -635,7 +654,7 @@ export default function ProyekDetailClientPage({ id }: { id: string }) {
           <ProjectRoSection roRows={roRows} project={project} roDetails={roDetails} roLoading={roLoading} expandedRos={expandedRos} toggleRo={toggleRo} />
           <ProjectJobEvidenceSection project={project} onChanged={invalidate} />
           {status === "DISETUJUI_PIMPINAN" && ["superadmin", "koordinator", "subkoor", "pju_admin"].includes(identity.role ?? "") && (
-            <ProjectInvoiceRequestSection projectId={id} />
+            <ProjectInvoiceRequestSection projectId={id} onQuickActionChange={registerProformaQuickAction} />
           )}
           <ActiveRoRevisionSection
             project={project}
@@ -650,6 +669,7 @@ export default function ProyekDetailClientPage({ id }: { id: string }) {
             reloadMaks={() => { void makLookup.refetch(); }}
             maks={makOptions.map((row) => ({ id: row.id, kode_mak: String(row.kode_mak ?? ""), nama_mak: String(row.nama_mak ?? "") }))}
             onChanged={invalidate}
+            onQuickActionChange={registerRevisionQuickAction}
           />
         </>
       )}

@@ -348,12 +348,12 @@ export function InvoiceCheckpointQueue() {
             </div>
           </section>}
           {target.tahap === "PROFORMA_VIP" && <Alert className="border-emerald-200 bg-emerald-50 text-emerald-950"><AlertDescription>Persetujuan ini mengesahkan draft yang sama sebagai proforma resmi dan memberi nomor proforma. Billing tidak perlu menerbitkan proforma kedua.</AlertDescription></Alert>}
-          {target.tahap === "PROFORMA_PJU" && <Alert className="border-sky-200 bg-sky-50 text-sky-950"><AlertDescription>Konfirmasi bahwa pelanggan menyetujui rincian proforma yang sudah terbit. Tahap ini tidak menerbitkan proforma baru. Setelah persetujuan dicatat, Billing dapat menerbitkan invoice resmi.</AlertDescription></Alert>}
+          {target.tahap === "PROFORMA_PJU" && <Alert className="border-sky-200 bg-sky-50 text-sky-950"><AlertDescription>Konfirmasi bahwa pelanggan menyetujui rincian proforma yang sudah terbit. Tahap ini tidak menerbitkan proforma baru. Setelah persetujuan dicatat, Keu Billing mencatat Faktur Pajak lalu menerbitkan invoice resmi.</AlertDescription></Alert>}
           {target.tahap === "PEMBAYARAN_PJU" && <section className={`rounded-xl border p-4 ${taxPending ? "border-amber-200 bg-amber-50" : "border-emerald-200 bg-emerald-50"}`}>
             <h3 className="text-sm font-semibold">Data Faktur Pajak</h3>
             <p className="mt-1 text-sm">Status: <strong>{taxPending ? "Belum dicatat" : target.sumber?.status_faktur_pajak === "TERBIT" ? "Terbit" : "Tidak diperlukan"}</strong></p>
             {target.sumber?.nsfp && <p className="mt-1 text-xs text-muted-foreground">NSFP {target.sumber.nsfp}</p>}
-            {taxPending && <p className="mt-2 text-xs text-amber-950">Keu Billing harus mencatat status Faktur Pajak pada invoice sebelum pembayaran dapat diverifikasi.</p>}
+            {taxPending && <p className="mt-2 text-xs text-amber-950">Invoice baru mencatat status pajak saat Faktur Pajak sudah direkam sebelum invoice terbit. Untuk invoice lama yang belum memiliki status pajak, lengkapi datanya di menu Faktur Pajak.</p>}
           </section>}
           {RETURNABLE.has(target.tahap) && <fieldset className="space-y-2">
             <legend className="text-sm font-medium">Keputusan</legend>

@@ -78,27 +78,32 @@ export function ProjectRoSection({ roRows, project, roDetails, roLoading, expand
   const jobGroups = groupRosByJob(roRows, project);
   return (
     <section className="overflow-hidden rounded-2xl border border-border bg-background shadow-sm">
-      <details>
-        <summary className="cursor-pointer bg-muted/30 px-5 py-4 marker:text-muted-foreground hover:bg-muted/50">
-          <span className="flex flex-wrap items-center justify-between gap-3">
-            <span className="block font-semibold">Rencana Operasional per Job <span className="ml-2 rounded-full bg-background px-2 py-0.5 text-xs">{roRows.length} RO / {jobGroups.length} Job</span></span>
-            <span className="mt-1 block text-sm text-muted-foreground">Total pagu {formatRupiah(roRows.reduce((sum, row) => sum + plannedOf(row), 0))} · Pilih Job untuk melihat RO/MAK dan unit DPM.</span>
+      <details className="group/job-list">
+        <summary className="flex list-none cursor-pointer flex-col gap-3 bg-muted/30 px-4 py-4 transition-colors hover:bg-muted/50 sm:flex-row sm:items-center sm:justify-between sm:px-5 [&::-webkit-details-marker]:hidden">
+          <span className="flex min-w-0 items-center gap-3">
+            <span className="grid size-9 shrink-0 place-items-center rounded-full border bg-background text-muted-foreground transition-transform group-open/job-list:rotate-180"><ChevronDown size={17} /></span>
+            <span className="min-w-0">
+              <span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold">Rencana Operasional per Job <span className="rounded-full bg-background px-2 py-0.5 text-xs font-medium text-muted-foreground">{roRows.length} RO / {jobGroups.length} Job</span></span>
+              <span className="mt-0.5 block text-xs text-muted-foreground">Pilih Job untuk melihat RO/MAK dan unit DPM</span>
+            </span>
           </span>
+          <span className="ml-12 sm:ml-0 sm:text-right"><span className="block text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Total pagu</span><span className="block whitespace-nowrap text-sm font-semibold tabular-nums">{formatRupiah(roRows.reduce((sum, row) => sum + plannedOf(row), 0))}</span></span>
         </summary>
         <div className="grid gap-3 border-t p-5">
         {jobGroups.length ? (
           jobGroups.map((group) => (
             <section key={group.key} className="overflow-hidden rounded-xl border border-border bg-background">
-              <details>
-                <summary className="cursor-pointer bg-muted/30 px-4 py-3 marker:text-muted-foreground hover:bg-muted/50">
-                  <span className="flex flex-wrap items-center justify-between gap-3">
+              <details className="group/job-group">
+                <summary className="flex list-none cursor-pointer items-center justify-between gap-3 bg-muted/30 px-4 py-3 hover:bg-muted/50 [&::-webkit-details-marker]:hidden">
+                  <span className="flex min-w-0 items-center gap-3">
+                  <ChevronDown size={16} className="shrink-0 text-muted-foreground transition-transform group-open/job-group:rotate-180" />
                   <span className="min-w-0">
                     <span className="block font-semibold">Job {text(group.number, "belum ditetapkan")}{group.name ? ` · ${group.name}` : ""}</span>
                     <span className="mt-0.5 block text-xs text-muted-foreground">{group.category ? `${group.category.replaceAll("_", " ")} · ` : ""}DPM pemilik: {text(group.owner, "belum tersedia")}</span>
                   </span>
+                  </span>
                   <span className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
                     {group.rows.length} RO · Pagu {formatRupiah(group.rows.reduce((sum, row) => sum + plannedOf(row), 0))}
-                  </span>
                   </span>
                 </summary>
                 <div className="space-y-3 border-t p-3">

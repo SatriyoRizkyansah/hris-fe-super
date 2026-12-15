@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, ArrowUpRight, Check, Clock3, FileClock, LoaderCircle, Plus, RefreshCw, Trash2, Upload, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowRight, ArrowUpRight, Check, ChevronDown, Clock3, FileClock, LoaderCircle, Plus, Trash2, Upload, X } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/Button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -65,7 +65,7 @@ function roTitle(ro: { mak?: { kode_mak?: string; nama_mak?: string } | null; ko
   return [ro.mak?.kode_mak, ro.mak?.nama_mak ?? ro.nama_ro ?? ro.kode_ro].filter(Boolean).join(" · ");
 }
 
-export function ActiveRoRevisionSection({ project, isLayanan, isUmum, isPimpinan, isDpm, isSuperAdmin, units, maksLoading, maksError, reloadMaks, maks, onChanged }: {
+export function ActiveRoRevisionSection({ project, isLayanan, isUmum, isPimpinan, isDpm, isSuperAdmin, units, maksLoading, maksError, reloadMaks, maks, onChanged, onQuickActionChange }: {
   project: ProjectDetail;
   isLayanan: boolean;
   isUmum: boolean;
@@ -78,6 +78,7 @@ export function ActiveRoRevisionSection({ project, isLayanan, isUmum, isPimpinan
   reloadMaks: () => void;
   maks: MakOption[];
   onChanged: () => void | Promise<void>;
+  onQuickActionChange?: (handler: (() => void) | null) => void;
 }) {
   const ros = useMemo(() => (project.ro_list ?? []).filter((ro) => ro.status_ro === "AKTIF"), [project.ro_list]);
   const packages = project.revisi_aktif_list ?? [];
@@ -118,6 +119,8 @@ export function ActiveRoRevisionSection({ project, isLayanan, isUmum, isPimpinan
   const [minutesFile, setMinutesFile] = useState<File | null>(null);
   const [minutesError, setMinutesError] = useState("");
   const autoActionRevisionRef = useRef<string | null>(null);
+  const quickActionRef = useRef<() => void>(() => undefined);
+  const triggerQuickAction = useCallback(() => quickActionRef.current(), []);
 
   const revisionJobOptions = jobDrafts.map((job) => {
     const original = job.job_proyek_id ? project.job_list?.find((item) => item.id === job.job_proyek_id) : null;
@@ -311,6 +314,14 @@ export function ActiveRoRevisionSection({ project, isLayanan, isUmum, isPimpinan
     setRequestOpen(true);
   }
 
+  quickActionRef.current = openRequest;
+
+  useEffect(() => {
+    const canOpenRevision = project.status_proyek === "DISETUJUI_PIMPINAN" && canInitiatePackage && !activePackage;
+    onQuickActionChange?.(canOpenRevision ? triggerQuickAction : null);
+    return () => onQuickActionChange?.(null);
+  }, [activePackage, canInitiatePackage, onQuickActionChange, project.status_proyek, triggerQuickAction]);
+
   function toggleRo(roId: string) {
     setSelectedRoIds((current) => current.includes(roId) ? current.filter((id) => id !== roId) : [...current, roId]);
   }
@@ -493,15 +504,19 @@ export function ActiveRoRevisionSection({ project, isLayanan, isUmum, isPimpinan
 
   return (
     <section id="revisi-proyek-berjalan" className="scroll-mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-background shadow-sm">
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b bg-gradient-to-r from-slate-50 to-sky-50/70 px-5 py-4">
-        <div>
-          <div className="flex items-center gap-2"><RefreshCw className="size-4 text-sky-700" /><h2 className="font-semibold">Revisi proyek berjalan</h2></div>
-          <p className="mt-1 max-w-4xl text-sm text-muted-foreground">Ajukan perubahan untuk satu atau beberapa RO dalam satu paket. Setiap DPM hanya dapat mengirim perubahan pada RO miliknya; seluruh pagu baru diterapkan bersama setelah persetujuan Pimpinan.</p>
-        </div>
-        {canInitiatePackage && !activePackage && <Button size="sm" onClick={openRequest}><FileClock className="size-4" /> Ajukan revisi proyek</Button>}
-      </div>
+      <details className="group/project-revision">
+        <summary className="flex list-none cursor-pointer flex-col gap-3 bg-gradient-to-r from-slate-50 to-sky-50/70 px-4 py-4 transition-colors hover:from-slate-100 hover:to-sky-100/70 sm:flex-row sm:items-center sm:justify-between sm:px-5 [&::-webkit-details-marker]:hidden">
+          <span className="flex min-w-0 items-center gap-3">
+            <span className="grid size-9 shrink-0 place-items-center rounded-full border bg-background text-sky-700 transition-transform group-open/project-revision:rotate-180"><ChevronDown size={17} /></span>
+            <span className="min-w-0">
+              <span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold">Revisi proyek berjalan <span className="rounded-full bg-background px-2 py-0.5 text-xs font-medium text-muted-foreground">{packages.length} paket</span></span>
+              <span className="mt-0.5 block text-xs text-muted-foreground">Pantau dan tinjau perubahan Job, RO, pagu, serta masa kontrak</span>
+            </span>
+          </span>
+          <span className="ml-12 text-xs text-muted-foreground sm:ml-0">{activePackage ? `Paket #${activePackage.nomor_revisi} sedang berjalan` : "Riwayat revisi proyek"}</span>
+        </summary>
 
-      <div className="space-y-4 p-4 sm:p-5">
+        <div className="space-y-4 border-t p-4 sm:p-5">
         {!ros.length ? <p className="text-sm text-muted-foreground">Belum ada RO aktif yang dapat direvisi.</p> : null}
         {activePackage && <Alert><Clock3 className="size-4" /><AlertDescription>Paket revisi proyek #{activePackage.nomor_revisi} sedang berjalan. DPM pemilik RO yang dipilih mengirim bagiannya secara terpisah.</AlertDescription></Alert>}
         {packages.length === 0 && ros.length > 0 && <p className="text-sm text-muted-foreground">Belum ada riwayat revisi. Perubahan hanya akan berlaku setelah seluruh tahap pemeriksaan selesai.</p>}
@@ -622,6 +637,7 @@ export function ActiveRoRevisionSection({ project, isLayanan, isUmum, isPimpinan
         })}
         <p className="text-xs text-muted-foreground">Pagu baru tidak boleh lebih rendah dari realisasi dan reservasi aktif. Sistem juga menjaga total Direct Cost proyek dan tiap Job tetap di bawah alokasinya.</p>
       </div>
+      </details>
 
       <Dialog open={requestOpen} onOpenChange={(open) => { if (!open && !requestMutation.isPending) setRequestOpen(false); }}>
         <DialogContent className="flex max-h-[90vh] max-w-5xl flex-col gap-0 overflow-hidden p-0">

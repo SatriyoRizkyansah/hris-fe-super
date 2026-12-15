@@ -53,8 +53,8 @@ const jobSteps = [
   { title: "Validasi Subkoor Keuangan", description: "Subkoordinator Keuangan memeriksa draft proforma." },
   { title: "Persetujuan Kabag / VIP", description: "Kepala Bagian Umum menyetujui; draft yang sama menjadi proforma." },
   { title: "Persetujuan pelanggan", description: "PJU Admin mencatat persetujuan pelanggan atas proforma." },
-  { title: "Billing menerbitkan invoice", description: "Keu Billing menerbitkan invoice resmi dari proforma yang disetujui pelanggan." },
-  { title: "Pencatatan Faktur Pajak", description: "Keu Billing mencatat NSFP, tanggal, dan PDF, atau alasan bila tidak diperlukan." },
+  { title: "Pencatatan Faktur Pajak", description: "Keu Billing mencatat NSFP, tanggal, dan PDF, atau alasan bila tidak diperlukan sebelum invoice resmi terbit." },
+  { title: "Billing menerbitkan invoice", description: "Setelah data Faktur Pajak dicatat, Keu Billing menerbitkan invoice resmi dari proforma yang disetujui pelanggan." },
   { title: "Bendahara mencatat penerimaan", description: "Bendahara Penerimaan menautkan mutasi bank dan bukti uang masuk." },
   { title: "Verifikasi PJU Admin", description: "PJU Admin memeriksa kecocokan pembayaran dengan invoice." },
   { title: "Verifikasi PILT / MO", description: "PILT atau Manager Operasional memverifikasi; status menjadi lunas." },
@@ -64,8 +64,9 @@ const retailSteps = [
   { ...jobSteps[0], description: "PJU Admin mengirim Job Retail yang sudah siap ditagihkan." },
   { ...jobSteps[1], description: "Keu Billing menghitung draft proforma dari nilai layanan." },
   ...jobSteps.slice(2, 5),
-  { ...jobSteps[5], description: "Keu Billing menerbitkan invoice dan mengaitkan pembayaran di muka." },
-  ...jobSteps.slice(6),
+  jobSteps[5],
+  { ...jobSteps[6], description: "Setelah Faktur Pajak dicatat, Keu Billing menerbitkan invoice dan mengaitkan pembayaran di muka." },
+  ...jobSteps.slice(7),
 ];
 
 function getStepStates(
@@ -99,15 +100,20 @@ function getStepStates(
     states.splice(0, 4, "done", "done", "done", "done");
     if (!customerApproved) { states[4] = "current"; return states; }
     states[4] = "done";
-    states[5] = "current";
+    if (!taxStatus || taxStatus === "BELUM_DICATAT") { states[5] = "current"; return states; }
+    states[5] = "done";
+    states[6] = "current";
     return states;
   }
 
   if (status === "INVOICE_TERBIT") {
-    states.splice(0, 6, "done", "done", "done", "done", "done", "done");
-    if (!taxStatus || taxStatus === "BELUM_DICATAT") { states[6] = "current"; return states; }
-    states[6] = "done";
-    if (invoiceStatus === "LUNAS" || invoiceStatus === "CAIR") return Array(10).fill("done");
+    states.splice(0, 7, "done", "done", "done", "done", "done", "done", "done");
+    const taxRecordMissing = !taxStatus || taxStatus === "BELUM_DICATAT";
+    if (taxRecordMissing) states[5] = "current";
+    if (invoiceStatus === "LUNAS" || invoiceStatus === "CAIR") {
+      if (taxRecordMissing) return states;
+      return Array(10).fill("done");
+    }
     if (invoiceStatus !== "MENUNGGU_VERIFIKASI_OPERASIONAL") { states[7] = "current"; return states; }
     states[7] = "done";
     const pju = checkpoints.find((item) => item.tahap === "PEMBAYARAN_PJU");
@@ -170,10 +176,17 @@ export function InvoiceWorkflowProgress({
   const displayStatus = invoiceStatus === "LUNAS" || invoiceStatus === "CAIR"
     ? "LUNAS"
     : invoiceStatus === "MENUNGGU_VERIFIKASI_OPERASIONAL" ? invoiceStatus : currentStatus;
-  const workflowLabel = currentStatus === "DIAJUKAN"
+  const taxRecordMissingAfterIssue = currentStatus === "INVOICE_TERBIT" && (!taxStatus || taxStatus === "BELUM_DICATAT");
+  const workflowLabel = taxRecordMissingAfterIssue
+    ? "Invoice terbit · data Faktur Pajak perlu dilengkapi"
+    : currentStatus === "DIAJUKAN"
     ? !proformaDraftReady ? "Menunggu draft Billing" : waitingRole ? `Menunggu ${waitingRole}` : "Menunggu validasi proforma"
     : currentStatus === "PROFORMA_TERBIT"
-      ? proformaCustomerApproved ? "Pelanggan menyetujui · invoice siap diterbitkan" : "Menunggu persetujuan pelanggan oleh PJU Admin"
+      ? !proformaCustomerApproved
+        ? "Menunggu persetujuan pelanggan oleh PJU Admin"
+        : !taxStatus || taxStatus === "BELUM_DICATAT"
+          ? "Menunggu pencatatan Faktur Pajak oleh Keu Billing"
+          : "Faktur Pajak tercatat · invoice siap diterbitkan"
       : invoiceStatus === "MENUNGGU_VERIFIKASI_OPERASIONAL" ? "Menunggu verifikasi PJU Admin dan PILT / MO" : undefined;
 
   return (
@@ -181,7 +194,7 @@ export function InvoiceWorkflowProgress({
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
           <p className="text-sm font-semibold">Alur invoice dan penerimaan</p>
-          {!compact && <p className="mt-0.5 text-xs text-muted-foreground">Validasi berjenjang hanya dilakukan pada proforma. Invoice resmi dan Faktur Pajak dicatat Billing; pembayaran lalu diverifikasi PJU Admin dan PILT / MO.</p>}
+          {!compact && <p className="mt-0.5 text-xs text-muted-foreground">Validasi berjenjang dilakukan pada proforma. Setelah pelanggan menyetujui proforma, Keu Billing mencatat Faktur Pajak sebelum menerbitkan invoice resmi. Pembayaran lalu diverifikasi PJU Admin dan PILT / MO.</p>}
         </div>
         <InvoiceWorkflowBadge status={displayStatus}>{workflowLabel}</InvoiceWorkflowBadge>
       </div>
@@ -202,6 +215,7 @@ export function InvoiceWorkflowProgress({
         })}
       </ol>
       {invoiceStatus === "SEBAGIAN_DIBAYAR" && <p className="mt-2 text-xs text-amber-800">Penerimaan sudah dicatat sebagian; sisa tagihan masih menunggu pembayaran.</p>}
+      {taxRecordMissingAfterIssue && <p className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950">Invoice ini belum memiliki catatan Faktur Pajak. Lengkapi atau konfirmasi statusnya melalui menu Faktur Pajak.</p>}
       {canceled && <p className="mt-2 text-xs text-slate-600">Pengajuan ini dibatalkan dan tidak dilanjutkan ke tahap berikutnya.</p>}
     </section>
   );

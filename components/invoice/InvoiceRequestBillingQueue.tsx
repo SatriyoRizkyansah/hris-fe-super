@@ -53,6 +53,15 @@ function dateLabel(value: unknown) {
   return Number.isNaN(date.getTime()) ? "Belum dicatat" : date.toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });
 }
 
+function firstText(...values: unknown[]) {
+  for (const value of values) {
+    if (value == null) continue;
+    const text = String(value).trim();
+    if (text) return text;
+  }
+  return null;
+}
+
 function DetailField({ label, value, wide = false }: { label: string; value: unknown; wide?: boolean }) {
   const text = String(value ?? "").trim();
   return <div className={wide ? "sm:col-span-2" : ""}>
@@ -124,12 +133,14 @@ export function InvoiceRequestBillingQueue({ initialRequestId = "" }: { initialR
   const waitingProformaRole = pendingCheckpointRole(proformaCheckpoints);
   const proformaDraftReady = detail.proforma_draft_ready === true;
   const hasInvoice = Boolean(detail.invoice?.id);
-  const clientName = contract.nama_pelanggan_snapshot ?? contractClient.nama ?? projectClient.nama ?? project.nama_client;
-  const billingAddress = contract.alamat_snapshot ?? contractClient.alamat_penagihan ?? projectClient.alamat_penagihan ?? contractClient.alamat ?? projectClient.alamat;
-  const clientRegisteredAddress = contractClient.alamat_npwp ?? projectClient.alamat_npwp ?? contractClient.alamat ?? projectClient.alamat ?? contractClient.alamat_penagihan ?? projectClient.alamat_penagihan;
-  const clientNpwp = contract.npwp_snapshot ?? contractClient.npwp ?? projectClient.npwp;
-  const billingContact = contract.bagian_penagihan ?? contractClient.contact_person ?? projectClient.contact_person;
-  const clientPhone = contractClient.telepon ?? projectClient.telepon;
+  // Database legacy rows can contain empty strings instead of NULL. Treat both as
+  // missing so a blank contract snapshot does not hide populated Master Client data.
+  const clientName = firstText(contract.nama_pelanggan_snapshot, contractClient.nama, projectClient.nama, project.nama_client);
+  const billingAddress = firstText(contract.alamat_snapshot, contractClient.alamat_penagihan, projectClient.alamat_penagihan, contractClient.alamat, projectClient.alamat);
+  const clientRegisteredAddress = firstText(contractClient.alamat_npwp, projectClient.alamat_npwp, contractClient.alamat, projectClient.alamat, contractClient.alamat_penagihan, projectClient.alamat_penagihan, contract.alamat_snapshot);
+  const clientNpwp = firstText(contract.npwp_snapshot, contractClient.npwp, projectClient.npwp);
+  const billingContact = firstText(contract.bagian_penagihan, contractClient.contact_person, projectClient.contact_person);
+  const clientPhone = firstText(contractClient.telepon, projectClient.telepon);
   const supportDocuments = [
     { label: "Kontrak bertanda tangan", path: contract.file_kontrak },
     { label: "Notulen persetujuan", path: project.file_notulen },
@@ -213,15 +224,16 @@ export function InvoiceRequestBillingQueue({ initialRequestId = "" }: { initialR
             <Button variant="outline" onClick={() => openAction("correction")} disabled={mutation.isPending}><RotateCcw size={15} /> Minta perbaikan</Button>
             {!proformaDraftReady && <Button onClick={() => openAction("proforma")} disabled={mutation.isPending}><Calculator size={15} /> Siapkan draft proforma</Button>}
           </>}
-          {!detailQuery.isLoading && !detailQuery.isError && detail.status === "PROFORMA_TERBIT" && detail.proforma_customer_approved === true && <Button onClick={() => openAction("issue")} disabled={mutation.isPending}><FileText size={15} /> Terbitkan invoice resmi</Button>}
+          {!detailQuery.isLoading && !detailQuery.isError && detail.status === "PROFORMA_TERBIT" && detail.proforma_customer_approved === true && <Button onClick={() => openAction("issue")} disabled={mutation.isPending || !["TERBIT", "TIDAK_DIPERLUKAN"].includes(String(detail.status_faktur_pajak))}><FileText size={15} /> Terbitkan invoice resmi</Button>}
           <Button variant="outline" onClick={() => { setSelectedId(""); setAction(null); }} disabled={mutation.isPending}>Tutup</Button>
         </>}
       >
         {detailQuery.isLoading ? <p className="py-8 text-center text-sm text-muted-foreground">Memuat detail pengajuan…</p> : detailQuery.isError ? <p className="rounded-md bg-destructive/5 p-3 text-sm text-destructive">Detail pengajuan tidak dapat dimuat.</p> : <>
           {detail.status === "DIAJUKAN" && !proformaDraftReady && <div className="rounded-xl border border-sky-200 bg-sky-50 p-4 text-sm text-sky-950"><div className="flex items-start gap-3"><Calculator className="mt-0.5 shrink-0" size={18} /><div><p className="font-semibold">Menunggu Billing menyiapkan draft proforma</p><p className="mt-1">Billing mengisi dasar pajak dan menyimpan pratinjau tagihan. Setelah draft disiapkan, pengajuan otomatis masuk ke Subkoordinator Keuangan → Kepala Bagian Umum / VIP.</p></div></div></div>}
           {detail.status === "DIAJUKAN" && proformaDraftReady && detail.proforma_review_ready === false && <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950"><div className="flex items-start gap-3"><Clock3 className="mt-0.5 shrink-0" size={18} /><div><p className="font-semibold">Draft proforma sedang divalidasi</p><p className="mt-1">Tahap aktif: <strong>{waitingProformaRole ?? "validasi berjenjang"}</strong>. Setelah Kepala Bagian Umum menyetujui, sistem otomatis mengesahkan draft ini sebagai proforma. Billing tidak perlu menerbitkannya lagi.</p></div></div></div>}
-          {detail.status === "PROFORMA_TERBIT" && detail.proforma_customer_approved !== true && <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950"><p className="font-semibold">Menunggu konfirmasi pelanggan oleh PJU Admin</p><p className="mt-1">Proforma {detail.nomor_proforma ? <strong>{detail.nomor_proforma}</strong> : "resmi"} sudah terbit. PJU Admin mencatat persetujuan pelanggan melalui menu <strong>Verifikasi Pendapatan</strong>. Sesudah itu, tombol terbitkan invoice resmi aktif. Bukti/BA konfirmasi bersifat opsional.</p></div>}
-          {detail.status === "PROFORMA_TERBIT" && detail.proforma_customer_approved === true && <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-950"><p className="font-semibold">Konfirmasi pelanggan sudah dicatat</p><p className="mt-1">Proforma {detail.nomor_proforma ? <strong>{detail.nomor_proforma}</strong> : "resmi"} disetujui pelanggan oleh PJU Admin. Billing dapat menerbitkan invoice resmi.</p></div>}
+          {detail.status === "PROFORMA_TERBIT" && detail.proforma_customer_approved !== true && <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950"><p className="font-semibold">Menunggu konfirmasi pelanggan oleh PJU Admin</p><p className="mt-1">Proforma {detail.nomor_proforma ? <strong>{detail.nomor_proforma}</strong> : "resmi"} sudah terbit. PJU Admin mencatat persetujuan pelanggan melalui menu <strong>Verifikasi Pendapatan</strong>. Setelah itu, Keu Billing mencatat Faktur Pajak sebelum menerbitkan invoice resmi. Bukti/BA konfirmasi bersifat opsional.</p></div>}
+          {detail.status === "PROFORMA_TERBIT" && detail.proforma_customer_approved === true && <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-950"><p className="font-semibold">Konfirmasi pelanggan sudah dicatat</p><p className="mt-1">Proforma {detail.nomor_proforma ? <strong>{detail.nomor_proforma}</strong> : "resmi"} disetujui pelanggan oleh PJU Admin.</p></div>}
+          {detail.status === "PROFORMA_TERBIT" && detail.proforma_customer_approved === true && !["TERBIT", "TIDAK_DIPERLUKAN"].includes(String(detail.status_faktur_pajak)) && <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950"><p className="font-semibold">Catat Faktur Pajak sebelum menerbitkan invoice</p><p className="mt-1">Rekam NSFP, tanggal, dan PDF Faktur Pajak, atau catat alasan jika faktur tidak diperlukan. Setelah status tersimpan, invoice resmi dapat diterbitkan.</p><a className="mt-2 inline-flex font-semibold underline" href="/dashboard/faktur-pajak">Buka antrean Faktur Pajak</a></div>}
           <section className="rounded-xl border bg-card p-4">
             <div className="mb-3 flex flex-wrap items-start justify-between gap-2 border-b pb-3">
               <div><h3 className="font-semibold">Identitas proyek dan tagihan</h3><p className="mt-0.5 text-xs text-muted-foreground">Cocokkan order PILT, kontrak, klien, dan termin sebelum menerbitkan dokumen.</p></div>
@@ -252,7 +264,7 @@ export function InvoiceRequestBillingQueue({ initialRequestId = "" }: { initialR
               <DetailField label="Alamat NPWP / terdaftar" value={clientRegisteredAddress} wide />
               <DetailField label="Telepon klien" value={clientPhone} />
             </dl>
-            {(!billingAddress || !clientNpwp) && <p className="mt-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950">Sebagian data penagihan belum tercatat di kontrak atau Master Client. Lengkapi atau konfirmasikan kepada DPM sebelum invoice resmi diterbitkan.</p>}
+            {(!billingAddress || !clientNpwp || !billingContact || !clientPhone) && <p className="mt-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-950">Data penagihan ditarik dari snapshot kontrak dan Master Client yang tertaut{contractClient.nama ? ` (${contractClient.nama})` : ""}. Kolom yang masih kosong pada sumber tersebut perlu dilengkapi atau dikonfirmasi kepada DPM sebelum invoice resmi diterbitkan.</p>}
           </section>
 
           <section className="rounded-xl border bg-card p-4">
@@ -270,18 +282,19 @@ export function InvoiceRequestBillingQueue({ initialRequestId = "" }: { initialR
             </div>
           </section>
 
-          <InvoiceWorkflowProgress status={String(detail.status)} invoiceStatus={String(detail.invoice?.status ?? "")} taxStatus={String(detail.invoice?.status_faktur_pajak ?? "")} proformaCheckpoints={proformaCheckpoints} paymentCheckpoints={invoiceCheckpoints} proformaDraftReady={proformaDraftReady} proformaReviewRequired={Boolean(detail.proforma_review_required)} proformaReviewReady={detail.proforma_review_ready === true} proformaCustomerApproved={detail.proforma_customer_approved === true} />
+          <InvoiceWorkflowProgress status={String(detail.status)} invoiceStatus={String(detail.invoice?.status ?? "")} taxStatus={String(detail.status_faktur_pajak ?? detail.invoice?.status_faktur_pajak ?? "")} proformaCheckpoints={proformaCheckpoints} paymentCheckpoints={invoiceCheckpoints} proformaDraftReady={proformaDraftReady} proformaReviewRequired={Boolean(detail.proforma_review_required)} proformaReviewReady={detail.proforma_review_ready === true} proformaCustomerApproved={detail.proforma_customer_approved === true} />
           {proformaDraftReady && <InvoiceReviewTimeline title="Validasi proforma dan konfirmasi pelanggan" stages={PROFORMA_REVIEW_STAGES} checkpoints={proformaCheckpoints} />}
-          {hasInvoice && <>
+          {(detail.status === "PROFORMA_TERBIT" || hasInvoice) && <>
             <section className="rounded-xl border bg-card p-4">
-              <div className="mb-3 border-b pb-3"><h3 className="font-semibold">Setelah proforma disetujui</h3><p className="mt-0.5 text-xs text-muted-foreground">Invoice resmi tidak melalui persetujuan berjenjang lagi. Faktur Pajak tetap dicatat pada invoice sebagai data pajak.</p></div>
-              <ol className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                <li className="rounded-lg border bg-muted/20 p-3"><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">1 · Keu Billing</p><p className="mt-1 text-sm font-medium">Terbitkan invoice resmi</p><p className="mt-1 text-xs text-muted-foreground">Mengacu pada proforma yang sudah dikonfirmasi PJU Admin.</p></li>
-                <li className="rounded-lg border bg-muted/20 p-3"><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">2 · Keu Billing</p><p className="mt-1 text-sm font-medium">Catat Faktur Pajak</p><p className="mt-1 text-xs text-muted-foreground">Simpan NSFP, tanggal dan PDF, atau alasan bila tidak diperlukan.</p></li>
-                <li className="rounded-lg border bg-muted/20 p-3"><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">3 · Bendahara Penerimaan</p><p className="mt-1 text-sm font-medium">Catat uang masuk</p><p className="mt-1 text-xs text-muted-foreground">Tautkan mutasi bank dan bukti penerimaan ke invoice.</p></li>
+              <div className="mb-3 border-b pb-3"><h3 className="font-semibold">Tahap setelah proforma terbit</h3><p className="mt-0.5 text-xs text-muted-foreground">Persetujuan pelanggan dicatat PJU Admin. Berikutnya Keu Billing mencatat Faktur Pajak, menerbitkan invoice resmi, lalu Bendahara Penerimaan mencatat uang masuk.</p></div>
+              <ol className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+                <li className={`rounded-lg border p-3 ${detail.proforma_customer_approved === true ? "border-emerald-200 bg-emerald-50" : "border-amber-200 bg-amber-50"}`}><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">1 - PJU Admin</p><p className="mt-1 text-sm font-medium">Konfirmasi pelanggan</p><p className="mt-1 text-xs text-muted-foreground">Mencatat bahwa pelanggan menyetujui proforma yang sudah terbit.</p><p className="mt-2 text-[11px] font-semibold">{detail.proforma_customer_approved === true ? "SELESAI" : "MENUNGGU"}</p></li>
+                <li className={`rounded-lg border p-3 ${["TERBIT", "TIDAK_DIPERLUKAN"].includes(String(detail.status_faktur_pajak)) ? "border-emerald-200 bg-emerald-50" : detail.proforma_customer_approved === true ? "border-sky-200 bg-sky-50" : "bg-muted/20"}`}><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">2 - Keu Billing</p><p className="mt-1 text-sm font-medium">Catat Faktur Pajak</p><p className="mt-1 text-xs text-muted-foreground">Simpan NSFP, tanggal, dan PDF; atau catat alasan jika tidak diperlukan.</p><p className="mt-2 text-[11px] font-semibold">{["TERBIT", "TIDAK_DIPERLUKAN"].includes(String(detail.status_faktur_pajak)) ? "SELESAI" : detail.proforma_customer_approved === true ? "TAHAP BERIKUTNYA" : "MENUNGGU"}</p></li>
+                <li className={`rounded-lg border p-3 ${hasInvoice ? "border-emerald-200 bg-emerald-50" : ["TERBIT", "TIDAK_DIPERLUKAN"].includes(String(detail.status_faktur_pajak)) ? "border-sky-200 bg-sky-50" : "bg-muted/20"}`}><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">3 - Keu Billing</p><p className="mt-1 text-sm font-medium">Terbitkan invoice resmi</p><p className="mt-1 text-xs text-muted-foreground">Invoice memakai proforma yang disetujui dan data Faktur Pajak yang sudah dicatat.</p><p className="mt-2 text-[11px] font-semibold">{hasInvoice ? "SELESAI" : ["TERBIT", "TIDAK_DIPERLUKAN"].includes(String(detail.status_faktur_pajak)) ? "TAHAP BERIKUTNYA" : "MENUNGGU"}</p></li>
+                <li className={`rounded-lg border p-3 ${hasInvoice ? "border-sky-200 bg-sky-50" : "bg-muted/20"}`}><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">4 - Bendahara Penerimaan</p><p className="mt-1 text-sm font-medium">Catat uang masuk</p><p className="mt-1 text-xs text-muted-foreground">Setelah invoice terbit, tautkan mutasi bank dan bukti penerimaan.</p><p className="mt-2 text-[11px] font-semibold">{hasInvoice ? "TAHAP BERIKUTNYA" : "MENUNGGU"}</p></li>
               </ol>
             </section>
-            <InvoiceReviewTimeline title="Verifikasi penerimaan pembayaran" stages={PAYMENT_REVIEW_STAGES} checkpoints={invoiceCheckpoints} />
+            {hasInvoice && <InvoiceReviewTimeline title="Verifikasi penerimaan pembayaran" stages={PAYMENT_REVIEW_STAGES} checkpoints={invoiceCheckpoints} />}
           </>}
           <section className="overflow-hidden rounded-xl border bg-card">
             <div className="border-b bg-muted/20 px-4 py-3"><h3 className="font-semibold">Job dan laporan hasil</h3><p className="mt-0.5 text-xs text-muted-foreground">Periksa ruang lingkup dan dokumen hasil yang mendukung tagihan setiap Job.</p></div>

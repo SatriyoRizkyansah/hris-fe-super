@@ -105,7 +105,10 @@ export default function FakturPajakPageClient() {
       body.append("alasan_faktur_tidak_diperlukan", reason.trim());
     }
     try {
-      await requestHrisApi(`/api/keuangan/faktur-pajak/${encodeURIComponent(String(selected.id))}`, { method: "PATCH", body });
+      const endpoint = selected.pre_invoice
+        ? `/api/keuangan/faktur-pajak/pengajuan/${encodeURIComponent(String(selected.source_type))}/${encodeURIComponent(String(selected.source_id))}`
+        : `/api/keuangan/faktur-pajak/${encodeURIComponent(String(selected.id))}`;
+      await requestHrisApi(endpoint, { method: "PATCH", body });
       setSelected(null);
       await load();
     } catch (error) {
@@ -122,21 +125,21 @@ export default function FakturPajakPageClient() {
           <div className="max-w-3xl">
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">Keuangan · Pajak &amp; Pembukuan</p>
             <h1 className="mt-2 text-2xl font-semibold tracking-tight">Faktur Pajak</h1>
-            <p className="mt-2 text-sm leading-6 text-muted-foreground">Catat NSFP dan arsipkan PDF setelah invoice diterbitkan. Daftar ini mencakup invoice Proyek, Retail, dan Penyewaan.</p>
+            <p className="mt-2 text-sm leading-6 text-muted-foreground">Catat status dan dokumen Faktur Pajak setelah proforma disetujui pelanggan, sebelum Billing menerbitkan invoice resmi. Data pajak otomatis ikut tersimpan pada invoice saat diterbitkan.</p>
           </div>
           <Button variant="outline" onClick={() => void load()} disabled={loading}><RefreshCw size={15} className={loading ? "animate-spin" : ""} /> Muat ulang</Button>
         </div>
       </section>
 
       <section className="grid gap-3 sm:grid-cols-3">
-        <div className="rounded-xl border bg-card p-4"><p className="text-xs text-muted-foreground">Belum dicatat</p><p className="mt-1 text-2xl font-semibold tabular-nums">{pendingCount}</p></div>
+        <div className="rounded-xl border bg-card p-4"><p className="text-xs text-muted-foreground">Menunggu pencatatan</p><p className="mt-1 text-2xl font-semibold tabular-nums">{pendingCount}</p></div>
         <div className="rounded-xl border bg-card p-4"><p className="text-xs text-muted-foreground">Faktur terbit</p><p className="mt-1 text-2xl font-semibold tabular-nums">{issuedCount}</p></div>
         <div className="rounded-xl border bg-card p-4"><p className="text-xs text-muted-foreground">Tidak diperlukan</p><p className="mt-1 text-2xl font-semibold tabular-nums">{notRequiredCount}</p></div>
       </section>
 
       <section className="overflow-hidden rounded-xl border bg-card">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b p-4 sm:p-5">
-          <div><h2 className="font-semibold">Invoice diterbitkan</h2><p className="mt-1 text-xs text-muted-foreground">Pilih invoice untuk mencatat atau memperbarui data pajaknya.</p></div>
+          <div><h2 className="font-semibold">Antrean Faktur Pajak &amp; arsip</h2><p className="mt-1 text-xs text-muted-foreground">Antrean proforma yang menunggu catatan pajak tampil bersama invoice yang sudah terbit.</p></div>
           <label className="relative w-full sm:max-w-sm"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" /><Input value={search} onChange={(event) => setSearch(event.target.value)} className="pl-9" placeholder="Cari invoice, klien, kontrak, atau NSFP" /></label>
         </div>
         {loadError && <div className="m-4 flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"><AlertCircle size={16} />{loadError}</div>}
@@ -147,9 +150,9 @@ export default function FakturPajakPageClient() {
               {loading && <tr><td colSpan={6} className="px-4 py-12 text-center text-muted-foreground"><LoaderCircle className="mr-2 inline animate-spin" size={16} />Memuat invoice…</td></tr>}
               {!loading && !loadError && visibleRows.length === 0 && <tr><td colSpan={6} className="px-4 py-12 text-center text-muted-foreground">Belum ada invoice yang cocok.</td></tr>}
               {!loading && visibleRows.map((row) => <tr key={row.id} className="align-top hover:bg-muted/20">
-                <td className="px-4 py-3"><p className="font-medium">{row.nomor_invoice}</p><p className="mt-1 text-xs text-muted-foreground">Proforma {row.nomor_proforma ?? "—"} · {dateLabel(row.tanggal_terbit)}</p></td>
+                <td className="px-4 py-3"><p className="font-medium">{row.nomor_invoice ?? "Invoice belum diterbitkan"}</p><p className="mt-1 text-xs text-muted-foreground">Proforma {row.nomor_proforma ?? "-"} | {row.pre_invoice ? "Menunggu invoice resmi" : dateLabel(row.tanggal_terbit)}</p></td>
                 <td className="px-4 py-3"><p className="font-medium">{row.nama_klien ?? "Klien belum tercatat"}</p><p className="mt-1 max-w-[250px] truncate text-xs text-muted-foreground">{row.nama_kontrak ?? row.nomor_kontrak ?? row.nama_proyek ?? "—"}</p></td>
-                <td className="px-4 py-3"><p>{row.jenis}</p><p className="mt-1 text-xs text-muted-foreground">{row.nama_proyek ?? row.nomor_job ?? row.nomor_kontrak ?? "—"}</p><p className="mt-1 text-xs text-muted-foreground">Invoice: {row.status_invoice} · {row.mata_uang}</p></td>
+                <td className="px-4 py-3"><p>{row.jenis}</p><p className="mt-1 text-xs text-muted-foreground">{row.nama_proyek ?? row.nomor_job ?? row.nomor_kontrak ?? "-"}</p><p className="mt-1 text-xs text-muted-foreground">{row.pre_invoice ? "Antrean sebelum invoice" : `Invoice: ${row.status_invoice}`} | {row.mata_uang}</p></td>
                 <td className="px-4 py-3 text-right tabular-nums"><p>{formatRupiah(row.dpp)}</p><p className="mt-1 text-xs text-muted-foreground">PPN {formatRupiah(row.ppn)}</p><p className="mt-1 font-medium">Bruto {formatRupiah(row.nominal_bruto)}</p></td>
                 <td className="px-4 py-3"><StatusBadge status={row.status_faktur_pajak === "TERBIT" ? "ok" : row.status_faktur_pajak === "TIDAK_DIPERLUKAN" ? "neutral" : "warn"}>{row.status_faktur_pajak === "TERBIT" ? "Terbit" : row.status_faktur_pajak === "TIDAK_DIPERLUKAN" ? "Tidak diperlukan" : "Belum dicatat"}</StatusBadge>{row.nsfp && <p className="mt-1 text-xs tabular-nums text-muted-foreground">NSFP {row.nsfp}</p>}</td>
                 <td className="px-4 py-3 text-right"><div className="flex justify-end gap-2">{row.file_faktur_pajak && <a className="inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs hover:bg-muted" href={documentUrl(String(row.file_faktur_pajak))} target="_blank" rel="noreferrer"><ExternalLink size={13} /> PDF</a>}<Button size="sm" variant="outline" onClick={() => openRecord(row)}><Pencil size={13} /> {row.status_faktur_pajak === "BELUM_DICATAT" ? "Catat" : "Ubah"}</Button></div></td>
@@ -160,12 +163,12 @@ export default function FakturPajakPageClient() {
         <div className="border-t px-4 py-3 text-xs text-muted-foreground">Menampilkan {visibleRows.length} dari {rows.length} invoice</div>
       </section>
 
-      <Modal open={Boolean(selected)} onClose={() => !saving && setSelected(null)} title="Pencatatan Faktur Pajak" description={selected ? `${selected.nomor_invoice} · ${selected.nama_klien ?? "Klien"} · ${selected.jenis}` : undefined} size="lg" bodyClassName="space-y-4" footer={<><Button variant="outline" onClick={() => setSelected(null)} disabled={saving}>Batal</Button><Button onClick={() => void save()} disabled={saving}>{saving ? <LoaderCircle size={15} className="animate-spin" /> : <CheckCircle2 size={15} />} Simpan data pajak</Button></>}>
+      <Modal open={Boolean(selected)} onClose={() => !saving && setSelected(null)} title="Pencatatan Faktur Pajak" description={selected ? `${selected.nomor_invoice ?? "Invoice belum terbit"} | Proforma ${selected.nomor_proforma ?? "-"} | ${selected.nama_klien ?? "Klien"}` : undefined} size="lg" bodyClassName="space-y-4" footer={<><Button variant="outline" onClick={() => setSelected(null)} disabled={saving}>Batal</Button><Button onClick={() => void save()} disabled={saving}>{saving ? <LoaderCircle size={15} className="animate-spin" /> : <CheckCircle2 size={15} />} Simpan data pajak</Button></>}>
         {selected && <>
-          <ModalSection title="Data pendukung Faktur Pajak" description="Cocokkan identitas klien dan nilai pajak dengan invoice serta dokumen Faktur Pajak yang diterima.">
+          <ModalSection title="Data pendukung Faktur Pajak" description={selected.pre_invoice ? "Catat Faktur Pajak untuk proforma yang sudah dikonfirmasi pelanggan. Setelah tersimpan, Billing dapat menerbitkan invoice resmi." : "Cocokkan identitas klien dan nilai pajak dengan invoice serta dokumen Faktur Pajak yang diterima."}>
             <dl className="grid gap-3 sm:grid-cols-3">
-              <div><dt className="text-xs text-muted-foreground">Nomor invoice</dt><dd className="mt-1 font-medium">{selected.nomor_invoice}</dd></div>
-              <div><dt className="text-xs text-muted-foreground">Tanggal invoice</dt><dd className="mt-1 font-medium">{dateLabel(selected.tanggal_terbit)}</dd></div>
+              <div><dt className="text-xs text-muted-foreground">Nomor invoice</dt><dd className="mt-1 font-medium">{selected.nomor_invoice ?? "Belum diterbitkan"}</dd></div>
+              <div><dt className="text-xs text-muted-foreground">Status tagihan</dt><dd className="mt-1 font-medium">{selected.pre_invoice ? "Proforma disetujui, menunggu Faktur Pajak" : `Invoice terbit ${dateLabel(selected.tanggal_terbit)}`}</dd></div>
               <div><dt className="text-xs text-muted-foreground">Proforma</dt><dd className="mt-1 font-medium">{selected.nomor_proforma ?? "Belum tercatat"}</dd></div>
               <div><dt className="text-xs text-muted-foreground">Klien</dt><dd className="mt-1 font-medium">{selected.nama_klien ?? "Belum tercatat"}</dd></div>
               <div><dt className="text-xs text-muted-foreground">NPWP</dt><dd className="mt-1 font-medium tabular-nums">{selected.npwp ?? "Belum tercatat"}</dd></div>
