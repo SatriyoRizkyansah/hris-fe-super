@@ -107,6 +107,7 @@ export default function PbjPageClient() {
     };
   }), [roList]);
   const activeRole = user.data?.role?.toLowerCase() ?? "";
+  const canCreatePbj = activeRole === "superadmin" || ["koordinator", "subkoor"].includes(activeRole);
   const canManageSelected = Boolean(selected && (activeRole === "superadmin" || (["koordinator", "subkoor"].includes(activeRole) && String(selected.dibuat_oleh_id ?? "") === String(user.data?.id ?? ""))));
 
   async function create() {
@@ -210,8 +211,8 @@ export default function PbjPageClient() {
 
   return <main className="space-y-5 p-4 sm:p-6">
     <Card className="border-0 bg-gradient-to-r from-white to-amber-50 shadow-sm"><CardContent className="flex flex-wrap items-center justify-between gap-4 p-5 sm:p-6">
-      <div><p className="text-xs font-semibold uppercase tracking-wide text-primary">Pengadaan sementara · Keuangan</p><h1 className="mt-1 text-2xl font-semibold">Permintaan PBJ</h1><p className="mt-1 max-w-3xl text-sm text-muted-foreground">Catat kebutuhan dan rincian barang/jasa dari RO. Nomor internal ini bukan nomor resmi PPB/PPJ; proses pengadaan dan persetujuan tetap mengikuti aturan yang berlaku.</p></div>
-      <Button onClick={() => { setError(""); setForm(blankForm()); setCreateOpen(true); }}><Plus /> Catat PBJ</Button>
+      <div><p className="text-xs font-semibold uppercase tracking-wide text-primary">Pengadaan sementara · Keuangan</p><h1 className="mt-1 text-2xl font-semibold">Permintaan PBJ</h1><p className="mt-1 max-w-3xl text-sm text-muted-foreground">{canCreatePbj ? "Catat kebutuhan dan rincian barang/jasa dari RO. Nomor internal ini bukan nomor resmi PPB/PPJ; proses pengadaan dan persetujuan tetap mengikuti aturan yang berlaku." : "Lihat kebutuhan dan rincian barang/jasa yang diajukan unit dari RO. Pencairan belanja dicatat terpisah pada Pengajuan Belanja."}</p></div>
+      {canCreatePbj && <Button onClick={() => { setError(""); setForm(blankForm()); setCreateOpen(true); }}><Plus /> Catat PBJ</Button>}
     </CardContent></Card>
 
     {notice && <Alert><AlertDescription>{notice}</AlertDescription></Alert>}
