@@ -219,7 +219,7 @@ export function InvoiceCheckpointQueue() {
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h2 className="flex items-center gap-2 text-base font-semibold"><ClipboardCheck size={18} /> Verifikasi dan riwayat pendapatan</h2>
-              <p className="mt-1 text-sm text-muted-foreground">Daftar menampilkan tahap yang menjadi kewenangan Anda, termasuk keputusan sebelumnya. Buka detail untuk melihat dokumen dan riwayat persetujuan.</p>
+              <p className="mt-1 text-sm text-muted-foreground">Daftar menampilkan tahap yang menjadi kewenangan Anda, termasuk keputusan sebelumnya. Super Admin dapat memproses semua tahap. Buka detail untuk melihat dokumen dan riwayat persetujuan.</p>
             </div>
             <Button type="button" variant="outline" onClick={() => void load()} disabled={loading}><RotateCcw size={16} /> Muat ulang</Button>
           </div>

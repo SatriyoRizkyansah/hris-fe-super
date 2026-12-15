@@ -15,6 +15,7 @@ import { StatusBadge } from "@/components/common/StatusBadge";
 import { DataTable } from "@/components/table";
 import { InvoiceRequestBillingQueue } from "@/components/invoice/InvoiceRequestBillingQueue";
 import { RetailInvoiceRequestBillingQueue } from "@/components/invoice/RetailInvoiceRequestBillingQueue";
+import { RentalInvoiceRequestBillingQueue } from "@/components/invoice/RentalInvoiceRequestBillingQueue";
 import { InvoiceCheckpointQueue } from "@/components/invoice/InvoiceCheckpointQueue";
 import { EmptyData } from "@/components/loading/EmptyData";
 import { browserApi } from "@/lib/api/browser-client";
@@ -306,10 +307,11 @@ async function downloadReport(path: string, params: Record<string, unknown>, fal
 
 export default function InvoicePageClient() {
   const [mounted, setMounted] = useState(false);
-  const [view, setView] = useState<"invoice" | "pengajuan-job" | "pengajuan-retail" | "verifikasi" | "rekap" | "mutasi" | "laporan">("invoice");
+  const [view, setView] = useState<"invoice" | "pengajuan-job" | "pengajuan-retail" | "pengajuan-penyewaan" | "verifikasi" | "rekap" | "mutasi" | "laporan">("invoice");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("__all");
   const [diposting, setDiposting] = useState("__all");
+  const [jenisInvoice, setJenisInvoice] = useState("__all");
   const [mutasiSearch, setMutasiSearch] = useState("");
   const [mutasiRekening, setMutasiRekening] = useState("__all");
   const [mutasiStatus, setMutasiStatus] = useState("__all");
@@ -347,6 +349,7 @@ export default function InvoicePageClient() {
   // Seluruh flag berbasis role harus menunggu `mounted` agar render server dan
   // render pertama di klien identik (mencegah React hydration mismatch).
   const canCreate = mounted && ["superadmin", "keu_billing"].includes(role);
+  const canBill = mounted && ["superadmin", "keu_billing"].includes(role);
   const canSettle = mounted && ["superadmin", "keu_bendahara_pendapatan"].includes(role);
   const canPosting = mounted && ["superadmin", "keu_bendahara_pendapatan"].includes(role);
   const canReviewInvoice = mounted && ["superadmin", "keu_penguji", "keu_karwas", "keu_subkoor", "kepala_bagian_umum", "keu_billing", "pju_admin", "pilt_manager_operasional"].includes(role);
@@ -390,7 +393,7 @@ export default function InvoicePageClient() {
   const listQuery = use_query({
     tag: "keuanganInvoiceDanSettlement",
     method: "invoiceListControllerList",
-    params: { query: search || undefined, status: status === "__all" ? undefined : status, diposting: diposting === "__all" ? undefined : diposting, limit: 100, page: 1 },
+    params: { query: search || undefined, status: status === "__all" ? undefined : status, jenis: jenisInvoice === "__all" ? undefined : jenisInvoice, diposting: diposting === "__all" ? undefined : diposting, limit: 100, page: 1 },
     enabled: canReadInvoices,
     queryFn: async (params) => {
       setBrowserToken();
@@ -987,9 +990,10 @@ export default function InvoicePageClient() {
   }
   const postingRowsUnposted = rows.filter((row) => String(row.status) === "LUNAS" && !row.diposting_pada);
   const tabs = [
-    ...(canReadInvoices ? [{ id: "invoice" as const, label: "Daftar Invoice", count: rows.length }] : []),
+    ...(canReadInvoices ? [{ id: "invoice" as const, label: "Invoice & Penerimaan", count: rows.length }] : []),
     ...(canCreate ? [{ id: "pengajuan-job" as const, label: "Pengajuan Job", count: null }] : []),
     ...(canCreate ? [{ id: "pengajuan-retail" as const, label: "Pengajuan Retail", count: null }] : []),
+    ...(canBill ? [{ id: "pengajuan-penyewaan" as const, label: "Pengajuan Penyewaan", count: null }] : []),
     ...(canReviewInvoice ? [{ id: "verifikasi" as const, label: "Verifikasi Pendapatan", count: null }] : []),
     ...(canReadInvoices ? [
       { id: "rekap" as const, label: "Rekap Bulanan", count: Number(rekap?.ringkasan?.total_invoice ?? 0) },
@@ -1003,8 +1007,8 @@ export default function InvoicePageClient() {
     <section className="hris-page invoice-page space-y-5">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold">Invoice</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Billing menerbitkan invoice sebagai piutang. Bendahara mencatat pembayaran setelah dana masuk ke rekening, lalu memposting lunas sebagai bukti pembukuan.</p>
+          <h1 className="text-2xl font-bold">Invoice & Penerimaan</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Kelola tagihan Proyek, Retail, dan Penyewaan di satu tempat. Bendahara mencatat pembayaran, lalu verifikasi dan posting mengikuti tahapnya.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           {canPosting && (
@@ -1023,7 +1027,7 @@ export default function InvoicePageClient() {
           )}
         </div>
       </header>
-      <div className="flex flex-wrap gap-1 rounded-lg bg-slate-100 p-1" role="group" aria-label="Tampilan invoice">
+      <div className="flex flex-wrap gap-1 rounded-lg bg-slate-100 p-1" role="group" aria-label="Tampilan invoice dan pendapatan">
         {tabs.map((tab) => (
           <button
             key={tab.id}
@@ -1068,6 +1072,11 @@ export default function InvoicePageClient() {
                 searchPlaceholder="Cari nomor invoice…"
                 onSearchChange={setSearch}
                 filters={[
+                  { field: "jenis", label: "Sumber pendapatan", options: [
+                    { value: "PROYEK", label: "Proyek" },
+                    { value: "RETAIL", label: "Retail" },
+                    { value: "PENYEWAAN", label: "Penyewaan" },
+                  ] },
                   { field: "status", label: "Status", options: Object.entries(statusLabels).map(([value, label]) => ({ value, label })) },
                   {
                     field: "diposting",
@@ -1078,11 +1087,18 @@ export default function InvoicePageClient() {
                     ],
                   },
                 ]}
-                filterValues={{ status, diposting }}
-                onFilterChange={(field, value) => (field === "diposting" ? setDiposting(value) : setStatus(value))}
+                filterValues={{ jenis: jenisInvoice, status, diposting }}
+                onFilterChange={(field, value) => {
+                  if (field === "jenis") setJenisInvoice(value);
+                  else if (field === "diposting") setDiposting(value);
+                  else setStatus(value);
+                }}
                 columns={[
                   { key: "nomor_invoice", header: "Nomor Invoice", render: (row) => row.nomor_invoice ?? "—" },
-                  { key: "sumber", header: "Proyek / Job", render: (row) => sourceLabel(row) },
+                  { key: "sumber", header: "Sumber / kontrak", render: (row) => {
+                    const labels: Record<string, string> = { PROYEK: "Proyek", RETAIL: "Retail", PENYEWAAN: "Penyewaan" };
+                    return <span className="flex max-w-80 flex-col items-start gap-1 whitespace-normal"><span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700">{labels[String(row.jenis)] ?? "Pendapatan"}</span><span>{sourceLabel(row)}</span></span>;
+                  } },
                   { key: "tanggal_terbit", header: "Terbit", render: (row) => date(row.tanggal_terbit) },
                   { key: "nominal", header: "Netto (PNBP)", render: (row) => formatRupiah(invoiceNetto(row)) },
                   {
@@ -1207,6 +1223,7 @@ export default function InvoicePageClient() {
       {view === "pengajuan-job" && canCreate && <InvoiceRequestBillingQueue initialRequestId={billingRequestToOpen} />}
       {view === "pengajuan-retail" && canCreate && <RetailInvoiceRequestBillingQueue initialRequestId={billingRetailRequestToOpen} />}
       {view === "verifikasi" && canReviewInvoice && <InvoiceCheckpointQueue />}
+      {view === "pengajuan-penyewaan" && canBill && <RentalInvoiceRequestBillingQueue onOpenInvoiceList={() => setView("invoice")} />}
       {view === "rekap" && (
         <div className="space-y-4">
           <Card>

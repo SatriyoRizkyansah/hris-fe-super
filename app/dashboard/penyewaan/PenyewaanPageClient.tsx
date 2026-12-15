@@ -254,7 +254,7 @@ export default function PenyewaanPageClient() {
     mutationFn: ({ id }) => requestHrisApi(`/api/penyewaan/pengajuan-invoice/${id}/rekonsiliasi-dimuka`, { method: "POST" }),
   });
 
-  function updateForm<K extends keyof ContractForm>(key: K, value: ContractForm[K]) { setForm((current) => ({ ...current, [key]: value })); }
+  function updateForm<K extends keyof ContractForm>(key: K, value: ContractForm[K]) { setError(""); setForm((current) => ({ ...current, [key]: value })); }
   function openNewContract() {
     setError("");
     setForm(blankForm());
