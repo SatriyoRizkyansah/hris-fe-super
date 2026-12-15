@@ -250,7 +250,7 @@ export default function RoDetailClientPage({ id }: { id: string }) {
   }
   function openSlipForm() {
     if (!ro?.id_proyek || !ro.id) return;
-    const query = new URLSearchParams({ buat: "1", proyek_id: ro.id_proyek, ro_id: ro.id });
+    const query = new URLSearchParams({ buat: "1", proyek_id: String(ro.id_proyek), ro_id: String(ro.id) });
     router.push(`/dashboard/pengajuan-belanja?${query.toString()}`);
   }
   async function uploadRab() {

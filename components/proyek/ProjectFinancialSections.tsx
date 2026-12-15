@@ -122,22 +122,27 @@ export function ProjectFinancialSections({ summary, roRows, termRows, termTotal,
         </div>
       </section>
       <section className="overflow-hidden rounded-2xl border border-border bg-background shadow-sm">
-        <div className="border-b bg-muted/40 px-5 py-4">
-          <h2 className="font-semibold">
-            Jadwal termin invoice <span className="ml-2 rounded-full bg-background px-2 py-0.5 text-xs">{termRows.length}</span>
-          </h2>
-          <p className="mt-1 text-sm text-muted-foreground">Termin menjadi jadwal tagihan. Status cair hanya berubah setelah Bendahara mencatat pembayaran invoice hingga lunas.</p>
-          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Card label="Total nilai termin" value={formatRupiah(termTotal)} hint={`${termRows.length} termin`} />
-            <Card label="Sudah cair" value={formatRupiah(termPaid)} hint={`${termRows.filter((term) => String(term.status) === "CAIR").length} termin dicairkan`} />
-            <Card label="Belum cair" value={formatRupiah(termRemaining)} hint={`${termRows.filter((term) => String(term.status) !== "CAIR").length} termin tersisa`} />
-            <Card label="Progres pencairan" value={`${termTotal ? ((termPaid / termTotal) * 100).toFixed(1) : "0.0"}%`} hint="Berdasarkan nilai termin" />
-          </div>
-          <div className="mt-4 h-2 overflow-hidden rounded-full bg-muted">
-            <div className="h-full rounded-full bg-emerald-500" style={{ width: `${termTotal ? Math.min(100, (termPaid / termTotal) * 100) : 0}%` }} />
-          </div>
-        </div>
-        <div className="grid gap-3 p-5">
+        <details>
+          <summary className="cursor-pointer bg-muted/30 px-5 py-4 marker:text-muted-foreground hover:bg-muted/50">
+            <span className="flex flex-wrap items-center justify-between gap-3">
+              <span className="block font-semibold">Jadwal termin invoice <span className="ml-2 rounded-full bg-background px-2 py-0.5 text-xs">{termRows.length}</span></span>
+              <span className="mt-1 block text-sm text-muted-foreground">Total {formatRupiah(termTotal)} <span className="mx-1.5">·</span> diterima {formatRupiah(termPaid)} <span className="mx-1.5">·</span> sisa {formatRupiah(termRemaining)}</span>
+            </span>
+          </summary>
+          <div className="border-t border-border">
+            <div className="border-b bg-muted/10 px-5 py-4">
+              <p className="mb-3 text-sm text-muted-foreground">Termin menjadi jadwal tagihan. Status cair setelah pembayaran invoice tercatat lunas.</p>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <Card label="Total nilai termin" value={formatRupiah(termTotal)} hint={`${termRows.length} termin`} />
+                <Card label="Sudah cair" value={formatRupiah(termPaid)} hint={`${termRows.filter((term) => String(term.status) === "CAIR").length} termin dicairkan`} />
+                <Card label="Belum cair" value={formatRupiah(termRemaining)} hint={`${termRows.filter((term) => String(term.status) !== "CAIR").length} termin tersisa`} />
+                <Card label="Progres pencairan" value={`${termTotal ? ((termPaid / termTotal) * 100).toFixed(1) : "0.0"}%`} hint="Berdasarkan nilai termin" />
+              </div>
+              <div className="mt-4 h-2 overflow-hidden rounded-full bg-muted">
+                <div className="h-full rounded-full bg-emerald-500" style={{ width: `${termTotal ? Math.min(100, (termPaid / termTotal) * 100) : 0}%` }} />
+              </div>
+            </div>
+            <div className="grid gap-3 p-5">
           {termRows.length ? (
             termRows.map((term) => {
               const termStatus = String(term.status ?? "MENUNGGU_INVOICE");
@@ -155,49 +160,61 @@ export function ProjectFinancialSections({ summary, roRows, termRows, termTotal,
                       ? "Invoice perlu diperiksa ulang"
                       : "Menunggu invoice dari Billing";
               return (
-                <div key={String(term.id)} className="space-y-3 rounded-xl border border-border bg-muted/10 p-4">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div>
-                      <p className="font-medium">Termin {String(term.nomor_termin ?? "-")} - {String(term.persentase ?? 0)}%</p>
-                      <p className="text-sm font-semibold">Kuota {formatRupiah(term.nilai_termin ?? term.nilai ?? term.nominal)}</p>
+                <details key={String(term.id)} className="group overflow-hidden rounded-xl border border-border bg-background">
+                  <summary className="cursor-pointer px-4 py-3 marker:text-muted-foreground hover:bg-muted/30">
+                    <span className="ml-1 inline-flex w-[calc(100%-1rem)] flex-wrap items-center justify-between gap-x-4 gap-y-2 align-middle">
+                      <span className="min-w-0">
+                        <span className="block font-medium">Termin {String(term.nomor_termin ?? "-")} - {String(term.persentase ?? 0)}%</span>
+                        <span className="mt-0.5 block text-sm text-muted-foreground">
+                          Kuota {formatRupiah(term.nilai_termin ?? term.nilai ?? term.nominal)}
+                          <span className="mx-1.5">·</span>
+                          Diterima {formatRupiah(received)}
+                          <span className="mx-1.5">·</span>
+                          {invoices.length} invoice
+                        </span>
+                      </span>
+                      <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${termStatus === "CAIR" ? "bg-emerald-100 text-emerald-800" : "bg-muted text-muted-foreground"}`}>{stage}</span>
+                    </span>
+                  </summary>
+                  <div className="space-y-3 border-t border-border p-4">
+                    <div className="grid gap-2 rounded-lg bg-muted/20 p-3 text-sm sm:grid-cols-2 xl:grid-cols-4">
+                      <div><p className="text-xs text-muted-foreground">Sudah ditagihkan</p><p className="font-medium tabular-nums">{formatRupiah(issued)}</p></div>
+                      <div><p className="text-xs text-muted-foreground">Sudah diterima</p><p className="font-medium tabular-nums">{formatRupiah(received)}</p></div>
+                      <div><p className="text-xs text-muted-foreground">Sisa kuota invoice</p><p className="font-medium tabular-nums">{formatRupiah(remaining)}</p></div>
+                      <div><p className="text-xs text-muted-foreground">Jumlah invoice</p><p className="font-medium tabular-nums">{invoices.length}</p></div>
                     </div>
-                    <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${termStatus === "CAIR" ? "bg-emerald-100 text-emerald-800" : "bg-muted text-muted-foreground"}`}>{stage}</span>
-                  </div>
-                  <div className="grid gap-2 rounded-lg bg-background/80 p-3 text-sm sm:grid-cols-2 xl:grid-cols-4">
-                    <div><p className="text-xs text-muted-foreground">Sudah ditagihkan</p><p className="font-medium tabular-nums">{formatRupiah(issued)}</p></div>
-                    <div><p className="text-xs text-muted-foreground">Sudah diterima</p><p className="font-medium tabular-nums">{formatRupiah(received)}</p></div>
-                    <div><p className="text-xs text-muted-foreground">Sisa kuota invoice</p><p className="font-medium tabular-nums">{formatRupiah(remaining)}</p></div>
-                    <div><p className="text-xs text-muted-foreground">Jumlah invoice</p><p className="font-medium tabular-nums">{invoices.length}</p></div>
-                  </div>
-                  {invoices.length > 0 ? (
-                    <div className="divide-y rounded-lg border bg-background">
-                      {invoices.map((invoice) => {
-                        const allocationLabels = (invoice.alokasi_job_list ?? []).map((allocation: Row) => {
-                          const job = allocation.job_proyek ?? {};
-                          return [job.nomor_job, job.nama_job].filter(Boolean).join(" - ") || "Job";
-                        });
-                        return (
-                          <div key={String(invoice.id)} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-2 text-xs">
-                            <div className="min-w-0">
-                              <p className="font-medium">{String(invoice.nomor_invoice ?? "Invoice tanpa nomor")} <span className="font-normal text-muted-foreground">- {humanizeInvoiceStatus(String(invoice.status ?? ""))}</span></p>
-                              <p className="truncate text-muted-foreground">{allocationLabels.length ? allocationLabels.join(", ") : "Belum ada alokasi Job"}</p>
+                    {invoices.length > 0 ? (
+                      <div className="divide-y rounded-lg border bg-background">
+                        {invoices.map((invoice) => {
+                          const allocationLabels = (invoice.alokasi_job_list ?? []).map((allocation: Row) => {
+                            const job = allocation.job_proyek ?? {};
+                            return [job.nomor_job, job.nama_job].filter(Boolean).join(" - ") || "Job";
+                          });
+                          return (
+                            <div key={String(invoice.id)} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-2 text-xs">
+                              <div className="min-w-0">
+                                <p className="font-medium">{String(invoice.nomor_invoice ?? "Invoice tanpa nomor")} <span className="font-normal text-muted-foreground">- {humanizeInvoiceStatus(String(invoice.status ?? ""))}</span></p>
+                                <p className="truncate text-muted-foreground">{allocationLabels.length ? allocationLabels.join(", ") : "Belum ada alokasi Job"}</p>
+                              </div>
+                              <p className="shrink-0 text-right tabular-nums">{formatRupiah(invoice.nominal)} - diterima {formatRupiah(invoice.nominal_dibayar)}</p>
                             </div>
-                            <p className="shrink-0 text-right tabular-nums">{formatRupiah(invoice.nominal)} - diterima {formatRupiah(invoice.nominal_dibayar)}</p>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  ) : (
-                    <p className="text-xs text-muted-foreground">Belum ada invoice yang diterbitkan untuk termin ini.</p>
-                  )}
-                  {term.dicairkan_pada && <p className="text-xs text-muted-foreground">Dicairkan {formatDate(String(term.dicairkan_pada))}</p>}
-                </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-muted-foreground">Belum ada invoice yang diterbitkan untuk termin ini.</p>
+                    )}
+                    {term.dicairkan_pada && <p className="text-xs text-muted-foreground">Dicairkan {formatDate(String(term.dicairkan_pada))}</p>}
+                  </div>
+                </details>
               );
             })
           ) : (
             <p className="mt-3 text-sm text-muted-foreground">Belum ada termin.</p>
           )}
-        </div>
+            </div>
+          </div>
+        </details>
       </section>
     </>
   );

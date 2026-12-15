@@ -124,7 +124,7 @@ const sections: SidebarSection[] = [
         title: "Pendapatan & Penagihan",
         items: [
           { href: "/dashboard/termin", label: "Penagihan Termin", icon: ClipboardCheck, roles: billing },
-          { href: "/dashboard/invoice", label: "Invoice & Penerimaan", icon: FileText, roles: [...billing, "keu_bendahara_pendapatan", "pimpinan", "spi"] },
+          { href: "/dashboard/invoice", label: "Invoice & Penerimaan", icon: FileText, roles: [...billing, "keu_penguji", "keu_bendahara_pendapatan", "keu_bendahara_pengeluaran", "keu_subkoor", "kepala_bagian_umum", "pju_admin", "pilt_manager_operasional", "pimpinan", "spi"] },
           { href: "/dashboard/piutang", label: "Piutang & Surat Penagihan", icon: ReceiptText, roles: ["superadmin", "keu_bendahara_pendapatan"] },
         ],
       },
@@ -227,7 +227,7 @@ const allowedPath: Record<string, string[]> = {
   "/dashboard/master-pengujian": ["superadmin"],
   "/dashboard/katalog-analisis": ["superadmin"],
   "/dashboard/termin": ["superadmin", "keu_billing"],
-  "/dashboard/invoice": ["superadmin", "keu_penguji", "keu_billing", "keu_bendahara_pendapatan", "pimpinan", "spi"],
+  "/dashboard/invoice": ["superadmin", "keu_penguji", "keu_billing", "keu_bendahara_pendapatan", "keu_bendahara_pengeluaran", "keu_subkoor", "kepala_bagian_umum", "pju_admin", "pilt_manager_operasional", "pimpinan", "spi"],
   "/dashboard/faktur-pajak": ["superadmin", "keu_billing"],
   "/dashboard/piutang": ["superadmin", "keu_bendahara_pendapatan"],
   "/dashboard/retail": ["superadmin", "pilt_cs", "pilt_manager_operasional", "pilt_pemtek", "pilt_kasir", "ketua_kelompok", "laboratorium", "analis", "pju_admin", "koordinator", "subkoor", "keu_penguji", "keu_billing", "keu_bendahara_pendapatan", "keu_subkoor", "keu_kasubag", "kepala_bagian_umum"],

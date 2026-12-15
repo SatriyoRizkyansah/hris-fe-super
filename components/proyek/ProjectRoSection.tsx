@@ -78,31 +78,32 @@ export function ProjectRoSection({ roRows, project, roDetails, roLoading, expand
   const jobGroups = groupRosByJob(roRows, project);
   return (
     <section className="overflow-hidden rounded-2xl border border-border bg-background shadow-sm">
-      <div className="border-b bg-muted/40 px-5 py-4">
-        <h2 className="font-semibold">
-          Rencana Operasional per Job <span className="ml-2 rounded-full bg-background px-2 py-0.5 text-xs">{roRows.length} RO / {jobGroups.length} Job</span>
-        </h2>
-        <p className="mt-1 text-sm text-muted-foreground">Setiap Job dikelompokkan bersama RO/MAK dan unit DPM yang mengelolanya.</p>
-      </div>
-      <div className="grid gap-3 p-5">
+      <details>
+        <summary className="cursor-pointer bg-muted/30 px-5 py-4 marker:text-muted-foreground hover:bg-muted/50">
+          <span className="flex flex-wrap items-center justify-between gap-3">
+            <span className="block font-semibold">Rencana Operasional per Job <span className="ml-2 rounded-full bg-background px-2 py-0.5 text-xs">{roRows.length} RO / {jobGroups.length} Job</span></span>
+            <span className="mt-1 block text-sm text-muted-foreground">Total pagu {formatRupiah(roRows.reduce((sum, row) => sum + plannedOf(row), 0))} · Pilih Job untuk melihat RO/MAK dan unit DPM.</span>
+          </span>
+        </summary>
+        <div className="grid gap-3 border-t p-5">
         {jobGroups.length ? (
           jobGroups.map((group) => (
             <section key={group.key} className="overflow-hidden rounded-xl border border-border bg-background">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b bg-muted/30 px-4 py-3">
-                <div className="min-w-0">
-                  <h3 className="font-semibold">Job {text(group.number, "belum ditetapkan")}{group.name ? ` · ${group.name}` : ""}</h3>
-                  <p className="mt-0.5 text-xs text-muted-foreground">
-                    {group.category ? `${group.category.replaceAll("_", " ")} · ` : ""}
-                    DPM pemilik Job: {text(group.owner, "belum tersedia")}
-                  </p>
-                  {group.adaSampel !== null && <p className="mt-1 text-xs text-muted-foreground">Jalur hasil: {group.adaSampel ? "Dengan sampel — LHU" : "Tanpa sampel — LHS"}</p>}
-                  {group.terminAllocations.length > 0 && <p className="mt-1 text-xs text-muted-foreground">Alokasi tagih: {group.terminAllocations.map((item) => `Termin ${item.nomor_termin} ${formatRupiah(item.nilai_alokasi)}`).join(" · ")}</p>}
-                </div>
-                <span className="shrink-0 rounded-full bg-background px-2.5 py-1 text-xs text-muted-foreground">
-                  {group.rows.length} RO · total pagu {formatRupiah(group.rows.reduce((sum, row) => sum + plannedOf(row), 0))}
-                </span>
-              </div>
-              <div className="space-y-3 p-3">
+              <details>
+                <summary className="cursor-pointer bg-muted/30 px-4 py-3 marker:text-muted-foreground hover:bg-muted/50">
+                  <span className="flex flex-wrap items-center justify-between gap-3">
+                  <span className="min-w-0">
+                    <span className="block font-semibold">Job {text(group.number, "belum ditetapkan")}{group.name ? ` · ${group.name}` : ""}</span>
+                    <span className="mt-0.5 block text-xs text-muted-foreground">{group.category ? `${group.category.replaceAll("_", " ")} · ` : ""}DPM pemilik: {text(group.owner, "belum tersedia")}</span>
+                  </span>
+                  <span className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
+                    {group.rows.length} RO · Pagu {formatRupiah(group.rows.reduce((sum, row) => sum + plannedOf(row), 0))}
+                  </span>
+                  </span>
+                </summary>
+                <div className="space-y-3 border-t p-3">
+                  {group.adaSampel !== null && <p className="px-1 text-xs text-muted-foreground">Jalur hasil: {group.adaSampel ? "Dengan sampel — LHU" : "Tanpa sampel — LHS"}</p>}
+                  {group.terminAllocations.length > 0 && <p className="px-1 text-xs text-muted-foreground">Alokasi tagih: {group.terminAllocations.map((item) => `Termin ${item.nomor_termin} ${formatRupiah(item.nilai_alokasi)}`).join(" · ")}</p>}
               {group.rows.length ? group.rows.map((row) => {
                 const roId = String(row.id);
                 const detailRow = roDetails[roId];
@@ -304,13 +305,15 @@ export function ProjectRoSection({ roRows, project, roDetails, roLoading, expand
                   </article>
                 );
               }) : <p className="px-2 py-3 text-sm text-muted-foreground">Belum ada RO yang dialokasikan ke Job ini.</p>}
-              </div>
+                </div>
+              </details>
             </section>
           ))
         ) : (
           <p className="text-sm text-muted-foreground">Belum ada RO terkait.</p>
         )}
-      </div>
+        </div>
+      </details>
     </section>
   );
 }

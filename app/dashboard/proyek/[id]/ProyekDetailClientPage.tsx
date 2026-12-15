@@ -634,7 +634,7 @@ export default function ProyekDetailClientPage({ id }: { id: string }) {
           />
           <ProjectRoSection roRows={roRows} project={project} roDetails={roDetails} roLoading={roLoading} expandedRos={expandedRos} toggleRo={toggleRo} />
           <ProjectJobEvidenceSection project={project} onChanged={invalidate} />
-          {status === "DISETUJUI_PIMPINAN" && ["superadmin", "koordinator", "subkoor"].includes(identity.role ?? "") && (
+          {status === "DISETUJUI_PIMPINAN" && ["superadmin", "koordinator", "subkoor", "pju_admin"].includes(identity.role ?? "") && (
             <ProjectInvoiceRequestSection projectId={id} />
           )}
           <ActiveRoRevisionSection

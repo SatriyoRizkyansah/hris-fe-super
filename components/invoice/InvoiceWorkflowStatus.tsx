@@ -1,5 +1,6 @@
-import { Check, Circle, Clock3 } from "lucide-react";
+﻿import { Check, Circle, Clock3 } from "lucide-react";
 import type { ReactNode } from "react";
+import { pendingCheckpointRole, type InvoiceCheckpointItem } from "@/components/invoice/InvoiceReviewTimeline";
 
 type Tone = "sky" | "rose" | "violet" | "indigo" | "amber" | "emerald" | "slate";
 type StepState = "done" | "current" | "pending";
@@ -15,8 +16,8 @@ const toneStyles: Record<Tone, string> = {
 };
 
 const statusLabels: Record<string, string> = {
-  DIAJUKAN: "Menunggu pemeriksaan Billing",
-  MENUNGGU_BILLING: "Menunggu pemeriksaan Billing",
+  DIAJUKAN: "Menunggu proses Billing",
+  MENUNGGU_BILLING: "Menunggu proses Billing",
   PERLU_PERBAIKAN: "Perlu perbaikan DPM",
   PROFORMA_TERBIT: "Proforma terbit - siap jadi invoice",
   INVOICE_TERBIT: "Invoice resmi terbit",
@@ -24,24 +25,17 @@ const statusLabels: Record<string, string> = {
   MENUNGGU_INVOICE: "Menunggu pengajuan DPM",
   MENUNGGU_PEMBAYARAN: "Menunggu pembayaran",
   SEBAGIAN_DIBAYAR: "Dibayar sebagian",
-  CAIR: "Lunas - penerimaan tervalidasi",
-  LUNAS: "Lunas - penerimaan tervalidasi",
+  MENUNGGU_VERIFIKASI_OPERASIONAL: "Menunggu verifikasi pembayaran",
+  CAIR: "Lunas - pembayaran tervalidasi",
+  LUNAS: "Lunas - pembayaran tervalidasi",
   DITOLAK_KEUANGAN: "Invoice ditolak",
 };
 
 const statusTones: Record<string, Tone> = {
-  DIAJUKAN: "sky",
-  MENUNGGU_BILLING: "sky",
-  PERLU_PERBAIKAN: "rose",
-  PROFORMA_TERBIT: "violet",
-  INVOICE_TERBIT: "indigo",
-  DIBATALKAN: "slate",
-  MENUNGGU_INVOICE: "slate",
-  MENUNGGU_PEMBAYARAN: "amber",
-  SEBAGIAN_DIBAYAR: "amber",
-  CAIR: "emerald",
-  LUNAS: "emerald",
-  DITOLAK_KEUANGAN: "rose",
+  DIAJUKAN: "sky", MENUNGGU_BILLING: "sky", PERLU_PERBAIKAN: "rose",
+  PROFORMA_TERBIT: "violet", INVOICE_TERBIT: "indigo", DIBATALKAN: "slate",
+  MENUNGGU_INVOICE: "slate", MENUNGGU_PEMBAYARAN: "amber", SEBAGIAN_DIBAYAR: "amber",
+  MENUNGGU_VERIFIKASI_OPERASIONAL: "amber", CAIR: "emerald", LUNAS: "emerald", DITOLAK_KEUANGAN: "rose",
 };
 
 export function invoiceWorkflowLabel(status?: string) {
@@ -50,39 +44,80 @@ export function invoiceWorkflowLabel(status?: string) {
 
 export function InvoiceWorkflowBadge({ status, children }: { status?: string; children?: ReactNode }) {
   const tone = statusTones[status ?? ""] ?? "slate";
-  return (
-    <span className={`inline-flex max-w-full items-center rounded-full border px-2.5 py-1 text-xs font-medium leading-4 ${toneStyles[tone]}`}>
-      {children ?? invoiceWorkflowLabel(status)}
-    </span>
-  );
+  return <span className={`inline-flex max-w-full items-center rounded-full border px-2.5 py-1 text-xs font-medium leading-4 ${toneStyles[tone]}`}>{children ?? invoiceWorkflowLabel(status)}</span>;
 }
 
-const steps = [
-  { title: "DPM mengajukan", description: "Data Job dikirim ke Billing." },
-  { title: "Pemeriksaan & draft proforma", description: "Billing mencocokkan Job, klien, kontrak, dan nilai sebelum menyiapkan draft." },
-  { title: "Proforma terbit", description: "Hasil pemeriksaan dan hitungan pajak tercatat." },
-  { title: "Invoice & Faktur Pajak", description: "Simpan NSFP dan PDF Faktur Pajak, atau alasan jika tidak diperlukan." },
-  { title: "Penerimaan tervalidasi", description: "Bendahara Penerimaan mencatat uang masuk." },
+const jobSteps = [
+  { title: "PJU Admin mengajukan", description: "PJU Admin mengirim pengajuan Job dan termin ke Billing." },
+  { title: "Billing menyiapkan draft", description: "Keu Billing memeriksa data dan menghitung draft proforma." },
+  { title: "Validasi Subkoor Keuangan", description: "Subkoordinator Keuangan memeriksa draft proforma." },
+  { title: "Persetujuan Kabag / VIP", description: "Kepala Bagian Umum menyetujui; draft yang sama menjadi proforma." },
+  { title: "Persetujuan pelanggan", description: "PJU Admin mencatat persetujuan pelanggan atas proforma." },
+  { title: "Billing menerbitkan invoice", description: "Keu Billing menerbitkan invoice resmi dari proforma yang disetujui pelanggan." },
+  { title: "Pencatatan Faktur Pajak", description: "Keu Billing mencatat NSFP, tanggal, dan PDF, atau alasan bila tidak diperlukan." },
+  { title: "Bendahara mencatat penerimaan", description: "Bendahara Penerimaan menautkan mutasi bank dan bukti uang masuk." },
+  { title: "Verifikasi PJU Admin", description: "PJU Admin memeriksa kecocokan pembayaran dengan invoice." },
+  { title: "Verifikasi PILT / MO", description: "PILT atau Manager Operasional memverifikasi; status menjadi lunas." },
 ];
 
 const retailSteps = [
-  { title: "PJU Admin mengajukan", description: "Job yang hasilnya final dikirim ke Billing." },
-  { title: "Billing memeriksa", description: "Billing mencocokkan nilai, laporan, dan pembayaran dimuka." },
-  { title: "Proforma diterbitkan", description: "Rincian nilai dan pajak disahkan sebelum invoice akhir." },
-  { title: "Invoice akhir terbit", description: "Billing menautkan uang muka agar klien tidak ditagih dua kali." },
+  { ...jobSteps[0], description: "PJU Admin mengirim Job Retail yang sudah siap ditagihkan." },
+  { ...jobSteps[1], description: "Keu Billing menghitung draft proforma dari nilai layanan." },
+  ...jobSteps.slice(2, 5),
+  { ...jobSteps[5], description: "Keu Billing menerbitkan invoice dan mengaitkan pembayaran di muka." },
+  ...jobSteps.slice(6),
 ];
 
-function getStepStates(status: string, invoiceStatus?: string): StepState[] {
-  if (status === "DIBATALKAN") return ["pending", "pending", "pending", "pending", "pending"];
-  if (status === "PERLU_PERBAIKAN") return ["current", "pending", "pending", "pending", "pending"];
-  if (status === "DIAJUKAN" || status === "MENUNGGU_BILLING") return ["done", "current", "pending", "pending", "pending"];
-  if (status === "PROFORMA_TERBIT") return ["done", "done", "done", "current", "pending"];
-  if (status === "INVOICE_TERBIT") {
-    if (invoiceStatus === "LUNAS") return ["done", "done", "done", "done", "done"];
-    if (invoiceStatus === "SEBAGIAN_DIBAYAR") return ["done", "done", "done", "done", "current"];
-    return ["done", "done", "done", "done", "current"];
+function getStepStates(
+  status: string,
+  invoiceStatus: string | undefined,
+  draftReady: boolean,
+  reviewReady: boolean,
+  customerApproved: boolean,
+  taxStatus: string | undefined,
+  checkpoints: InvoiceCheckpointItem[],
+): StepState[] {
+  const states: StepState[] = Array(10).fill("pending");
+  if (status === "DIBATALKAN") return states;
+  if (status === "PERLU_PERBAIKAN") { states[0] = "current"; return states; }
+
+  states[0] = "done";
+  if (status === "DIAJUKAN" || status === "MENUNGGU_BILLING") {
+    if (!draftReady) { states[1] = "current"; return states; }
+    states[1] = "done";
+    const subkoor = checkpoints.find((item) => item.tahap === "PROFORMA_SUBKOOR");
+    if (subkoor?.status !== "DISETUJUI") { states[2] = "current"; return states; }
+    states[2] = "done";
+    const vip = checkpoints.find((item) => item.tahap === "PROFORMA_VIP");
+    if (vip?.status !== "DISETUJUI") { states[3] = "current"; return states; }
+    states[3] = "done";
+    states[4] = "current";
+    return states;
   }
-  return ["pending", "pending", "pending", "pending", "pending"];
+
+  if (status === "PROFORMA_TERBIT") {
+    states.splice(0, 4, "done", "done", "done", "done");
+    if (!customerApproved) { states[4] = "current"; return states; }
+    states[4] = "done";
+    states[5] = "current";
+    return states;
+  }
+
+  if (status === "INVOICE_TERBIT") {
+    states.splice(0, 6, "done", "done", "done", "done", "done", "done");
+    if (!taxStatus || taxStatus === "BELUM_DICATAT") { states[6] = "current"; return states; }
+    states[6] = "done";
+    if (invoiceStatus === "LUNAS" || invoiceStatus === "CAIR") return Array(10).fill("done");
+    if (invoiceStatus !== "MENUNGGU_VERIFIKASI_OPERASIONAL") { states[7] = "current"; return states; }
+    states[7] = "done";
+    const pju = checkpoints.find((item) => item.tahap === "PEMBAYARAN_PJU");
+    if (pju?.status !== "DISETUJUI") { states[8] = "current"; return states; }
+    states[8] = "done";
+    const mo = checkpoints.find((item) => item.tahap === "PEMBAYARAN_MO");
+    if (mo?.status !== "DISETUJUI") { states[9] = "current"; return states; }
+    states[9] = "done";
+  }
+  return states;
 }
 
 function stepTone(state: StepState, status: string): Tone {
@@ -98,58 +133,75 @@ function stepTone(state: StepState, status: string): Tone {
 export function InvoiceWorkflowProgress({
   status,
   invoiceStatus,
+  taxStatus,
   compact = false,
   flow = "job",
+  proformaCheckpoints = [],
+  paymentCheckpoints = [],
+  proformaDraftReady = false,
+  proformaReviewRequired = false,
+  proformaReviewReady = false,
+  proformaCustomerApproved = false,
 }: {
   status?: string;
   invoiceStatus?: string;
+  taxStatus?: string;
   compact?: boolean;
   flow?: "job" | "retail";
+  proformaCheckpoints?: InvoiceCheckpointItem[];
+  paymentCheckpoints?: InvoiceCheckpointItem[];
+  proformaDraftReady?: boolean;
+  proformaReviewRequired?: boolean;
+  proformaReviewReady?: boolean;
+  proformaCustomerApproved?: boolean;
 }) {
   const currentStatus = status ?? "";
-  const baseSteps = flow === "retail" ? retailSteps : steps;
-  const currentSteps = currentStatus === "PERLU_PERBAIKAN"
-    ? [{ ...baseSteps[0], title: flow === "retail" ? "Perbaikan PJU Admin" : "Perbaikan DPM", description: "Lengkapi data yang dikembalikan Billing." }, ...baseSteps.slice(1)]
+  const waitingRole = currentStatus === "DIAJUKAN" && proformaDraftReady && proformaReviewRequired && !proformaReviewReady
+    ? pendingCheckpointRole(proformaCheckpoints)
+    : null;
+  const baseSteps = flow === "retail" ? retailSteps : jobSteps;
+  const workflowSteps = waitingRole
+    ? baseSteps.map((step, index) => index === 2
+      ? { ...step, title: `Validasi · ${waitingRole}`, description: `Tahap aktif menunggu ${waitingRole}; setelahnya draft diperiksa Kepala Bagian Umum / VIP.` }
+      : step)
     : baseSteps;
-  const states = getStepStates(currentStatus, invoiceStatus);
+  const states = getStepStates(currentStatus, invoiceStatus, proformaDraftReady, proformaReviewReady, proformaCustomerApproved, taxStatus, paymentCheckpoints);
   const canceled = currentStatus === "DIBATALKAN";
-  const displayStatus = flow === "job" && invoiceStatus === "LUNAS" ? "CAIR" : currentStatus;
-  const retailLabel = flow === "retail" && currentStatus === "PERLU_PERBAIKAN"
-    ? "Perlu perbaikan PJU Admin"
-    : flow === "retail" && currentStatus === "INVOICE_TERBIT"
-      ? "Invoice akhir terbit · uang muka direkonsiliasi"
-      : undefined;
+  const displayStatus = invoiceStatus === "LUNAS" || invoiceStatus === "CAIR"
+    ? "LUNAS"
+    : invoiceStatus === "MENUNGGU_VERIFIKASI_OPERASIONAL" ? invoiceStatus : currentStatus;
+  const workflowLabel = currentStatus === "DIAJUKAN"
+    ? !proformaDraftReady ? "Menunggu draft Billing" : waitingRole ? `Menunggu ${waitingRole}` : "Menunggu validasi proforma"
+    : currentStatus === "PROFORMA_TERBIT"
+      ? proformaCustomerApproved ? "Pelanggan menyetujui · invoice siap diterbitkan" : "Menunggu persetujuan pelanggan oleh PJU Admin"
+      : invoiceStatus === "MENUNGGU_VERIFIKASI_OPERASIONAL" ? "Menunggu verifikasi PJU Admin dan PILT / MO" : undefined;
 
   return (
     <section className={`rounded-lg border bg-background ${compact ? "p-3" : "p-4"}`} aria-label={flow === "retail" ? "Alur invoice Retail" : "Alur pengajuan invoice Job"}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <p className="text-sm font-semibold">{flow === "retail" ? "Proses invoice Retail" : "Proses tagihan Job"}</p>
-          {!compact && <p className="mt-0.5 text-xs text-muted-foreground">{flow === "retail" ? "Pembayaran diterima di muka; invoice akhir dibuat setelah hasil final untuk pencatatan dan rekonsiliasi." : "Billing menyiapkan draft setelah pemeriksaan; proforma dan invoice resmi diterbitkan pada tahap berikutnya."}</p>}
+          <p className="text-sm font-semibold">Alur invoice dan penerimaan</p>
+          {!compact && <p className="mt-0.5 text-xs text-muted-foreground">Validasi berjenjang hanya dilakukan pada proforma. Invoice resmi dan Faktur Pajak dicatat Billing; pembayaran lalu diverifikasi PJU Admin dan PILT / MO.</p>}
         </div>
-        <InvoiceWorkflowBadge status={displayStatus}>{retailLabel}</InvoiceWorkflowBadge>
+        <InvoiceWorkflowBadge status={displayStatus}>{workflowLabel}</InvoiceWorkflowBadge>
       </div>
-      <ol className={`grid gap-2 sm:grid-cols-2 ${flow === "retail" ? "lg:grid-cols-4" : "lg:grid-cols-5"}`}>
-        {currentSteps.map((step, index) => {
+      <ol className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+        {workflowSteps.map((step, index) => {
           const state = states[index];
           const tone = stepTone(state, currentStatus);
           return (
             <li key={`${index}-${step.title}`} className={`min-w-0 rounded-md border p-2.5 ${toneStyles[tone]}`}>
               <div className="flex items-center gap-2">
-                <span className="grid size-5 shrink-0 place-items-center rounded-full bg-white/80">
-                  {state === "done" ? <Check size={13} /> : state === "current" ? <Clock3 size={13} /> : <Circle size={11} />}
-                </span>
-                <span className="text-xs font-semibold leading-4">{step.title}</span>
+                <span className="grid size-5 shrink-0 place-items-center rounded-full bg-white/80">{state === "done" ? <Check size={13} /> : state === "current" ? <Clock3 size={13} /> : <Circle size={11} />}</span>
+                <span className="text-xs font-semibold leading-4">{index + 1}. {step.title}</span>
               </div>
               <p className="mt-1.5 text-[11px] leading-4 opacity-90">{step.description}</p>
-              <p className="mt-1 text-[10px] font-semibold uppercase tracking-wide">
-                {canceled ? "Dibatalkan" : state === "done" ? "Selesai" : state === "current" ? "Tahap saat ini" : "Berikutnya"}
-              </p>
+              <p className="mt-1 text-[10px] font-semibold uppercase tracking-wide">{canceled ? "Dibatalkan" : state === "done" ? "Selesai" : state === "current" ? "Tahap saat ini" : "Berikutnya"}</p>
             </li>
           );
         })}
       </ol>
-      {flow === "job" && invoiceStatus === "SEBAGIAN_DIBAYAR" && <p className="mt-2 text-xs text-amber-800">Penerimaan sudah dicatat sebagian; sisa tagihan masih menunggu pembayaran.</p>}
+      {invoiceStatus === "SEBAGIAN_DIBAYAR" && <p className="mt-2 text-xs text-amber-800">Penerimaan sudah dicatat sebagian; sisa tagihan masih menunggu pembayaran.</p>}
       {canceled && <p className="mt-2 text-xs text-slate-600">Pengajuan ini dibatalkan dan tidak dilanjutkan ke tahap berikutnya.</p>}
     </section>
   );

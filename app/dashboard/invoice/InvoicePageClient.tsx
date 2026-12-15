@@ -15,6 +15,7 @@ import { StatusBadge } from "@/components/common/StatusBadge";
 import { DataTable } from "@/components/table";
 import { InvoiceRequestBillingQueue } from "@/components/invoice/InvoiceRequestBillingQueue";
 import { RetailInvoiceRequestBillingQueue } from "@/components/invoice/RetailInvoiceRequestBillingQueue";
+import { InvoiceCheckpointQueue } from "@/components/invoice/InvoiceCheckpointQueue";
 import { EmptyData } from "@/components/loading/EmptyData";
 import { browserApi } from "@/lib/api/browser-client";
 import { apiData, getBrowserToken, setBrowserToken, useCurrentUser } from "@/lib/api/hooks";
@@ -121,6 +122,7 @@ const statusLabels: Record<string, string> = {
   DRAFT: "Draft",
   DITERBITKAN: "Diterbitkan",
   SEBAGIAN_DIBAYAR: "Sebagian Dibayar",
+  MENUNGGU_VERIFIKASI_OPERASIONAL: "Menunggu verifikasi operasional",
   LUNAS: "Lunas",
   DIBATALKAN: "Dibatalkan",
 };
@@ -304,7 +306,7 @@ async function downloadReport(path: string, params: Record<string, unknown>, fal
 
 export default function InvoicePageClient() {
   const [mounted, setMounted] = useState(false);
-  const [view, setView] = useState<"invoice" | "pengajuan-job" | "pengajuan-retail" | "rekap" | "mutasi" | "laporan">("invoice");
+  const [view, setView] = useState<"invoice" | "pengajuan-job" | "pengajuan-retail" | "verifikasi" | "rekap" | "mutasi" | "laporan">("invoice");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("__all");
   const [diposting, setDiposting] = useState("__all");
@@ -347,6 +349,11 @@ export default function InvoicePageClient() {
   const canCreate = mounted && ["superadmin", "keu_billing"].includes(role);
   const canSettle = mounted && ["superadmin", "keu_bendahara_pendapatan"].includes(role);
   const canPosting = mounted && ["superadmin", "keu_bendahara_pendapatan"].includes(role);
+  const canReviewInvoice = mounted && ["superadmin", "keu_penguji", "keu_karwas", "keu_subkoor", "kepala_bagian_umum", "keu_billing", "pju_admin", "pilt_manager_operasional"].includes(role);
+  const canReadInvoices = mounted && ["superadmin", "keu_penguji", "keu_karwas", "keu_billing", "keu_bendahara_pendapatan", "keu_bendahara_pengeluaran", "pimpinan", "spi"].includes(role);
+  useEffect(() => {
+    if (canReviewInvoice && !canReadInvoices) setView("verifikasi");
+  }, [canReadInvoices, canReviewInvoice]);
   useEffect(() => {
     if (!canCreate) return;
     const params = new URLSearchParams(window.location.search);
@@ -384,6 +391,7 @@ export default function InvoicePageClient() {
     tag: "keuanganInvoiceDanSettlement",
     method: "invoiceListControllerList",
     params: { query: search || undefined, status: status === "__all" ? undefined : status, diposting: diposting === "__all" ? undefined : diposting, limit: 100, page: 1 },
+    enabled: canReadInvoices,
     queryFn: async (params) => {
       setBrowserToken();
       return apiData(browserApi.keuanganInvoiceDanSettlement.invoiceListControllerList(params, { format: "json" }));
@@ -409,7 +417,7 @@ export default function InvoicePageClient() {
     tag: "keuanganInvoiceDanSettlement",
     method: "invoiceSummaryControllerSummary",
     params: { tahun: rekapTahun ? Number(rekapTahun) : undefined, bulan: rekapBulan === "__all" ? undefined : Number(rekapBulan) },
-    enabled: view === "rekap" || view === "invoice",
+    enabled: canReadInvoices && (view === "rekap" || view === "invoice"),
     queryFn: async (params) => {
       setBrowserToken();
       return apiData(browserApi.keuanganInvoiceDanSettlement.invoiceSummaryControllerSummary(params, { format: "json" }));
@@ -979,12 +987,15 @@ export default function InvoicePageClient() {
   }
   const postingRowsUnposted = rows.filter((row) => String(row.status) === "LUNAS" && !row.diposting_pada);
   const tabs = [
-    { id: "invoice" as const, label: "Daftar Invoice", count: rows.length },
+    ...(canReadInvoices ? [{ id: "invoice" as const, label: "Daftar Invoice", count: rows.length }] : []),
     ...(canCreate ? [{ id: "pengajuan-job" as const, label: "Pengajuan Job", count: null }] : []),
     ...(canCreate ? [{ id: "pengajuan-retail" as const, label: "Pengajuan Retail", count: null }] : []),
-    { id: "rekap" as const, label: "Rekap Bulanan", count: Number(rekap?.ringkasan?.total_invoice ?? 0) },
-    { id: "mutasi" as const, label: "Mutasi Bank", count: mutasiRows.length },
-    { id: "laporan" as const, label: "Laporan Penerimaan", count: sptjRows.length + realisasiRows.length },
+    ...(canReviewInvoice ? [{ id: "verifikasi" as const, label: "Verifikasi Pendapatan", count: null }] : []),
+    ...(canReadInvoices ? [
+      { id: "rekap" as const, label: "Rekap Bulanan", count: Number(rekap?.ringkasan?.total_invoice ?? 0) },
+      { id: "mutasi" as const, label: "Mutasi Bank", count: mutasiRows.length },
+      { id: "laporan" as const, label: "Laporan Penerimaan", count: sptjRows.length + realisasiRows.length },
+    ] : []),
   ];
   const modalOpen = creating || Boolean(settling) || Boolean(postingTarget) || postingBatchOpen || Boolean(selisihTarget) || Boolean(cancelTarget);
 
@@ -1195,6 +1206,7 @@ export default function InvoicePageClient() {
       )}
       {view === "pengajuan-job" && canCreate && <InvoiceRequestBillingQueue initialRequestId={billingRequestToOpen} />}
       {view === "pengajuan-retail" && canCreate && <RetailInvoiceRequestBillingQueue initialRequestId={billingRetailRequestToOpen} />}
+      {view === "verifikasi" && canReviewInvoice && <InvoiceCheckpointQueue />}
       {view === "rekap" && (
         <div className="space-y-4">
           <Card>
@@ -2055,10 +2067,10 @@ export default function InvoicePageClient() {
               return sum + Number(bankMutation?.nominal ?? 0);
             }, 0) + retailAdvances.reduce((sum, advance) => sum + Number(advance.nominal_bruto ?? 0), 0);
             const invoiceStatus = String(detailInvoice.status ?? "");
-            const invoiceTone = invoiceStatus === "LUNAS" ? "ok" : invoiceStatus === "DITOLAK_KEUANGAN" || invoiceStatus === "DIBATALKAN" ? "danger" : invoiceStatus === "SEBAGIAN_DIBAYAR" ? "warn" : "neutral";
+            const invoiceTone = invoiceStatus === "LUNAS" ? "ok" : invoiceStatus === "DITOLAK_KEUANGAN" || invoiceStatus === "DIBATALKAN" ? "danger" : ["SEBAGIAN_DIBAYAR", "MENUNGGU_VERIFIKASI_OPERASIONAL"].includes(invoiceStatus) ? "warn" : "neutral";
             const invoiceIsPrintable = ["RETAIL", "PROYEK"].includes(String(detailInvoice.jenis ?? "").toUpperCase())
               && ["DITERBITKAN", "SEBAGIAN_DIBAYAR", "LUNAS"].includes(invoiceStatus);
-            const receiptIsPrintable = invoiceStatus === "LUNAS" && Boolean(detailInvoice.no_kwitansi);
+            const receiptIsPrintable = ["LUNAS", "MENUNGGU_VERIFIKASI_OPERASIONAL"].includes(invoiceStatus) && Boolean(detailInvoice.no_kwitansi);
             return (
               <div className="space-y-4">
                 {detailLoadingId === String(detailInvoice.id) && <p className="text-xs text-muted-foreground">Memuat rincian terkini…</p>}

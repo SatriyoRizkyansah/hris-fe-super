@@ -151,9 +151,17 @@ export function ProjectInvoiceRequestSection({ projectId }: Props) {
   const selectedTerm = editingRequest
     ? terms.find((term) => String(term.id) === correctionTermId)
     : terms.find((term) => String(term.id) === terminId) ?? eligibleTerms[0];
+  const selectedTermId = String(selectedTerm?.id ?? "");
+  const jobsAllocatedToSelectedTerm = usesJobTermAllocation && !upfront
+    ? jobs.filter((job) => (job.termin_alokasi_list as Row[] | undefined)?.some((allocation) =>
+      String(allocation.termin_id) === selectedTermId && Number(allocation.sisa_dapat_ditagihkan_idr ?? 0) > 0,
+    ))
+    : [];
   const eligibleJobs = useMemo(() => jobs.filter((job) => {
     return (upfront || hasFinalResult(job)) && remainingJobAmountIdr(job, String(selectedTerm?.id ?? ""), usesJobTermAllocation, upfront) > 0;
   }), [jobs, upfront, usesJobTermAllocation, selectedTerm?.id]);
+  const readyCapacityIdr = eligibleJobs.reduce((sum, job) => sum + remainingJobAmountIdr(job, selectedTermId, usesJobTermAllocation, upfront), 0);
+  const blockedTermJobs = jobsAllocatedToSelectedTerm.filter((job) => !hasFinalResult(job));
   const waitingFinalResultJobs = !upfront && usesJobTermAllocation
     ? jobs.filter((job) => !hasFinalResult(job))
     : [];
@@ -229,8 +237,8 @@ export function ProjectInvoiceRequestSection({ projectId }: Props) {
     method: "submit-or-resubmit",
     invalidateKeys: [apiQueryKeys.resource("invoiceRequest"), apiQueryKeys.resource("keuanganInvoiceDanSettlement")],
     successMessage: (_data, variables) => variables.requestId
-      ? "Perbaikan pengajuan invoice berhasil dikirim ulang ke Billing."
-      : "Pengajuan invoice Job berhasil dikirim ke Billing.",
+      ? "Perbaikan pengajuan berhasil dikirim ulang untuk validasi berjenjang."
+      : "Pengajuan dikirim ke Penguji. Setelah semua validator menyetujui, sistem otomatis mengesahkan draft Billing sebagai proforma.",
     mutationFn: async ({ requestId }) => {
       if (!selectedTerm) throw new Error("Pilih termin yang masih memiliki kuota.");
       if (!selectedJobs.length) throw new Error("Pilih Job yang dialokasikan untuk termin ini.");
@@ -276,10 +284,10 @@ export function ProjectInvoiceRequestSection({ projectId }: Props) {
       <div className="flex flex-wrap items-center justify-between gap-3 border-b bg-muted/30 px-5 py-4">
         <div>
           <h2 className="font-semibold">Pengajuan proforma ke Billing</h2>
-          <p className="mt-1 max-w-3xl text-sm text-muted-foreground">{upfront ? "Ajukan tagihan penuh setelah proyek disetujui. Billing memeriksa data dan menyiapkan proforma sebelum pekerjaan teknis dimulai." : "Setelah dokumen hasil Job final verified, ajukan tagihannya di sini. Billing memeriksa pengajuan lalu menerbitkan proforma dan invoice."}</p>
+          <p className="mt-1 max-w-3xl text-sm text-muted-foreground">{upfront ? "Ajukan tagihan penuh setelah proyek disetujui. Billing menyiapkan draft pajak, lalu validasi berjenjang mengesahkan draft yang sama sebagai proforma sebelum pekerjaan teknis dimulai." : "Setelah dokumen hasil Job final verified, ajukan tagihannya di sini. Billing menyiapkan draft pajak; Penguji, Subkoordinator Keuangan, dan Kepala Bagian Umum memvalidasi berurutan. Persetujuan terakhir otomatis mengesahkan draft sebagai proforma."}</p>
         </div>
         <Button onClick={openNewRequest} disabled={optionsQuery.isLoading || optionsQuery.isError || !canSubmitProforma}>
-          <FilePlus2 size={16} /> Ajukan proforma ke Billing
+          <FilePlus2 size={16} /> Ajukan untuk validasi proforma
         </Button>
       </div>
       {!optionsQuery.isLoading && !optionsQuery.isError && <div className="px-5 pt-4">
@@ -346,11 +354,11 @@ export function ProjectInvoiceRequestSection({ projectId }: Props) {
       <Modal
         open={open}
         onClose={() => { setOpen(false); setEditingRequest(null); }}
-        title={editingRequest ? "Perbaiki pengajuan proforma" : "Ajukan proforma ke Billing"}
+        title={editingRequest ? "Perbaiki pengajuan tagihan" : "Ajukan tagihan untuk validasi"}
         description={editingRequest ? "Perbarui pilihan Job sesuai catatan Billing. Nilai dibagi rata dan harus menghabiskan seluruh sisa termin sebelum pengajuan dikirim ulang." : "Pilih Job yang siap ditagihkan. Sistem membagi sisa termin rata ke Job terpilih dan hanya mengirim pengajuan jika termin habis tepat."}
         size="xl"
         bodyClassName="space-y-4"
-        footer={<><Button variant="outline" onClick={() => { setOpen(false); setEditingRequest(null); }}>Batal</Button><Button disabled={submitMutation.isPending || !selectedTerm || !selectedJobs.length || !termExhausted} onClick={() => submitMutation.mutate({ requestId: editingRequest ? String(editingRequest.id) : null })}>{submitMutation.isPending ? <LoaderCircle size={16} className="animate-spin" /> : <Send size={16} />} {editingRequest ? "Kirim ulang ke Billing" : "Ajukan proforma"}</Button></>}
+        footer={<><Button variant="outline" onClick={() => { setOpen(false); setEditingRequest(null); }}>Batal</Button><Button disabled={submitMutation.isPending || !selectedTerm || !selectedJobs.length || !termExhausted} onClick={() => submitMutation.mutate({ requestId: editingRequest ? String(editingRequest.id) : null })}>{submitMutation.isPending ? <LoaderCircle size={16} className="animate-spin" /> : <Send size={16} />} {editingRequest ? "Kirim ulang untuk validasi" : "Kirim untuk validasi"}</Button></>}
       >
         {upfront && <div className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-950">Nilai kontrak proyek sampai Rp50.000.000: setiap Job ditagih 100% di muka. Tagihan harus lunas sebelum Analis atau Laboratorium memulai pekerjaan teknis.</div>}
         <div className="rounded-lg border bg-muted/20 p-4">
@@ -373,9 +381,22 @@ export function ProjectInvoiceRequestSection({ projectId }: Props) {
             <div className="text-right text-xs text-muted-foreground">Sisa kuota termin <div className="font-semibold text-foreground">{currency(termRemainingValas, mataUang)}</div></div>
           </div>
           <div className="space-y-4 p-4">
-            {usesJobTermAllocation && !upfront && jobs.some((job) => !hasFinalResult(job)) && (
-              <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-                Job tanpa dokumen hasil final verified belum dapat dipilih. LHU melewati Ketua Kelompok lalu Koordinator; keluaran lainnya mengikuti alur verifikasi yang ditetapkan untuk jenis Job.
+            {usesJobTermAllocation && !upfront && selectedTerm && jobsAllocatedToSelectedTerm.length === 0 && (
+              <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
+                Termin {String(selectedTerm.nomor_termin)} belum memiliki alokasi Job. Tagihan termin ini belum bisa diajukan sampai Job dipetakan pada alokasi Job/termin proyek.
+              </p>
+            )}
+            {usesJobTermAllocation && !upfront && blockedTermJobs.length > 0 && (
+              <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
+                Termin {String(selectedTerm?.nomor_termin)} masih memuat Job yang belum final verified: {blockedTermJobs.map((job) => {
+                  const allocation = (job.termin_alokasi_list as Row[] | undefined)?.find((item) => String(item.termin_id) === selectedTermId);
+                  return `${String(job.nomor_job)} (${formatRupiah(allocation?.sisa_dapat_ditagihkan_idr ?? 0)})`;
+                }).join(", ")}. Kapasitas Job yang sudah siap {formatRupiah(readyCapacityIdr)} dari sisa termin {formatRupiah(termRemainingIdr)}. Tunggu hasilnya final verified agar seluruh termin bisa diajukan.
+              </p>
+            )}
+            {usesJobTermAllocation && !upfront && jobsAllocatedToSelectedTerm.length > 0 && blockedTermJobs.length === 0 && readyCapacityIdr < termRemainingIdr && (
+              <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
+                Alokasi Job yang siap ({formatRupiah(readyCapacityIdr)}) belum cukup untuk menghabiskan sisa termin ({formatRupiah(termRemainingIdr)}). Periksa kembali pemetaan nilai Job ke termin.
               </p>
             )}
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -400,7 +421,7 @@ export function ProjectInvoiceRequestSection({ projectId }: Props) {
                       </span>
                       <span className="text-right">
                         <span className="block text-[11px] text-muted-foreground">{upfront ? "Tagihan penuh Job" : "Porsi tagihan otomatis"}</span>
-                        <strong className="text-sm tabular-nums">{currency(amountIdr / (kurs || 1), mataUang)}</strong>
+                        <strong className="text-sm tabular-nums">{!checked && !upfront ? "Pilih Job untuk hitung" : splitAmounts === null && !upfront ? "Belum dapat dihitung" : currency(amountIdr / (kurs || 1), mataUang)}</strong>
                         {!upfront && amountIdr > 0 && amountIdr < limitIdr && <span className="block text-[11px] text-muted-foreground">Sisa alokasi Job {currency(limitIdr / (kurs || 1), mataUang)}</span>}
                       </span>
                     </label>

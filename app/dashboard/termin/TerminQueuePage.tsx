@@ -66,6 +66,7 @@ type InvoiceRequestSummary = {
   nilai_netto_idr?: number;
   total_netto_valas?: number;
   nomor_proforma?: string | null;
+  proforma_customer_approved?: boolean;
   created_at?: string;
   job_list?: { nilai_netto_idr?: number; nilai_netto_valas?: number; job?: { nomor_job?: string; nama_job?: string | null; unit_pemilik?: { nama_unit?: string } | null } }[];
 };
@@ -208,7 +209,7 @@ export default function TerminQueuePage() {
     <section className="hris-page space-y-5">
       <header>
         <h1 className="text-2xl font-bold">Penagihan</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Termin proyek menjadi kuota penagihan kontrak. DPM mengajukan invoice untuk tiap Job; Billing meninjau pengajuan dan menerbitkan proforma hingga invoice resmi. Tagihan retail dikelola terpisah.</p>
+        <p className="mt-1 text-sm text-muted-foreground">Termin proyek menjadi kuota penagihan kontrak. DPM mengajukan tagihan untuk tiap Job; Billing menyiapkan draft pajak, validasi berjenjang mengesahkannya sebagai proforma, lalu Billing menerbitkan invoice resmi. Tagihan Retail dikelola terpisah.</p>
       </header>
       <section className="overflow-hidden rounded-xl border border-border bg-background shadow-sm">
         <div className="space-y-5 p-4 sm:p-5">
@@ -562,7 +563,7 @@ export default function TerminQueuePage() {
                                   </div>
                                 </div>
                                 <div className="mt-3">
-                                  <InvoiceWorkflowProgress status={request.status} compact />
+                                  <InvoiceWorkflowProgress status={request.status} proformaCustomerApproved={request.proforma_customer_approved === true} compact />
                                 </div>
                               </div>
                             ))}
@@ -633,7 +634,7 @@ export default function TerminQueuePage() {
                 <Alert className="border-sky-200 bg-sky-50/70 text-sky-950">
                   <AlertTitle>Alur invoice proyek</AlertTitle>
                   <AlertDescription>
-                    Termin adalah batas total tagihan dalam kontrak, bukan invoice yang diterbitkan otomatis. DPM mengajukan tagihan per Job dengan memilih termin yang masih memiliki kuota; Billing memeriksa pengajuan, menerbitkan proforma lalu invoice resmi, dan Bendahara Penerimaan mencatat pembayaran. Termin dinyatakan cair setelah kuotanya tertagih dan penerimaannya tervalidasi.
+                    Termin adalah batas total tagihan dalam kontrak, bukan invoice yang diterbitkan otomatis. DPM mengajukan tagihan per Job dengan memilih termin yang masih memiliki kuota. Billing menyiapkan draft pajak; setelah Penguji, Subkoordinator Keuangan, dan Kepala Bagian Umum menyetujuinya, sistem otomatis mengesahkan draft yang sama sebagai proforma. Billing kemudian menerbitkan invoice resmi, dan Bendahara Penerimaan mencatat pembayaran. Termin dinyatakan cair setelah kuotanya tertagih dan penerimaannya tervalidasi.
                   </AlertDescription>
                 </Alert>
                 {project?.ro_list?.length ? (

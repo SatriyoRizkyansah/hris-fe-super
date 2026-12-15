@@ -64,12 +64,12 @@ function displayDate(value: unknown) {
 }
 function statusTone(status: string): "ok" | "warn" | "danger" | "neutral" {
   if (["AKTIF", "LUNAS", "INVOICE_TERBIT", "DIREKONSILIASI", "DISETUJUI"].includes(status)) return "ok";
-  if (["DIAJUKAN", "PROFORMA_TERBIT", "MENUNGGU_PEMBAYARAN", "MENUNGGU_KETUA_KELOMPOK"].includes(status)) return "warn";
+  if (["DIAJUKAN", "PROFORMA_TERBIT", "MENUNGGU_PEMBAYARAN", "MENUNGGU_KETUA_KELOMPOK", "MENUNGGU_VERIFIKASI_OPERASIONAL"].includes(status)) return "warn";
   if (["DIBATALKAN", "DITOLAK", "DITOLAK_KEUANGAN"].includes(status)) return "danger";
   return "neutral";
 }
 function statusLabel(status: string) {
-  const labels: Record<string, string> = { DRAFT: "Draft", MENUNGGU_PEMBAYARAN: "Menunggu pembayaran", MENUNGGU_KETUA_KELOMPOK: "Menunggu Ketua Kelompok", DISETUJUI: "Disetujui", DITOLAK: "Ditolak", AKTIF: "Aktif", SELESAI: "Selesai", DIBATALKAN: "Dibatalkan", DIAJUKAN: "Menunggu Billing", PROFORMA_TERBIT: "Proforma terbit", INVOICE_TERBIT: "Invoice terbit", DITERBITKAN: "Ditagihkan", SEBAGIAN_DIBAYAR: "Dibayar sebagian", TERCATAT: "Diterima", DIREKONSILIASI: "Dicocokkan ke invoice", LUNAS: "Lunas" };
+  const labels: Record<string, string> = { DRAFT: "Draft", MENUNGGU_PEMBAYARAN: "Menunggu pembayaran", MENUNGGU_KETUA_KELOMPOK: "Menunggu Ketua Kelompok", DISETUJUI: "Disetujui", DITOLAK: "Ditolak", AKTIF: "Aktif", SELESAI: "Selesai", DIBATALKAN: "Dibatalkan", DIAJUKAN: "Menunggu Billing", PROFORMA_TERBIT: "Proforma terbit", INVOICE_TERBIT: "Invoice terbit", DITERBITKAN: "Ditagihkan", SEBAGIAN_DIBAYAR: "Dibayar sebagian", MENUNGGU_VERIFIKASI_OPERASIONAL: "Menunggu verifikasi operasional", TERCATAT: "Diterima", DIREKONSILIASI: "Dicocokkan ke invoice", LUNAS: "Lunas" };
   return labels[status] ?? status.replaceAll("_", " ");
 }
 
@@ -199,8 +199,8 @@ export default function PenyewaanPageClient() {
     mutationFn: ({ contractId, termId }) => requestHrisApi(`/api/penyewaan/kontrak/${contractId}/pengajuan-invoice`, { method: "POST", body: JSON.stringify({ termin_id: termId }) }),
   });
   const proformaMutation = use_mutation<unknown, Error, { id: string }>({
-    tag: "penyewaan", method: "issue-proforma", invalidateKeys: [apiQueryKeys.resource("penyewaan")], successMessage: "Proforma penyewaan diterbitkan.",
-    mutationFn: ({ id }) => requestHrisApi(`/api/penyewaan/pengajuan-invoice/${id}/proforma`, { method: "POST", body: JSON.stringify({ tarif_ppn: Number(taxRate), catatan_billing: billingNote || undefined }) }),
+    tag: "penyewaan", method: "prepare-proforma", invalidateKeys: [apiQueryKeys.resource("penyewaan")], successMessage: "Draft proforma disimpan dan dikirim untuk validasi. Persetujuan terakhir akan mengesahkan draft yang sama secara otomatis.",
+    mutationFn: ({ id }) => requestHrisApi(`/api/penyewaan/pengajuan-invoice/${id}/draft-proforma`, { method: "POST", body: JSON.stringify({ tarif_ppn: Number(taxRate), catatan_billing: billingNote || undefined }) }),
     onSuccess: () => { setProformaTarget(null); setBillingNote(""); },
   });
   const issueMutation = use_mutation<unknown, Error, { id: string }>({
@@ -267,9 +267,6 @@ export default function PenyewaanPageClient() {
     setIssueError("");
     setTanggalTerbit(today());
     setTanggalJatuhTempo("");
-    setTaxStatus("TIDAK_DIPERLUKAN");
-    setTaxFile(null);
-    setTaxReason("");
   }
   function beginAdvanceReceipt(row: Row) {
     setAdvanceTarget(row);
@@ -319,7 +316,7 @@ export default function PenyewaanPageClient() {
       <Card>
         <CardContent className="grid gap-3 !p-4 sm:grid-cols-[minmax(0,1fr)_13rem] sm:!p-5">
           <label className="relative min-w-0"><span className="mb-1.5 block text-xs font-medium text-slate-700">Kata kunci</span><Search className="absolute left-3 top-[2.35rem] size-4 -translate-y-1/2 text-muted-foreground" /><Input value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} placeholder={tab === "kontrak" ? "ID, nomor kontrak, pelanggan, atau layanan" : "Nomor kontrak atau nama pelanggan"} className="h-9 pl-9 text-sm" /></label>
-          {tab === "kontrak" ? <label className="grid gap-1.5 text-xs font-medium text-slate-700"><span>Status kontrak</span><select value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }} className="h-9 rounded-md border border-input bg-background px-3 text-sm font-normal"><option value="__all">Semua status</option>{filters.slice(1).map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label> : <label className="grid gap-1.5 text-xs font-medium text-slate-700"><span>Status tagihan</span><select value={requestStatus} onChange={(event) => { setRequestStatus(event.target.value); setPage(1); }} className="h-9 rounded-md border border-input bg-background px-3 text-sm font-normal"><option value="__all">Semua status</option><option value="DIAJUKAN">Menunggu Billing</option><option value="PERLU_PERBAIKAN">Perlu perbaikan</option><option value="PROFORMA_TERBIT">Proforma terbit</option><option value="INVOICE_TERBIT">Invoice terbit</option><option value="DIBATALKAN">Dibatalkan</option><option value="DITERBITKAN">Menunggu pelunasan</option><option value="SEBAGIAN_DIBAYAR">Dibayar sebagian</option><option value="LUNAS">Lunas</option></select></label>}
+          {tab === "kontrak" ? <label className="grid gap-1.5 text-xs font-medium text-slate-700"><span>Status kontrak</span><select value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }} className="h-9 rounded-md border border-input bg-background px-3 text-sm font-normal"><option value="__all">Semua status</option>{filters.slice(1).map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label> : <label className="grid gap-1.5 text-xs font-medium text-slate-700"><span>Status tagihan</span><select value={requestStatus} onChange={(event) => { setRequestStatus(event.target.value); setPage(1); }} className="h-9 rounded-md border border-input bg-background px-3 text-sm font-normal"><option value="__all">Semua status</option><option value="DIAJUKAN">Menunggu Billing</option><option value="PERLU_PERBAIKAN">Perlu perbaikan</option><option value="PROFORMA_TERBIT">Proforma terbit</option><option value="INVOICE_TERBIT">Invoice terbit</option><option value="DIBATALKAN">Dibatalkan</option><option value="DITERBITKAN">Menunggu pelunasan</option><option value="SEBAGIAN_DIBAYAR">Dibayar sebagian</option><option value="MENUNGGU_VERIFIKASI_OPERASIONAL">Menunggu verifikasi operasional</option><option value="LUNAS">Lunas</option></select></label>}
         </CardContent>
       </Card>
 
@@ -377,9 +374,11 @@ export default function PenyewaanPageClient() {
                 return <div className="flex min-w-48 flex-col items-start gap-1.5">
                   <div className="flex flex-wrap gap-1.5">
                     <Button variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={() => setDetailRequest(row)}><Eye size={13} /> Detail</Button>
-                    {canBill && !row.invoice && row.status === "DIAJUKAN" && <Button variant="outline" size="sm" className="h-7 px-2 text-xs" disabled={proformaMutation.isPending} onClick={() => { setProformaTarget(row); setTaxRate("12"); setBillingNote(""); }}><FileText size={13} /> Proforma</Button>}
+                    {canBill && !row.invoice && row.status === "DIAJUKAN" && row.proforma_draft_ready !== true && <Button variant="outline" size="sm" className="h-7 px-2 text-xs" disabled={proformaMutation.isPending} onClick={() => { setProformaTarget(row); setTaxRate("12"); setBillingNote(""); }}><FileText size={13} /> Siapkan draft</Button>}
+                    {canBill && !row.invoice && row.status === "DIAJUKAN" && row.proforma_draft_ready === true && row.proforma_review_ready !== true && <span className="text-xs text-amber-700">Draft menunggu validasi · {row.proforma_checkpoint_list?.find((item: Row) => item.status === "MENUNGGU")?.label_tahap ?? "tahap berikutnya"}</span>}
                     {canReceiveAdvance && !row.invoice && row.status === "PROFORMA_TERBIT" && upfront && received < gross && <Button variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={() => beginAdvanceReceipt(row)}><Wallet size={13} /> Catat uang muka</Button>}
-                    {canBill && !row.invoice && row.status === "PROFORMA_TERBIT" && <Button size="sm" className="h-7 px-2 text-xs" disabled={issueMutation.isPending || !advanceComplete} title={!advanceComplete ? "Penerimaan uang muka harus penuh sebelum invoice akhir diterbitkan" : undefined} onClick={() => beginInvoiceIssue(row)}><FileText size={13} /> Terbitkan invoice</Button>}
+                    {canBill && !row.invoice && row.status === "PROFORMA_TERBIT" && row.proforma_customer_approved === true && <Button size="sm" className="h-7 px-2 text-xs" disabled={issueMutation.isPending || !advanceComplete} title={!advanceComplete ? "Penerimaan uang muka harus penuh sebelum invoice akhir diterbitkan" : undefined} onClick={() => beginInvoiceIssue(row)}><FileText size={13} /> Terbitkan invoice</Button>}
+                    {canBill && !row.invoice && row.status === "PROFORMA_TERBIT" && row.proforma_customer_approved !== true && <span className="max-w-56 text-xs text-amber-700">Menunggu PJU Admin mencatat persetujuan pelanggan</span>}
                     {canReceiveAdvance && row.invoice?.status === "DITERBITKAN" && row.pembayaran_dimuka_list?.some((item: Row) => item.status === "TERCATAT") && <Button size="sm" className="h-7 px-2 text-xs" title="Penyelesaian untuk invoice lama yang terbit sebelum pencocokan otomatis tersedia." disabled={reconcileAdvanceMutation.isPending} onClick={() => reconcileAdvanceMutation.mutate({ id: String(row.id) })}><CheckCircle2 size={13} /> Selesaikan pencocokan lama</Button>}
                   </div>
                   {upfront && row.status === "PROFORMA_TERBIT" && <span className="text-[10px] text-muted-foreground">Diterima {formatRupiah(received)} dari {formatRupiah(gross)}</span>}
@@ -644,13 +643,13 @@ export default function PenyewaanPageClient() {
       <Modal
         open={Boolean(proformaTarget)}
         onClose={() => setProformaTarget(null)}
-        title="Terbitkan proforma Penyewaan"
-        description={`${proformaTarget?.kontrak?.nama_kontrak ?? "Kontrak"} - Termin ${proformaTarget?.termin?.nomor_termin ?? "?"}`}
+        title="Siapkan draft proforma Penyewaan"
+        description="Isi dasar hitung pajak dan simpan draft untuk validasi berjenjang. Persetujuan terakhir otomatis mengesahkan draft yang sama sebagai proforma resmi."
         bodyClassName="space-y-4"
-        footer={<><Button variant="outline" onClick={() => setProformaTarget(null)}>Batal</Button><Button disabled={proformaMutation.isPending} onClick={() => proformaTarget && proformaMutation.mutate({ id: String(proformaTarget.id) })}>Terbitkan proforma</Button></>}
+        footer={<><Button variant="outline" onClick={() => setProformaTarget(null)}>Batal</Button><Button disabled={proformaMutation.isPending} onClick={() => proformaTarget && proformaMutation.mutate({ id: String(proformaTarget.id) })}>{proformaMutation.isPending ? "Menyimpan..." : "Simpan draft & ajukan validasi"}</Button></>}
       >
         {Number(proformaTarget?.kontrak?.nilai_kontrak ?? 0) <= LIMIT && <Alert className="border-sky-200 bg-sky-50 py-2.5 text-sky-950"><AlertDescription className="text-xs leading-5">Pembayaran dimuka sudah dicatat Kasir PILT setelah kontrak disetujui. Proforma ini diproses setelah masa sewa selesai; penerimaan yang sama otomatis diperhitungkan saat invoice akhir diterbitkan.</AlertDescription></Alert>}
-        <ModalSection title="Rincian proforma" description="Tinjau pengaturan pajak dan tambahkan catatan untuk Billing.">
+        <ModalSection title="Rincian draft proforma" description={`${proformaTarget?.kontrak?.nama_kontrak ?? "Kontrak"} · Termin ${proformaTarget?.termin?.nomor_termin ?? "?"}. Setelah disetujui berjenjang, sistem menerbitkan nomor proforma pada draft ini.`}>
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="grid gap-1.5 text-sm font-medium"><span>Tarif PPN (%)</span><Input type="number" min="0" max="100" value={taxRate} onChange={(event) => setTaxRate(event.target.value)} /></label>
             <label className="grid gap-1.5 text-sm font-medium"><span>Catatan Billing</span><Input value={billingNote} onChange={(event) => setBillingNote(event.target.value)} placeholder="Opsional" /></label>

@@ -6,7 +6,7 @@ const roleAccess: Record<string, string[]> = {
   "/dashboard/unit-kerja": ["superadmin", "koordinator"],
   "/dashboard/proyek": ["superadmin", "pilt_cs", "pilt_manager_operasional", "koordinator", "subkoor", "keu_billing", "keu_penguji", "ro_verifikator_teknis", "kepala_bagian_umum", "pimpinan"],
   "/dashboard/termin": ["superadmin", "keu_billing"],
-  "/dashboard/invoice": ["superadmin", "keu_billing", "keu_bendahara_pendapatan", "pimpinan", "spi"],
+  "/dashboard/invoice": ["superadmin", "keu_penguji", "keu_billing", "keu_bendahara_pendapatan", "keu_bendahara_pengeluaran", "keu_subkoor", "kepala_bagian_umum", "pju_admin", "pilt_manager_operasional", "pimpinan", "spi"],
   "/dashboard/faktur-pajak": ["superadmin", "keu_billing"],
   "/dashboard/piutang": ["superadmin", "keu_bendahara_pendapatan"],
   "/dashboard/pengajuan-belanja": ["superadmin", "koordinator", "subkoor", "keu_bendahara_pengeluaran", "keu_penguji", "keu_subkoor", "keu_kasubag", "kepala_bagian_umum", "pimpinan", "spi"],

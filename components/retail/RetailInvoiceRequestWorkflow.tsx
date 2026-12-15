@@ -20,7 +20,7 @@ function unwrap(value: unknown): Row {
 }
 
 const labels: Record<string, string> = {
-  DIAJUKAN: "Menunggu pemeriksaan Billing",
+  DIAJUKAN: "Menunggu validasi proforma",
   PERLU_PERBAIKAN: "Perlu perbaikan PJU Admin",
   PROFORMA_TERBIT: "Proforma diterbitkan · menunggu invoice akhir",
   INVOICE_TERBIT: "Invoice akhir terbit · uang muka direkonsiliasi",
@@ -42,7 +42,7 @@ export function RetailInvoiceRequestWorkflow({ job, role, onChanged }: { job: Ro
     tag: "invoiceRequest",
     method: "submitRetailProformaRequest",
     invalidateKeys: [apiQueryKeys.resource("retail"), apiQueryKeys.resource("invoiceRequest")],
-    successMessage: isResubmit ? "Perbaikan pengajuan proforma dikirim ke Billing." : "Pengajuan proforma Retail dikirim ke Billing.",
+    successMessage: isResubmit ? "Perbaikan pengajuan proforma dikirim untuk validasi." : "Pengajuan proforma Retail dikirim untuk validasi berjenjang.",
     mutationFn: async () => requestHrisApi(
       isResubmit
         ? `/api/keuangan/pengajuan-invoice-retail/${encodeURIComponent(String(latest.id))}/kirim-ulang`
@@ -71,7 +71,7 @@ export function RetailInvoiceRequestWorkflow({ job, role, onChanged }: { job: Ro
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
             <div className="flex items-center gap-2 font-semibold"><FileText size={17} /> Pengajuan proforma dan invoice akhir</div>
-            <p className="mt-1 max-w-3xl text-sm text-muted-foreground">Setelah {jobOutputLabel(inferJobOutput(job.kategori_job, job.ada_sampel) ?? job.jenis_bukti_hasil)} final, PJU Admin mengajukan proforma ke Billing. Invoice akhir merekonsiliasi pembayaran dimuka yang sudah tercatat.</p>
+            <p className="mt-1 max-w-3xl text-sm text-muted-foreground">Setelah {jobOutputLabel(inferJobOutput(job.kategori_job, job.ada_sampel) ?? job.jenis_bukti_hasil)} final, PJU Admin mengajukan tagihan untuk validasi berjenjang. Billing menyiapkan draft pajak; persetujuan terakhir otomatis mengesahkan draft yang sama sebagai proforma.</p>
           </div>
           {status && <StatusBadge status={statusTone}>{labels[status] ?? status.replaceAll("_", " ")}</StatusBadge>}
         </div>
@@ -87,18 +87,18 @@ export function RetailInvoiceRequestWorkflow({ job, role, onChanged }: { job: Ro
         {latest?.invoice?.nomor_invoice && <div className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-950">Invoice akhir <span className="font-semibold">{latest.invoice.nomor_invoice}</span> sudah terbit. Tahap berikutnya PILT mencatat serah terima laporan kepada pelanggan.</div>}
         {!latest && job.status !== "SIAP_DITAGIH" && <p className="mt-3 text-sm text-muted-foreground">Pengajuan terbuka setelah dokumen hasil Job final dan pembayaran dimuka lunas.</p>}
 
-        {mayRequest && <div className="mt-4 flex justify-end"><Button onClick={() => { setNote(""); setError(""); setOpen(true); }}><FileCheck2 size={15} /> {isResubmit ? "Kirim ulang pengajuan" : "Ajukan proforma ke Billing"}</Button></div>}
-        {latest && status === "DIAJUKAN" && <p className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">Pengajuan sedang diperiksa Billing. Jika ada koreksi, PJU Admin dapat memperbaiki lalu mengirim ulang dari halaman ini.</p>}
+        {mayRequest && <div className="mt-4 flex justify-end"><Button onClick={() => { setNote(""); setError(""); setOpen(true); }}><FileCheck2 size={15} /> {isResubmit ? "Kirim ulang untuk validasi" : "Ajukan untuk validasi"}</Button></div>}
+        {latest && status === "DIAJUKAN" && <p className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">Pengajuan sedang divalidasi berurutan oleh Penguji, Subkoordinator Keuangan, dan Kepala Bagian Umum. Setelah disetujui, sistem otomatis mengesahkan draft Billing sebagai proforma.</p>}
       </section>
 
       <Modal
         open={open}
         onClose={() => !mutation.isPending && setOpen(false)}
-        title={isResubmit ? "Kirim ulang pengajuan proforma" : "Ajukan proforma Retail"}
-        description="Nilai tagihan diambil dari nilai layanan yang sudah disetujui. Billing akan memeriksa proforma dan mencocokkannya dengan pembayaran dimuka."
+        title={isResubmit ? "Kirim ulang pengajuan tagihan" : "Ajukan tagihan untuk validasi"}
+        description="PJU Admin mengajukan nilai layanan setelah hasil final. Penguji, Subkoordinator Keuangan, dan Kepala Bagian Umum memvalidasi; persetujuan terakhir mengesahkan draft pajak Billing sebagai proforma."
         size="md"
         bodyClassName="space-y-4"
-        footer={<><Button variant="outline" onClick={() => setOpen(false)} disabled={mutation.isPending}>Batal</Button><Button disabled={mutation.isPending} onClick={() => { setError(""); mutation.mutate(undefined); }}>{mutation.isPending ? <LoaderCircle size={15} className="animate-spin" /> : isResubmit ? <RotateCcw size={15} /> : <FileCheck2 size={15} />}{isResubmit ? "Kirim ulang ke Billing" : "Ajukan ke Billing"}</Button></>}
+        footer={<><Button variant="outline" onClick={() => setOpen(false)} disabled={mutation.isPending}>Batal</Button><Button disabled={mutation.isPending} onClick={() => { setError(""); mutation.mutate(undefined); }}>{mutation.isPending ? <LoaderCircle size={15} className="animate-spin" /> : isResubmit ? <RotateCcw size={15} /> : <FileCheck2 size={15} />}{isResubmit ? "Kirim ulang untuk validasi" : "Ajukan untuk validasi"}</Button></>}
       >
         <div className="rounded-lg border bg-muted/20 p-3 text-sm"><p className="text-muted-foreground">{job.nomor_job} · {job.nama_pelanggan}</p><p className="mt-1 font-semibold">Nilai netto {formatRupiah(job.nilai_layanan)}</p><p className="mt-1 text-xs text-muted-foreground">Uang muka tercatat {formatRupiah(paidGross)} (bruto).</p></div>
         <label className="grid gap-1.5 text-sm">Catatan untuk Billing (opsional)<textarea className="min-h-24 rounded-md border border-input bg-background px-3 py-2" maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Catatan ruang lingkup atau kelengkapan penagihan" /></label>
