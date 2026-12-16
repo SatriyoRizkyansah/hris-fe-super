@@ -3,7 +3,10 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
+  ArrowUpRight,
+  Building2,
   CircleDollarSign,
+  ClipboardList,
   Eye,
   FileUp,
   FileText,
@@ -50,7 +53,8 @@ const retailWorkflowStages: WorkflowStage[] = [
   { title: "Catat KJL", owner: "PILT Customer Service", icon: PackageCheck, color: "sky", summary: "Catat klien, DPM tujuan, jenis pekerjaan, dan kebutuhan sampel bila berlaku.", result: "MENUNGGU_PEMTEK", next: "KJL masuk antrean penetapan ruang lingkup teknis." },
   { title: "Tetapkan layanan dan tarif", owner: "Pemtek (PILT)", icon: FileText, color: "violet", summary: "Pilih layanan dari master tarif. Sistem menghitung total otomatis.", result: "MENUNGGU_KETUA_KELOMPOK", next: "Nilai layanan harus di bawah Rp50 juta sebelum pajak." },
   { title: "Validasi KJL dan diskon", owner: "Ketua Kelompok", icon: FileUp, color: "indigo", summary: "Tetapkan nama pekerjaan, diskon, lalu setujui atau kembalikan KJL.", result: "DISETUJUI", next: "Setelah disetujui, PILT Customer Service membuat kontrak." },
-  { title: "Buat kontrak", owner: "PILT Customer Service", icon: FileText, color: "violet", summary: "Buat dan cetak kontrak dari KJL yang sudah disetujui.", result: "KONTRAK TERCATAT", next: "Kasir PILT dapat mencatat pembayaran dimuka." },
+  { title: "Buat kontrak", owner: "PILT Customer Service", icon: FileText, color: "violet", summary: "Buat dan cetak kontrak dari KJL yang sudah disetujui.", result: "KONTRAK TERCATAT", next: "DPM menyusun pembagian Job dan RO/MAK." },
+  { title: "Bagi kontrak menjadi Job dan susun RO", owner: "DPM → Verifikator RO Teknis → Kepala Bagian Umum → Pimpinan", icon: ClipboardList, color: "indigo", summary: "DPM membagi habis nilai kontrak menjadi beberapa Job, menetapkan DPM pelaksana untuk tiap Job, lalu menyusun RO/MAK. Validasi berjenjang mengaktifkan RO untuk pengajuan belanja lewat SLIP.", result: "RO DISETUJUI", next: "Kasir PILT mencatat uang muka lunas sebelum pekerjaan teknis dimulai." },
   { title: "Pembayaran di muka", owner: "Kasir PILT", icon: CircleDollarSign, color: "amber", summary: "Skema otomatis untuk nilai di bawah Rp50 juta. Catat penerimaan satu atau beberapa kali sampai lunas sebelum pekerjaan teknis dimulai; tanpa termin.", result: "LUNAS", next: "Penerimaan masuk kas saat diterima; invoice akhir merekonsiliasi uang muka." },
   { title: "Pekerjaan dan dokumen hasil", owner: "PJU · Laboratorium · Analis · Ketua Kelompok · Koordinator", icon: FileUp, color: "sky", summary: "Pekerjaan mengikuti kategori dan keluaran hasil pada Job. Tugas Analis dan perpindahan sampel hanya dipakai untuk keluaran LHU.", result: "SIAP_DITAGIH", next: "LHU melalui pemeriksaan tugas Analis; keluaran lain langsung ke Koordinator." },
   { title: "Invoice akhir dan serah hasil", owner: "Billing · PILT", icon: Printer, color: "emerald", summary: "Invoice dibuat setelah laporan final, menggunakan uang muka yang sudah diterima.", result: "SELESAI", next: "Invoice tidak membuat transaksi kas kedua." },
@@ -160,6 +164,8 @@ export default function RetailClientPage() {
   const canViewRetail = user.data?.canViewRetail === true;
   const canCreateOrder = user.data?.canManageRetail === true;
   const canManageTariffs = user.data?.role?.toLowerCase() === "superadmin";
+  const role = user.data?.role?.toLowerCase() ?? "";
+  const canOpenRoPlan = ["superadmin", "koordinator", "subkoor", "pilt_cs", "pju_admin", "ro_verifikator_teknis", "kepala_bagian_umum", "pimpinan"].includes(role);
   const invalidate = [apiQueryKeys.resource("retail")];
 
   const unitsQuery = use_query({
@@ -271,6 +277,7 @@ export default function RetailClientPage() {
       },
     },
     { label: "Lihat order diuji", onClick: () => showRetailQueue("PENGUJIAN") },
+    ...(canOpenRoPlan ? [{ label: "Pembagian pekerjaan", onClick: () => window.location.assign("/dashboard/retail/pembagian-pekerjaan") }] : []),
     { label: "Lihat siap ditagih", onClick: () => showRetailQueue("SIAP_DITAGIH") },
     { label: "Lihat tagihan", onClick: () => showRetailQueue("INVOICE_DITERBITKAN", "DITERBITKAN") },
     { label: "Lihat tagihan lunas", onClick: () => showRetailQueue("__all", "LUNAS") },
@@ -356,6 +363,7 @@ export default function RetailClientPage() {
       </div>
       <div className="flex flex-wrap gap-2">
         <Link href="/dashboard/kontrak"><Button variant="outline"><FileText size={16} /> Kontrak</Button></Link>
+        {canOpenRoPlan && <Link href="/dashboard/retail/pembagian-pekerjaan"><Button variant="outline"><ClipboardList size={16} /> Pembagian pekerjaan</Button></Link>}
         {canManageTariffs && <Button variant="outline" render={<Link href="/dashboard/katalog-analisis" />}><Settings2 size={16} /> Katalog & Tarif</Button>}
         {canCreateOrder && <Button onClick={openOrderForm}><Plus size={16} /> Inisiasi Order</Button>}
       </div>

@@ -562,15 +562,20 @@ export default function PengajuanBelanjaPageClient() {
     const requestedRoId = params.get("ro_id") ?? "";
     if (!requestedRoId) return;
     const mappedRo = filterRos.find((row) => String(row.id) === requestedRoId);
+    if (!mappedRo) {
+      if (filterOptionsQuery.isLoading) return;
+      setError("RO yang dipilih tidak ditemukan atau belum dapat diakses. Buka kembali dari detail Job/RO yang sudah disetujui.");
+      return;
+    }
     const requestedProjectId = params.get("proyek_id") ?? "";
-    if (!requestedProjectId && filterOptionsQuery.isLoading) return;
     const projectId = requestedProjectId || String(mappedRo?.proyek?.id ?? "");
-    if (!projectId || (mappedRo?.proyek?.id && String(mappedRo.proyek.id) !== projectId)) {
-      setError("Proyek untuk RO yang dipilih tidak cocok atau tidak tersedia. Buka kembali dari detail RO.");
+    const isRetailRo = mappedRo?.tipe_ro === "RETAIL" || Boolean(mappedRo?.retail_job_alokasi);
+    if ((!projectId && !isRetailRo) || (mappedRo?.proyek?.id && String(mappedRo.proyek.id) !== projectId)) {
+      setError("Sumber anggaran untuk RO yang dipilih tidak cocok atau tidak tersedia. Buka kembali dari detail Job/RO.");
       return;
     }
 
-    setForm({ ...blankForm(), ro_id: requestedRoId });
+    setForm({ ...blankForm(), ro_id: requestedRoId, ...(isRetailRo ? { nama_kegiatan: String(mappedRo.retail_job_alokasi?.retail_job?.nama_pekerjaan ?? ""), jenis: "BELANJA_LANGSUNG" as const } : {}) });
     setSelectedProjectId(projectId);
     setProjectFilter(projectId);
     setRoFilter(requestedRoId);
@@ -584,12 +589,16 @@ export default function PengajuanBelanjaPageClient() {
     window.history.replaceState(window.history.state, "", `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`);
   }, [mounted, canCreate, filterOptionsQuery.isLoading, filterRos]);
   const projectOptions = projects.map((project) => ({ value: String(project.id), label: `${project.no_kontrak ?? ""} · ${project.nama_proyek ?? "Proyek"} · TA ${project.tahun_fiscal ?? "—"}` }));
-  const roOptions = ros.map((ro) => ({
+  const retailRoRows = filterRos.filter((ro) => ro.tipe_ro === "RETAIL" || Boolean(ro.retail_job_alokasi));
+  const roOptions = (selectedProjectId ? ros : retailRoRows).map((ro) => ({
     value: String(ro.id),
-    label: [roDisplayName(ro), roAccountingReference(ro), `sisa ${formatRupiah(ro.sisa_saldo ?? ro.total_plafon)}`].filter(Boolean).join(" · "),
+    label: ro.tipe_ro === "RETAIL" || ro.retail_job_alokasi
+      ? [`Retail ${ro.kode_ro}`, ro.retail_job_alokasi?.retail_job?.nomor_job, ro.retail_job_alokasi?.retail_job?.nama_pekerjaan, ro.unit_koordinator?.nama_unit, `pagu ${formatRupiah(ro.nilai_rencana ?? 0)}`].filter(Boolean).join(" · ")
+      : [roDisplayName(ro), roAccountingReference(ro), `sisa ${formatRupiah(ro.sisa_saldo ?? ro.total_plafon)}`].filter(Boolean).join(" · "),
   }));
   const selectedProject = projects.find((project) => String(project.id) === selectedProjectId);
-  const selectedRo = ros.find((ro) => String(ro.id) === form.ro_id);
+  const selectedRo = ros.find((ro) => String(ro.id) === form.ro_id) ?? filterRos.find((ro) => String(ro.id) === form.ro_id);
+  const selectedRetailRo = selectedRo?.tipe_ro === "RETAIL" || Boolean(selectedRo?.retail_job_alokasi);
   const selectedPbj = pbjOptions.find((item) => String(item.id) === form.permintaan_pbj_id);
   const pbjComboboxOptions = useMemo(() => [
     { value: NO_PBJ_REFERENCE, label: "Tanpa referensi PBJ", badges: ["Belanja berjalan / belum dicatat di PBJ"] },
@@ -867,8 +876,12 @@ export default function PengajuanBelanjaPageClient() {
       setError("RO, nama kegiatan, tanggal, dan jumlah lebih dari nol wajib diisi.");
       return;
     }
-    if (!selectedProjectId || !selectedRo) {
-      setError("Pilih RO dari daftar pada proyek yang menanggung belanja.");
+    if (!selectedRo || (!selectedProjectId && !selectedRetailRo)) {
+      setError("Pilih RO Proyek atau RO Retail yang menanggung belanja.");
+      return;
+    }
+    if (selectedRetailRo && form.jenis === "PANJAR_PERJALANAN") {
+      setError("Panjar perjalanan belum tersedia untuk RO Retail. Gunakan belanja langsung melalui SLIP.");
       return;
     }
     if (form.jenis === "BELANJA_LANGSUNG" && !form.permintaan_pbj_id) {
@@ -1387,23 +1400,29 @@ export default function PengajuanBelanjaPageClient() {
           <section className="space-y-3 rounded-xl border bg-card p-4">
             <div>
               <h3 className="text-sm font-semibold">2. Pilih sumber anggaran</h3>
-              <p className="mt-1 text-xs text-muted-foreground">Pilih proyek dan RO yang menanggung pencairan ini.</p>
+              <p className="mt-1 text-xs text-muted-foreground">Untuk proyek pilih proyek dan RO. Untuk Retail, pilih RO dari Job yang sudah disetujui.</p>
             </div>
             <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-              <label className="grid min-w-0 gap-1 text-sm">Proyek *
+              <label className="grid min-w-0 gap-1 text-sm">Proyek <span className="text-xs font-normal text-muted-foreground">(tidak diperlukan untuk RO Retail)</span>
                 <FilterCombobox options={projectOptions} value={selectedProjectId} onValueChange={(value) => { setSelectedProjectId(value === "__all" ? "" : value); field("ro_id", ""); field("permintaan_pbj_id", ""); }} label="Cari nama atau nomor kontrak proyek" />
               </label>
               <label className="grid min-w-0 gap-1 text-sm">RO *
-                <FilterCombobox options={roOptions} value={form.ro_id} onValueChange={(value) => { field("ro_id", value); field("permintaan_pbj_id", ""); }} label={selectedProjectId ? "Cari RO, Job, atau MAK" : "Pilih proyek terlebih dahulu"} />
+                <FilterCombobox options={roOptions} value={form.ro_id} onValueChange={(value) => {
+                  const source = [...ros, ...retailRoRows].find((ro) => String(ro.id) === value);
+                  if (source?.tipe_ro === "RETAIL" || source?.retail_job_alokasi) setSelectedProjectId("");
+                  field("ro_id", value); field("permintaan_pbj_id", "");
+                  if (source?.tipe_ro === "RETAIL" || source?.retail_job_alokasi) setForm((current) => ({ ...current, jenis: "BELANJA_LANGSUNG", nama_kegiatan: current.nama_kegiatan || String(source.retail_job_alokasi?.retail_job?.nama_pekerjaan ?? "") }));
+                }} label={selectedProjectId ? "Cari RO, Job, atau MAK" : "Pilih RO Retail dari Job yang sudah disetujui"} />
               </label>
             </div>
             {projectsQuery.isLoading && <p className="text-xs text-muted-foreground">Memuat daftar proyek…</p>}
             {projectsQuery.isError && <EmptyData className="min-h-0 border-0 p-3 [&_.empty-pyramid]:hidden" label="Daftar proyek belum dapat dimuat." action={<Button type="button" variant="outline" size="sm" onClick={() => void projectsQuery.refetch()}>Coba lagi</Button>} />}
             {selectedProject && <div className="rounded-lg border bg-muted/20 px-3 py-2"><p className="text-xs font-medium text-muted-foreground">Proyek terpilih</p><p className="mt-0.5 text-sm font-semibold">{selectedProject.no_kontrak} · {selectedProject.nama_proyek}</p><p className="text-xs text-muted-foreground">Tahun fiskal {selectedProject.tahun_fiscal ?? "—"}</p></div>}
-            {selectedProjectId && selectedRo && <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 px-3 py-2"><p className="text-xs font-medium text-emerald-800">RO terpilih · {String(selectedRo.nama_ro ?? "RO")}</p><p className="mt-0.5 text-xs text-emerald-900">{[roAccountingReference(selectedRo), `Sisa saldo ${formatRupiah(selectedRo.sisa_saldo ?? selectedRo.total_plafon)}`].filter(Boolean).join(" · ")}</p></div>}
+            {selectedRo && (selectedProjectId || selectedRetailRo) && <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 px-3 py-2"><p className="text-xs font-medium text-emerald-800">{selectedRetailRo ? "RO Retail terpilih" : "RO terpilih"} · {String(selectedRo.nama_ro ?? selectedRo.kode_ro ?? "RO")}</p><p className="mt-0.5 text-xs text-emerald-900">{selectedRetailRo ? [selectedRo.retail_job_alokasi?.retail_job?.nomor_job, selectedRo.retail_job_alokasi?.retail_job?.nama_pekerjaan, selectedRo.unit_koordinator?.nama_unit, `Pagu ${formatRupiah(selectedRo.nilai_rencana ?? 0)}`].filter(Boolean).join(" · ") : [roAccountingReference(selectedRo), `Sisa saldo ${formatRupiah(selectedRo.sisa_saldo ?? selectedRo.total_plafon)}`].filter(Boolean).join(" · ")}</p></div>}
             {rosQuery.isLoading && <p className="text-xs text-muted-foreground">Memuat daftar RO…</p>}
             {rosQuery.isError && <EmptyData className="min-h-0 border-0 p-3 [&_.empty-pyramid]:hidden" label="Daftar RO belum dapat dimuat." action={<Button type="button" variant="outline" size="sm" onClick={() => void rosQuery.refetch()}>Coba lagi</Button>} />}
             {selectedProjectId && !rosQuery.isLoading && !rosQuery.isError && !ros.length && <p className="text-xs text-amber-700">Belum ada RO pada proyek ini.</p>}
+            {!selectedProjectId && !retailRoRows.length && <p className="text-xs text-muted-foreground">Pilih proyek untuk melihat RO proyek. RO Retail muncul setelah Job dan rencana RO disetujui.</p>}
           </section>
 
           {form.jenis === "BELANJA_LANGSUNG" && form.ro_id && <section className="space-y-3 rounded-xl border border-violet-200 bg-violet-50/30 p-4">

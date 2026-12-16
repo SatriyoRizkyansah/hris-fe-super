@@ -1,0 +1,341 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { Check, ChevronRight, CircleDollarSign, Clock3, LoaderCircle, Plus, Save, Send, Trash2, Undo2 } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/Button";
+import { MoneyInput } from "@/components/ui/money-input";
+import { StatusBadge } from "@/components/common/StatusBadge";
+import { apiErrorMessage, requestHrisApi } from "@/lib/hris/api";
+import { formatRupiah } from "@/lib/hris/format";
+
+type Row = Record<string, any>;
+type RoDraft = { mak_id: string; nilai_rencana: string };
+type WorkSelection = { retail_job_item_id: string; perconto_id: string };
+type DpmDraft = { unit_kerja_id: string; nama_job: string; program: string; tanggal_mulai: string; tanggal_selesai: string; nilai_alokasi: string; work_items: WorkSelection[] };
+
+const emptyRo = (): RoDraft => ({ mak_id: "", nilai_rencana: "" });
+const emptyDpm = (unit_kerja_id = ""): DpmDraft => ({ unit_kerja_id, nama_job: "", program: "BU", tanggal_mulai: "", tanggal_selesai: "", nilai_alokasi: "", work_items: [] });
+const statusNames: Record<string, string> = {
+  LEGACY: "Pembagian Job belum dimulai",
+  BELUM_DIALOKASIKAN: "Menunggu pembagian analisis ke Job",
+  DRAFT: "DPM menyusun RO masing-masing",
+  MENUNGGU_VALIDASI_LAYANAN: "Menunggu Verifikator RO Teknis",
+  MENUNGGU_VALIDASI_UMUM: "Menunggu Kepala Bagian Umum",
+  MENUNGGU_VALIDASI_PIMPINAN: "Menunggu Pimpinan",
+  PERLU_PERBAIKAN: "Perlu perbaikan DPM",
+  DISETUJUI: "RO disetujui · siap untuk belanja",
+  DITOLAK: "Rencana ditolak",
+};
+const stages = [
+  { key: "MENUNGGU_VALIDASI_LAYANAN", label: "Verifikator RO Teknis", reviewer: "validator_ro_layanan", date: "rencana_ro_layanan_pada" },
+  { key: "MENUNGGU_VALIDASI_UMUM", label: "Kepala Bagian Umum", reviewer: "validator_ro_umum", date: "rencana_ro_umum_pada" },
+  { key: "MENUNGGU_VALIDASI_PIMPINAN", label: "Pimpinan", reviewer: "validator_ro_pimpinan", date: "rencana_ro_pimpinan_pada" },
+];
+
+function unwrap(value: unknown): any {
+  let current: any = value;
+  for (let index = 0; index < 5 && current && typeof current === "object"; index += 1) {
+    if (current.data && typeof current.data === "object") current = current.data;
+    else break;
+  }
+  return current ?? {};
+}
+function rows(value: unknown): Row[] {
+  const current = unwrap(value);
+  if (Array.isArray(current)) return current;
+  if (Array.isArray(current.list)) return current.list;
+  return [];
+}
+function rupiah(value: string | number) { return formatRupiah(Number(value) || 0); }
+function isoDate(value: unknown) { return value ? String(value).slice(0, 10) : ""; }
+
+function draftFrom(plan: Row, job: Row): DpmDraft[] {
+  const lines = Array.isArray(plan.rincian_layanan) ? plan.rincian_layanan as Row[] : [];
+  const samples = Array.isArray(plan.perconto_list) ? plan.perconto_list as Row[] : [];
+  const sampleIdFor = (line: Row) => String(line.perconto_id ?? line.perconto?.id ?? samples.find((sample) => String(sample.nomor_perconto) === String(line.id_sampel ?? ""))?.id ?? "");
+  const allocations = Array.isArray(plan.alokasi_dpm_list) ? plan.alokasi_dpm_list as Row[] : [];
+  if (allocations.length) return allocations.map((allocation) => ({
+    unit_kerja_id: String(allocation.unit_kerja_id ?? ""),
+    nama_job: String(allocation.nama_job ?? ""),
+    program: String(allocation.program ?? "BU"),
+    tanggal_mulai: isoDate(allocation.tanggal_mulai),
+    tanggal_selesai: isoDate(allocation.tanggal_selesai),
+    nilai_alokasi: String(allocation.nilai_alokasi ?? ""),
+    work_items: (Array.isArray(allocation.rincian_layanan) ? allocation.rincian_layanan as Row[] : []).map((line) => ({ retail_job_item_id: String(line.id), perconto_id: sampleIdFor(line) })),
+  }));
+  const owner = String(job.unit_pelaksana_id ?? "");
+  return [{ ...emptyDpm(owner), nama_job: String(job.nama_pekerjaan ?? "Pekerjaan Retail"), nilai_alokasi: String(plan.nilai_kontrak ?? plan.nilai_job ?? ""), work_items: lines.map((line) => ({ retail_job_item_id: String(line.id), perconto_id: sampleIdFor(line) })) }];
+}
+
+export function RetailRoPlanWorkflow({ jobId, jobStatus, contractId, role, onChanged }: { jobId: string; jobStatus: string; contractId?: string; role: string; onChanged: () => void }) {
+  const [plan, setPlan] = useState<Row>({});
+  const [draft, setDraft] = useState<DpmDraft[]>([]);
+  const [roDrafts, setRoDrafts] = useState<Record<string, RoDraft[]>>({});
+  const [dpms, setDpms] = useState<Row[]>([]);
+  const [maks, setMaks] = useState<Row[]>([]);
+  const [busyKey, setBusyKey] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [reviewNote, setReviewNote] = useState("");
+  const [noteRequired, setNoteRequired] = useState(false);
+  const editor = ["superadmin", "koordinator", "subkoor"].includes(role);
+  const currentKjlStatus = String(plan.status_kjl ?? jobStatus);
+  const contractRecorded = Boolean(plan.kontrak?.id ?? contractId);
+
+  async function load() {
+    setLoading(true); setError("");
+    try {
+      const response = await requestHrisApi(`/api/retail/jobs/${encodeURIComponent(jobId)}/rencana-ro`);
+      const data = unwrap(response);
+      const nextPlan = data.job ?? {};
+      setPlan(nextPlan);
+      setDraft(draftFrom(nextPlan, nextPlan));
+      const allocations = Array.isArray(nextPlan.alokasi_dpm_list) ? nextPlan.alokasi_dpm_list as Row[] : [];
+      setRoDrafts(Object.fromEntries(allocations.map((allocation) => [String(allocation.id), (Array.isArray(allocation.ro_list) ? allocation.ro_list as Row[] : []).map((ro) => ({ mak_id: String(ro.mak_id ?? ""), nilai_rencana: String(ro.nilai_rencana ?? "") })).concat((allocation.ro_list?.length ?? 0) ? [] : [emptyRo()])])));
+      if (["superadmin", "koordinator", "subkoor"].includes(role) && nextPlan.status_kjl === "DISETUJUI" && nextPlan.kontrak?.id) {
+        const makResponse = await requestHrisApi("/api/master-mak");
+        if (nextPlan.can_edit_distribution === true) {
+          const dpmResponse = await requestHrisApi(`/api/retail/jobs/${encodeURIComponent(jobId)}/rencana-ro/dpm-options`);
+          setDpms(rows(dpmResponse));
+        } else {
+          setDpms([]);
+        }
+        setMaks(rows(makResponse).filter((item) => !item.status_aktif || item.status_aktif === "AKTIF"));
+      }
+    } catch (cause) { setError(apiErrorMessage(cause, "Pembagian Job dan RO belum dapat dimuat.")); }
+    finally { setLoading(false); }
+  }
+
+  useEffect(() => { void load(); /* load once for the selected Job */ }, [jobId]);
+
+  const totalJob = Number(plan.nilai_kontrak ?? plan.kontrak?.nilai_kontrak_idr ?? plan.nilai_job ?? 0);
+  const allocated = useMemo(() => draft.reduce((sum, item) => sum + (Number(item.nilai_alokasi) || 0), 0), [draft]);
+  const totalCost = useMemo(() => Object.values(roDrafts).flat().reduce((sum, ro) => sum + (Number(ro.nilai_rencana) || 0), 0), [roDrafts]);
+  const status = String(plan.status_rencana_ro ?? "LEGACY");
+  const distributionEditable = editor && plan.can_edit_distribution === true && ["BELUM_DIALOKASIKAN", "DRAFT", "PERLU_PERBAIKAN"].includes(status);
+  const dpmRoEditable = ["BELUM_DIALOKASIKAN", "DRAFT", "PERLU_PERBAIKAN"].includes(status);
+  const stageIndex = stages.findIndex((stage) => stage.key === status);
+  const requiredRole = stageIndex === 0 ? "ro_verifikator_teknis" : stageIndex === 1 ? "kepala_bagian_umum" : stageIndex === 2 ? "pimpinan" : "";
+  const canValidate = status === "MENUNGGU_VALIDASI_LAYANAN" && ["superadmin", "ro_verifikator_teknis"].includes(role)
+    || status === "MENUNGGU_VALIDASI_UMUM" && ["superadmin", "kepala_bagian_umum"].includes(role)
+    || status === "MENUNGGU_VALIDASI_PIMPINAN" && ["superadmin", "pimpinan"].includes(role);
+  const stagePath = stageIndex === 0 ? "validasi-layanan" : stageIndex === 1 ? "validasi-umum" : "validasi-pimpinan";
+  const completedStageIndex = status === "DISETUJUI" ? 3 : stageIndex;
+  const lines: Row[] = Array.isArray(plan.rincian_layanan) ? plan.rincian_layanan as Row[] : [];
+  const samples: Row[] = Array.isArray(plan.perconto_list) ? plan.perconto_list as Row[] : [];
+  const assignedIds = draft.flatMap((item) => item.work_items.map((line) => line.retail_job_item_id));
+  const assignedCount = new Set(assignedIds).size;
+  const analysesComplete = assignedCount === lines.length && assignedIds.length === lines.length;
+  const valueComplete = allocated === totalJob;
+
+  function updateDpm(index: number, patch: Partial<DpmDraft>) {
+    setDraft((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, ...patch } : item));
+  }
+  function updateWorkItem(dpmIndex: number, itemId: string, checked: boolean) {
+    setDraft((current) => current.map((item, index) => {
+      if (index !== dpmIndex) return item;
+      const found = item.work_items.find((line) => line.retail_job_item_id === itemId);
+      return { ...item, work_items: checked
+        ? found ? item.work_items : [...item.work_items, { retail_job_item_id: itemId, perconto_id: "" }]
+        : item.work_items.filter((line) => line.retail_job_item_id !== itemId) };
+    }));
+  }
+  function updateItemSample(dpmIndex: number, itemId: string, percontoId: string) {
+    setDraft((current) => current.map((item, index) => index !== dpmIndex ? item : ({ ...item, work_items: item.work_items.map((line) => line.retail_job_item_id === itemId ? { ...line, perconto_id: percontoId } : line) })));
+  }
+  function updateRo(allocationId: string, roIndex: number, patch: Partial<RoDraft>) {
+    setRoDrafts((current) => ({ ...current, [allocationId]: (current[allocationId] ?? [emptyRo()]).map((ro, index) => index === roIndex ? { ...ro, ...patch } : ro) }));
+  }
+  function distributionPayload() {
+    return { alokasi_dpm: draft.map((item) => ({
+      unit_kerja_id: item.unit_kerja_id,
+      nama_job: item.nama_job.trim(),
+      program: item.program,
+      tanggal_mulai: item.tanggal_mulai || undefined,
+      tanggal_selesai: item.tanggal_selesai || undefined,
+      nilai_alokasi: Number(item.nilai_alokasi),
+      retail_job_item_ids: item.work_items.map((line) => line.retail_job_item_id),
+      sample_mapping: item.work_items.filter((line) => line.perconto_id).map((line) => ({ retail_job_item_id: line.retail_job_item_id, perconto_id: line.perconto_id })),
+    })) };
+  }
+  async function saveDistribution() {
+    if (!draft.length || draft.some((item) => !item.nama_job.trim() || !item.unit_kerja_id || !Number(item.nilai_alokasi))) { setError("Lengkapi nama Job, DPM, dan nilai alokasi pekerjaan."); return; }
+    if (draft.some((item) => item.tanggal_mulai && item.tanggal_selesai && item.tanggal_mulai > item.tanggal_selesai)) { setError("Tanggal selesai setiap Job harus sama atau setelah tanggal mulai."); return; }
+    if (!valueComplete) { setError(`Jumlah alokasi semua Job harus tepat sama dengan nilai kontrak ${rupiah(totalJob)}.`); return; }
+    if (assignedIds.length !== assignedCount) { setError("Ada analisis/pengujian yang dipilih lebih dari sekali. Tetapkan setiap rincian ke satu Job saja."); return; }
+    setBusyKey("distribution"); setError("");
+    try {
+      await requestHrisApi(`/api/retail/jobs/${encodeURIComponent(jobId)}/rencana-ro`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(distributionPayload()) });
+      await load(); onChanged();
+    } catch (cause) { setError(apiErrorMessage(cause, "Pembagian analisis ke Job gagal disimpan.")); }
+    finally { setBusyKey(""); }
+  }
+  async function saveDpmRo(allocation: Row, send: boolean) {
+    const allocationId = String(allocation.id);
+    const roList = roDrafts[allocationId] ?? [];
+    if (!roList.length || roList.some((ro) => !ro.mak_id || !(Number(ro.nilai_rencana) > 0))) { setError("Pilih MAK dan isi pagu untuk setiap RO Job."); return; }
+    const allocationValue = Number(allocation.nilai_alokasi ?? 0);
+    const roValue = roList.reduce((sum, ro) => sum + Number(ro.nilai_rencana || 0), 0);
+    if (roValue > allocationValue) { setError(`Total pagu RO ${rupiah(roValue)} melebihi alokasi Job ${rupiah(allocationValue)}.`); return; }
+    setBusyKey(allocationId); setError("");
+    try {
+      await requestHrisApi(`/api/retail/jobs/${encodeURIComponent(jobId)}/rencana-ro/alokasi/${encodeURIComponent(allocationId)}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ro_list: roList.map((ro) => ({ mak_id: ro.mak_id, nilai_rencana: Number(ro.nilai_rencana) })) }) });
+      if (send) await requestHrisApi(`/api/retail/jobs/${encodeURIComponent(jobId)}/rencana-ro/alokasi/${encodeURIComponent(allocationId)}/kirim`, { method: "POST" });
+      await load(); onChanged();
+    } catch (cause) { setError(apiErrorMessage(cause, "RO/MAK Job gagal disimpan.")); }
+    finally { setBusyKey(""); }
+  }
+  async function startLegacyPlan() {
+    setBusyKey("start"); setError("");
+    try { await requestHrisApi(`/api/retail/jobs/${encodeURIComponent(jobId)}/rencana-ro/mulai`, { method: "POST" }); await load(); onChanged(); }
+    catch (cause) { setError(apiErrorMessage(cause, "Pembagian pekerjaan belum dapat dimulai.")); }
+    finally { setBusyKey(""); }
+  }
+  async function review(approved: boolean) {
+    if (!approved && !reviewNote.trim()) { setNoteRequired(true); return; }
+    setBusyKey("review"); setError("");
+    try {
+      await requestHrisApi(`/api/retail/jobs/${encodeURIComponent(jobId)}/rencana-ro/${stagePath}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ disetujui: approved, catatan: reviewNote.trim() || undefined }) });
+      setReviewNote(""); setNoteRequired(false); await load(); onChanged();
+    } catch (cause) { setError(apiErrorMessage(cause, "Validasi rencana RO gagal disimpan.")); }
+    finally { setBusyKey(""); }
+  }
+
+  const allocations: Row[] = Array.isArray(plan.alokasi_dpm_list) ? plan.alokasi_dpm_list as Row[] : [];
+  const activeRoleLabel = requiredRole === "ro_verifikator_teknis" ? "Verifikator RO Teknis" : requiredRole === "kepala_bagian_umum" ? "Kepala Bagian Umum" : requiredRole === "pimpinan" ? "Pimpinan" : "";
+  const costByAlloc = allocations.reduce((sum, allocation) => sum + (allocation.ro_list as Row[]).reduce((roSum, ro) => roSum + Number(ro.nilai_rencana ?? 0), 0), 0);
+  const submittedAllocationCount = allocations.filter((allocation) => Boolean(allocation.ro_diajukan_pada)).length;
+
+  return <section className="overflow-hidden rounded-2xl border bg-background shadow-sm">
+    <div className="flex flex-wrap items-start justify-between gap-3 border-b bg-slate-50/80 px-5 py-4 sm:px-6">
+      <div><p className="text-xs font-semibold uppercase tracking-wide text-sky-800">Pembagian pekerjaan Retail</p><h2 className="mt-1 font-semibold">Job teknis dan RO tiap DPM</h2><p className="mt-1 max-w-3xl text-sm text-muted-foreground">Pilih analisis/pengujian untuk tiap Job dan DPM. DPM pemilik Job menyusun RO/MAK serta pagunya sendiri. Nilai pekerjaan dibagi habis dari kontrak; pagu RO dicatat terpisah.</p></div>
+      <StatusBadge status={status === "DISETUJUI" ? "ok" : status.startsWith("MENUNGGU") || status === "DRAFT" ? "warn" : status === "DITOLAK" ? "danger" : "neutral"}>{statusNames[status] ?? statusNames.LEGACY}</StatusBadge>
+    </div>
+    <div className="space-y-5 p-5 sm:p-6">
+      {loading ? <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground"><LoaderCircle size={16} className="animate-spin" /> Memuat pembagian Job...</div> : <>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="rounded-xl border bg-muted/20 p-3"><p className="text-xs text-muted-foreground">Nilai kontrak Retail</p><p className="mt-1 font-semibold tabular-nums">{rupiah(totalJob)}</p></div>
+          <div className="rounded-xl border bg-muted/20 p-3"><p className="text-xs text-muted-foreground">Nilai pekerjaan teralokasi</p><p className="mt-1 font-semibold tabular-nums">{rupiah(allocated || plan.total_alokasi_job || 0)}</p></div>
+          <div className="rounded-xl border bg-muted/20 p-3"><p className="text-xs text-muted-foreground">Pagu RO yang disusun DPM</p><p className="mt-1 font-semibold tabular-nums">{rupiah(plan.total_biaya_ro ?? costByAlloc)}</p></div>
+          <div className="rounded-xl border bg-emerald-50/70 p-3"><p className="text-xs text-emerald-800">Margin indikatif</p><p className="mt-1 font-semibold tabular-nums text-emerald-900">{rupiah(plan.margin_indikatif ?? (Number(plan.total_alokasi_job ?? allocated) - Number(plan.total_biaya_ro ?? costByAlloc)))}</p></div>
+        </div>
+
+        <nav aria-label="Langkah pembagian pekerjaan dan RO" className="grid gap-2 rounded-xl border bg-slate-50/70 p-2 md:grid-cols-3">
+          <a href="#retail-job-distribution" className="flex min-w-0 items-start gap-3 rounded-lg bg-background p-3 transition-colors hover:bg-sky-50/60">
+            <span className={`flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${allocations.length ? "bg-emerald-100 text-emerald-800" : "bg-sky-100 text-sky-800"}`}>{allocations.length ? <Check size={15} /> : "1"}</span>
+            <span className="min-w-0"><span className="block text-sm font-semibold">Bagi dan simpan Job</span><span className="mt-0.5 block text-xs text-muted-foreground">Tetapkan analisis, nilai, dan DPM.</span></span>
+          </a>
+          <a href="#retail-job-ro" className="flex min-w-0 items-start gap-3 rounded-lg bg-background p-3 transition-colors hover:bg-sky-50/60">
+            <span className={`flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${allocations.length ? "bg-sky-100 text-sky-800" : "bg-muted text-muted-foreground"}`}>2</span>
+            <span className="min-w-0"><span className="block text-sm font-semibold">DPM mengisi RO/MAK</span><span className="mt-0.5 block text-xs text-muted-foreground">DPM mengisi RO untuk Job bagiannya.</span></span>
+          </a>
+          <a href="#retail-job-validation" className="flex min-w-0 items-start gap-3 rounded-lg bg-background p-3 transition-colors hover:bg-sky-50/60">
+            <span className={`flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${stageIndex >= 0 ? "bg-amber-100 text-amber-800" : "bg-muted text-muted-foreground"}`}>3</span>
+            <span className="min-w-0"><span className="block text-sm font-semibold">Validasi berjenjang</span><span className="mt-0.5 block text-xs text-muted-foreground">Dimulai setelah semua DPM mengirim RO.</span></span>
+          </a>
+        </nav>
+
+        <ol id="retail-job-validation" className="scroll-mt-24 grid gap-2 sm:grid-cols-3">
+          {stages.map((stage, index) => {
+            const reviewer = plan[stage.reviewer] as Row | null; const date = plan[stage.date]; const done = completedStageIndex > index; const active = completedStageIndex === index;
+            return <li key={stage.key} className={`rounded-xl border p-3 ${done ? "border-emerald-200 bg-emerald-50/50" : active ? "border-sky-300 bg-sky-50/70 ring-1 ring-sky-100" : "bg-muted/10"}`}>
+              <div className="flex items-center gap-2 text-sm font-semibold">{done ? <Check size={16} className="text-emerald-700" /> : active ? <Clock3 size={16} className="text-sky-700" /> : <span className="size-4 rounded-full border" />}{stage.label}</div>
+              <p className="mt-2 text-xs text-muted-foreground">{reviewer?.nama ? `Diperiksa oleh ${reviewer.nama}${date ? ` · ${new Date(String(date)).toLocaleDateString("id-ID")}` : ""}` : done ? "Disetujui" : active ? "Menunggu pemeriksaan role ini" : "Belum dimulai"}</p>
+            </li>;
+          })}
+        </ol>
+        {plan.catatan_rencana_ro && <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">Catatan pemeriksaan: {String(plan.catatan_rencana_ro)}</p>}
+
+        {distributionEditable && <div id="retail-job-distribution" className="scroll-mt-24 space-y-4 rounded-xl border p-4 sm:p-5">
+          <div><h3 className="font-semibold">1. Bagi analisis dan nilai pekerjaan</h3><p className="mt-1 text-sm text-muted-foreground">Setiap rincian KJL dipilih untuk satu Job. Perconto induk tetap dicatat satu kali; kaitkan sampel yang sudah diterima jika tersedia.</p></div>
+          {currentKjlStatus !== "DISETUJUI" && <Alert><AlertDescription>KJL harus disetujui Ketua Kelompok sebelum pembagian Job dapat dibuat.</AlertDescription></Alert>}
+          {currentKjlStatus === "DISETUJUI" && !contractRecorded && <Alert><AlertDescription>Catat kontrak Retail lebih dahulu. Setelah itu nilai kontrak dapat dibagi ke beberapa Job.</AlertDescription></Alert>}
+          {currentKjlStatus === "DISETUJUI" && contractRecorded && <>
+            {draft.map((item, index) => {
+              const selectedIds = new Set(item.work_items.map((line) => line.retail_job_item_id));
+              const takenElsewhere = new Set(draft.flatMap((other, otherIndex) => otherIndex === index ? [] : other.work_items.map((line) => line.retail_job_item_id)));
+              return <div key={`job-${index}`} className="min-w-0 space-y-4 rounded-xl border bg-slate-50/40 p-4 sm:p-5">
+                <div className="flex items-center justify-between gap-2"><h4 className="font-semibold">Job {index + 1}</h4><Button type="button" size="sm" variant="ghost" disabled={draft.length === 1} onClick={() => setDraft((current) => current.filter((_, rowIndex) => rowIndex !== index))}><Trash2 size={14} /> Hapus Job</Button></div>
+                <div className="grid min-w-0 grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+                  <label className="grid min-w-0 gap-1.5 text-sm">Nama Job *<input className="h-10 w-full min-w-0 rounded-md border bg-background px-3" maxLength={200} value={item.nama_job} onChange={(event) => updateDpm(index, { nama_job: event.target.value })} placeholder="Nama pekerjaan" /></label>
+                  <label className="grid min-w-0 gap-1.5 text-sm">DPM pelaksana *<select className="h-10 w-full min-w-0 max-w-full rounded-md border bg-background px-3" value={item.unit_kerja_id} onChange={(event) => updateDpm(index, { unit_kerja_id: event.target.value })}><option value="">Pilih DPM</option>{dpms.map((unit) => <option key={String(unit.id)} value={String(unit.id)}>{unit.kode_dpm ?? unit.kode_unit} · {unit.nama_unit}</option>)}</select></label>
+                  <label className="grid min-w-0 gap-1.5 text-sm">Alokasi nilai pekerjaan *<MoneyInput className="w-full min-w-0" value={item.nilai_alokasi} onValueChange={(value) => updateDpm(index, { nilai_alokasi: value })} placeholder="0" /></label>
+                  <label className="grid min-w-0 gap-1.5 text-sm">Program<select className="h-10 w-full min-w-0 rounded-md border bg-background px-3" value={item.program} onChange={(event) => updateDpm(index, { program: event.target.value })}><option value="BU">BU</option></select></label>
+                  <label className="grid min-w-0 gap-1.5 text-sm">Tanggal mulai<input type="date" className="h-10 w-full min-w-0 rounded-md border bg-background px-3" value={item.tanggal_mulai} onChange={(event) => updateDpm(index, { tanggal_mulai: event.target.value })} /></label>
+                  <label className="grid min-w-0 gap-1.5 text-sm">Tanggal selesai<input type="date" className="h-10 w-full min-w-0 rounded-md border bg-background px-3" value={item.tanggal_selesai} onChange={(event) => updateDpm(index, { tanggal_selesai: event.target.value })} /></label>
+                </div>
+                <div className="min-w-0 space-y-2.5 rounded-lg border bg-background p-3 sm:p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-semibold">Analisis/pengujian KJL</p><span className="text-xs text-muted-foreground">{selectedIds.size} dipilih · {lines.length} total</span></div>
+                  {lines.length ? <div className="divide-y rounded-lg border">{lines.map((line) => {
+                    const id = String(line.id); const selected = selectedIds.has(id); const disabled = takenElsewhere.has(id);
+                    const selection = item.work_items.find((entry) => entry.retail_job_item_id === id);
+                    return <div key={id} className={`grid min-w-0 grid-cols-1 gap-3 p-3 md:grid-cols-[minmax(0,1fr)_minmax(0,0.85fr)] md:items-center ${disabled ? "bg-slate-50 opacity-60" : ""}`}>
+                      <label className="flex min-w-0 items-start gap-2 text-sm"><input type="checkbox" className="mt-1 shrink-0" checked={selected} disabled={disabled} onChange={(event) => updateWorkItem(index, id, event.target.checked)} /><span className="min-w-0 break-words"><span className="block font-medium">{line.nama_layanan}</span><span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">{[line.parameter_uji, line.metode_uji, `${line.jumlah ?? 1} ${line.satuan ?? "sampel"}`, line.id_sampel ? `ID sampel: ${line.id_sampel}` : "Sampel belum ditentukan"].filter(Boolean).join(" · ")}</span>{disabled && <span className="mt-1 block text-xs text-sky-700">Sudah dialokasikan ke Job lain</span>}</span></label>
+                      {selected && <label className="grid min-w-0 gap-1.5 text-xs text-muted-foreground">Perconto diterima untuk analisis ini<select className="h-10 w-full min-w-0 rounded-md border bg-background px-3 text-sm text-foreground" value={selection?.perconto_id ?? ""} onChange={(event) => updateItemSample(index, id, event.target.value)}><option value="">Belum dipetakan / belum diterima</option>{samples.map((sample) => <option key={String(sample.id)} value={String(sample.id)}>{sample.nomor_perconto} · {sample.sifat_perconto} ({sample.jumlah} {sample.satuan})</option>)}</select></label>}
+                    </div>;
+                  })}</div> : <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">KJL ini belum memiliki rincian analisis/pengujian untuk dibagi.</p>}
+                </div>
+              </div>;
+            })}
+            <Button type="button" variant="outline" disabled={draft.length >= 30} onClick={() => setDraft((current) => [...current, emptyDpm(String(plan.unit_pelaksana_id ?? ""))])}><Plus size={15} /> Tambah Job</Button>
+            <div className={`grid gap-2 rounded-xl border p-3 text-sm sm:grid-cols-3 ${valueComplete && analysesComplete ? "border-emerald-200 bg-emerald-50/50" : "border-amber-200 bg-amber-50/70"}`}>
+              <p>Nilai kontrak <strong className="tabular-nums">{rupiah(totalJob)}</strong></p><p>Nilai Job dibagi <strong className="tabular-nums">{rupiah(allocated)}</strong></p><p>Analisis dialokasikan <strong>{assignedCount}/{lines.length}</strong></p>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-3"><p className="max-w-2xl text-xs text-muted-foreground">Simpan pembagian dahulu. Setelah itu setiap DPM akan mengisi MAK dan pagu RO untuk Job yang ditugaskan kepadanya.</p><Button type="button" disabled={busyKey === "distribution" || !valueComplete || assignedIds.length !== assignedCount} onClick={() => void saveDistribution()}>{busyKey === "distribution" ? <LoaderCircle size={15} className="animate-spin" /> : <Save size={15} />} Simpan pembagian Job</Button></div>
+          </>}
+        </div>}
+
+        <div id="retail-job-ro" className="scroll-mt-24 space-y-4 rounded-xl border p-4 sm:p-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div><p className="text-xs font-semibold uppercase tracking-wide text-sky-800">Langkah 2</p><h3 className="mt-1 font-semibold">RO/MAK diisi oleh DPM pemilik Job</h3><p className="mt-1 max-w-3xl text-sm text-muted-foreground">Setelah pembagian Job disimpan, setiap DPM membuka halaman kontrak ini untuk mengisi dan mengirim RO/MAK miliknya. Job ditetapkan dulu, lalu DPM menyusun RO sebelum validasi.</p></div>
+            {allocations.length > 0 && <StatusBadge status={submittedAllocationCount === allocations.length ? "ok" : "warn"}>{submittedAllocationCount}/{allocations.length} DPM mengirim RO</StatusBadge>}
+          </div>
+          {allocations.length === 0 ? <Alert><AlertDescription>RO belum bisa diisi karena pembagian Job belum disimpan. Selesaikan langkah 1 terlebih dahulu; setelah Job dan DPM tersimpan, kartu isian RO tiap DPM akan muncul di sini.</AlertDescription></Alert> : <>
+          {allocations.map((allocation) => {
+            const allocationId = String(allocation.id); const linesForJob: Row[] = Array.isArray(allocation.rincian_layanan) ? allocation.rincian_layanan as Row[] : [];
+            const roList: Row[] = Array.isArray(allocation.ro_list) ? allocation.ro_list as Row[] : [];
+            const localRos = roDrafts[allocationId] ?? (roList.length ? roList.map((ro) => ({ mak_id: String(ro.mak_id ?? ""), nilai_rencana: String(ro.nilai_rencana ?? "") })) : [emptyRo()]);
+            const canEditRo = allocation.can_manage_ro === true && dpmRoEditable && status !== "LEGACY";
+            const submitted = Boolean(allocation.ro_diajukan_pada);
+            return <div key={allocationId} className="min-w-0 space-y-3 rounded-xl border p-4">
+              <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs text-muted-foreground">{allocation.nomor_job} · {allocation.program ?? "BU"}</p><h4 className="font-semibold">{allocation.nama_job}</h4><p className="mt-1 text-sm text-muted-foreground">{allocation.unit_kerja?.kode_dpm ?? allocation.unit_kerja?.kode_unit} · {allocation.unit_kerja?.nama_unit} · Nilai pekerjaan {rupiah(allocation.nilai_alokasi)}</p></div><StatusBadge status={submitted ? "ok" : roList.length ? "warn" : "neutral"}>{submitted ? `RO dikirim${allocation.ro_diajukan_oleh?.nama ? ` · ${allocation.ro_diajukan_oleh.nama}` : ""}` : roList.length ? "Draft RO DPM" : "RO belum diisi"}</StatusBadge></div>
+              <div className="rounded-lg bg-slate-50 px-3 py-2"><p className="text-xs font-semibold text-slate-700">Lingkup yang ditugaskan</p>{linesForJob.length ? <ul className="mt-1 space-y-1 text-sm">{linesForJob.map((line) => <li key={String(line.id)}>{line.nama_layanan}{line.parameter_uji ? ` · ${line.parameter_uji}` : ""}{line.perconto ? ` · Perconto ${line.perconto.nomor_perconto}` : line.id_sampel ? ` · ID sampel ${line.id_sampel}` : " · Perconto belum dipetakan"}</li>)}</ul> : <p className="mt-1 text-sm text-muted-foreground">Belum ada analisis/pengujian yang ditugaskan.</p>}</div>
+              {canEditRo ? <div className="space-y-3 rounded-lg border border-sky-100 bg-sky-50/30 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-semibold">Isi rencana RO untuk Job ini</p><Button type="button" size="sm" variant="outline" onClick={() => setRoDrafts((current) => ({ ...current, [allocationId]: [...localRos, emptyRo()] }))}><Plus size={14} /> Tambah MAK/RO</Button></div>
+                {localRos.map((ro, index) => <div key={`${allocationId}-ro-${index}`} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(10rem,0.65fr)_auto]">
+                  <label className="grid gap-1 text-sm">MAK<select className="h-10 rounded-md border bg-background px-3" value={ro.mak_id} onChange={(event) => updateRo(allocationId, index, { mak_id: event.target.value })}><option value="">Pilih MAK</option>{maks.map((mak) => <option key={String(mak.id)} value={String(mak.id)}>{mak.kode_mak} · {mak.nama_mak}</option>)}</select></label>
+                  <label className="grid gap-1 text-sm">Pagu RO<MoneyInput value={ro.nilai_rencana} onValueChange={(value) => updateRo(allocationId, index, { nilai_rencana: value })} placeholder="0" /></label>
+                  <Button type="button" className="self-end" size="icon" variant="ghost" disabled={localRos.length === 1} aria-label="Hapus MAK" onClick={() => setRoDrafts((current) => ({ ...current, [allocationId]: localRos.filter((_, rowIndex) => rowIndex !== index) }))}><Trash2 size={15} /></Button>
+                </div>)}
+                <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-xs text-muted-foreground">Total pagu RO: <strong className="tabular-nums">{rupiah(localRos.reduce((sum, ro) => sum + Number(ro.nilai_rencana || 0), 0))}</strong> · Maksimal sesuai alokasi Job {rupiah(allocation.nilai_alokasi)}</p><div className="flex flex-wrap gap-2"><Button type="button" size="sm" variant="outline" disabled={busyKey === allocationId} onClick={() => void saveDpmRo(allocation, false)}><Save size={14} /> Simpan draft RO</Button><Button type="button" size="sm" disabled={busyKey === allocationId || submitted} onClick={() => void saveDpmRo(allocation, true)}>{busyKey === allocationId ? <LoaderCircle size={14} className="animate-spin" /> : <Send size={14} />} Simpan & kirim RO saya</Button></div></div>
+              </div> : <div className="space-y-2">
+                {roList.length ? <div className="divide-y rounded-lg border">{roList.map((ro) => <div key={String(ro.id)} className="flex flex-wrap items-center justify-between gap-3 p-3 text-sm"><span>{ro.kode_ro} · {ro.mak?.kode_mak} {ro.mak?.nama_mak}</span><span className="font-medium tabular-nums">Pagu {rupiah(ro.nilai_rencana)}</span>{status === "DISETUJUI" && ro.status_ro === "AKTIF" && <Button size="sm" variant="outline" render={<Link href={`/dashboard/pengajuan-belanja?buat=1&ro_id=${encodeURIComponent(String(ro.id))}`} />}><CircleDollarSign size={14} /> Ajukan belanja</Button>}</div>)}</div> : <p className="rounded-lg border border-dashed px-3 py-4 text-sm text-muted-foreground">DPM ini belum mengisi RO.</p>}
+                {submitted && <p className="text-xs text-emerald-800">Dikirim {new Date(String(allocation.ro_diajukan_pada)).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })}.</p>}
+                {!canEditRo && !submitted && <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-muted-foreground">RO diisi oleh DPM pemilik Job ini: <strong>{allocation.unit_kerja?.kode_dpm ?? allocation.unit_kerja?.kode_unit} · {allocation.unit_kerja?.nama_unit}</strong>. Gunakan akun DPM tersebut untuk mengisi RO/MAK.</p>}
+              </div>}
+            </div>;
+          })}
+          </>}
+        </div>
+
+        {canValidate && <div className="space-y-3 rounded-xl border border-sky-200 bg-sky-50/50 p-4">
+          <div><p className="text-sm font-semibold">Validasi oleh {activeRoleLabel}</p><p className="mt-1 text-xs text-muted-foreground">Periksa pembagian analisis/pengujian, DPM, nilai Job, MAK, pagu RO, dan pemetaan perconto. Persetujuan Pimpinan mengaktifkan seluruh RO.</p></div>
+          <label className="grid gap-1 text-sm">Catatan pemeriksaan{noteRequired ? " · wajib untuk mengembalikan" : " · opsional jika disetujui"}<textarea className="min-h-20 rounded-md border bg-background px-3 py-2 text-sm" maxLength={1000} value={reviewNote} onChange={(event) => { setReviewNote(event.target.value); setNoteRequired(false); }} placeholder="Catatan atau alasan meminta perbaikan" /></label>
+          <div className="flex flex-wrap justify-end gap-2"><Button type="button" variant="outline" disabled={busyKey === "review"} onClick={() => void review(false)}><Undo2 size={15} /> Kembalikan ke DPM</Button><Button type="button" disabled={busyKey === "review"} onClick={() => void review(true)}>{busyKey === "review" ? <LoaderCircle size={15} className="animate-spin" /> : <Check size={15} />} Setujui rencana RO</Button></div>
+        </div>}
+
+        {status === "DRAFT" && <Alert><AlertDescription>Setiap DPM mengisi RO dari kartu Job miliknya. Validasi berjenjang baru dimulai setelah seluruh DPM mengirim rencana RO.</AlertDescription></Alert>}
+        {status === "DISETUJUI" && <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">Validasi selesai. RO aktif dan belanja Job dapat diajukan melalui alur SLIP.</p>}
+        {status === "LEGACY" && <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50/70 p-4">
+          <div><p className="font-semibold text-amber-950">Pembagian analisis, Job, dan RO belum dimulai</p><p className="mt-1 text-sm text-amber-900">Pembagian tersedia setelah KJL disetujui dan kontrak dicatat. Job lama yang sudah mempunyai RO, belanja, atau invoice tidak dipindah otomatis agar histori anggaran tetap utuh.</p></div>
+          {plan.legacy_plan_block_reason ? <p className="rounded-lg bg-white/70 px-3 py-2 text-sm text-amber-950">{String(plan.legacy_plan_block_reason)}</p> : null}
+          {editor && plan.can_start_rencana_ro === true && <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-xs text-amber-900">Nilai kontrak akan dibagi ke beberapa Job. Setiap DPM menyusun RO setelah pembagian disimpan.</p><Button type="button" disabled={busyKey === "start"} onClick={() => void startLegacyPlan()}>{busyKey === "start" ? <LoaderCircle size={15} className="animate-spin" /> : <CircleDollarSign size={15} />} Mulai pembagian pekerjaan</Button></div>}
+        </div>}
+      </>}
+      {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+      <div className="flex justify-end"><Button type="button" size="sm" variant="ghost" disabled={loading || Boolean(busyKey)} onClick={() => void load()}><ChevronRight size={14} className="rotate-90" /> Muat ulang</Button></div>
+    </div>
+  </section>;
+}

@@ -372,6 +372,7 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
   const role = hasHydrated ? String(user.data?.role ?? "").toLowerCase() : "";
   const [busy, setBusy] = useState("");
   const [quickVerification, setQuickVerification] = useState<QuickVerificationTarget | null>(null);
+  const [sampleIntakeRowId, setSampleIntakeRowId] = useState<string | null>(null);
   const [quickVerificationNote, setQuickVerificationNote] = useState("");
   const [quickIssueDate, setQuickIssueDate] = useState(dateToday());
   const [queueState, setQueueState] = useState({
@@ -689,6 +690,27 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
     }
   }
 
+  async function submitQuickSample(job: Job, values: Record<string, unknown>) {
+    const busyKey = `perconto:${job.parent_id ?? job.id}`;
+    setBusy(busyKey);
+    try {
+      const response = await requestHrisApi(`/api/pengujian/jobs/${job.sumber}/${job.id}/perconto`, {
+        method: "POST",
+        body: JSON.stringify(values),
+      });
+      const responseMessage = response && typeof response === "object" && "message" in response && typeof response.message === "string"
+        ? response.message.trim()
+        : "";
+      window.dispatchEvent(new CustomEvent("api:success", { detail: { message: responseMessage || "Perconto diterima dan ID/QR dibuat." } }));
+      await queryClient.invalidateQueries({ queryKey: ["pengujian"] }).catch(() => undefined);
+      setSampleIntakeRowId(null);
+    } catch (error) {
+      window.dispatchEvent(new CustomEvent("api:error", { detail: { error } }));
+    } finally {
+      setBusy("");
+    }
+  }
+
   function openQuickVerification(target: QuickVerificationTarget) {
     setQuickVerification(target);
     setQuickVerificationNote("");
@@ -907,8 +929,14 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
       className: "text-right",
       render: (row: QueueTableRow) => {
         const quickTarget = view === "verifikasi" ? quickVerificationTarget(row.job, role, user.data?.id ?? "") : null;
+        const sampleGroup = row.relatedJobs.length ? row.relatedJobs : [row.job];
+        const canReceiveSample = role === "superadmin" || role === "pilt_cs" || role === "pilt_penerimaan_sampel";
+        const hasReceiveTarget = sampleGroup.some((job) => needsPhysicalReceipt(job) && isInTechnicalStage(job) && !jobIsTerminal(job));
         return (
           <div className="flex flex-wrap justify-end gap-2">
+            {view === "sampel" && canReceiveSample && hasReceiveTarget && <Button type="button" size="sm" onClick={() => setSampleIntakeRowId(row.id)}>
+              <PackageCheck className="mr-1.5 h-4 w-4" /> Tambah perconto
+            </Button>}
             {quickTarget && <Button type="button" size="sm" onClick={() => openQuickVerification(quickTarget)}>
               <Check className="mr-1.5 h-4 w-4" /> Validasi
             </Button>}
@@ -1214,6 +1242,46 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
                   <Check className="mr-2 h-4 w-4" /> {isFinalCertificateReview ? "Verifikasi & terbitkan" : "Setujui"}
                 </Button>
               </DialogFooter>
+            </>;
+          })()}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(sampleIntakeRowId)} onOpenChange={(open) => {
+        if (!open && !busy.startsWith("perconto:")) setSampleIntakeRowId(null);
+      }}>
+        <DialogContent className="flex max-h-[90vh] max-w-3xl flex-col gap-0 overflow-hidden p-0" showCloseButton>
+          {sampleIntakeRowId && (() => {
+            const row = queueRows.find((item) => item.id === sampleIntakeRowId);
+            if (!row) return null;
+            const group = row.relatedJobs.length ? row.relatedJobs : [row.job];
+            const samples = [...new Map(group.flatMap((job) => job.perconto_list ?? []).map((sample: AnyRow) => [String(sample.id), sample])).values()];
+            return <>
+              <DialogHeader className="border-b bg-sky-50/70 px-6 py-5 pr-14">
+                <p className="text-xs font-semibold uppercase tracking-wide text-sky-800">Penerimaan sampel</p>
+                <DialogTitle className="mt-1 text-lg">Tambah perconto</DialogTitle>
+                <DialogDescription>Catat sampel yang baru diterima tanpa meninggalkan antrean.</DialogDescription>
+              </DialogHeader>
+              <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5">
+                <div className="grid gap-3 rounded-xl border bg-slate-50 p-4 sm:grid-cols-3">
+                  <div className="min-w-0 sm:col-span-2">
+                    <p className="text-xs font-medium text-muted-foreground">Proyek / order</p>
+                    <p className="mt-1 truncate font-semibold" title={row.job.parent_label || row.job.nama_proyek || row.job.nomor_job}>{row.job.parent_label || row.job.nama_proyek || row.job.nomor_job}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{row.job.nama_proyek ? `${row.job.nama_proyek} · ` : ""}{row.job.nama_client || row.job.nama_pelanggan || sourceLabel(row.job)}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs font-medium text-muted-foreground">Terkait</p>
+                    <p className="mt-1 font-semibold">{group.length} Job · {samples.length} perconto tercatat</p>
+                  </div>
+                </div>
+                <QuickSampleIntakeForm group={group} busy={busy} onSubmit={submitQuickSample} />
+              </div>
+              <div className="flex shrink-0 flex-col-reverse justify-end gap-2 border-t bg-white px-6 py-4 sm:flex-row">
+                <Button type="button" variant="outline" disabled={busy.startsWith("perconto:")} onClick={() => setSampleIntakeRowId(null)}>Batal</Button>
+                <Button type="submit" form="quick-sample-intake-form" disabled={busy.startsWith("perconto:")}>
+                  <PackageCheck className="mr-2 h-4 w-4" /> {busy.startsWith("perconto:") ? "Menyimpan…" : "Simpan perconto"}
+                </Button>
+              </div>
             </>;
           })()}
         </DialogContent>
@@ -2010,6 +2078,125 @@ function CalibrationCertificateCard({
         </div>
       )}
     </article>
+  );
+}
+
+function QuickSampleIntakeForm({ group, busy, onSubmit }: { group: Job[]; busy: string; onSubmit: (job: Job, values: Record<string, unknown>) => Promise<void> }) {
+  const eligibleTargets = group.filter((job) => needsPhysicalReceipt(job) && isInTechnicalStage(job) && !jobIsTerminal(job));
+  const [targetId, setTargetId] = useState(() => eligibleTargets.find((job) => job.kategori_job === "KALIBRASI")?.id ?? eligibleTargets[0]?.id ?? "");
+  const target = eligibleTargets.find((job) => job.id === targetId) ?? eligibleTargets[0];
+  const catalogType = target?.kategori_job === "KALIBRASI" ? "ALAT" : "PERCONTO";
+  const catalogQuery = useQuery({
+    queryKey: ["master-pengujian", catalogType, new Date().getFullYear()],
+    queryFn: async () => requestHrisApi(`/api/master-pengujian/referensi?jenis=${catalogType}&tahun_periode=${new Date().getFullYear()}&page=1&limit=100`),
+    staleTime: 60_000,
+  });
+  const catalog = rowsOf(catalogQuery.data);
+  const [masterId, setMasterId] = useState("");
+  const [name, setName] = useState("");
+  const [quantity, setQuantity] = useState("1");
+  const [unit, setUnit] = useState(catalogType === "ALAT" ? "Unit" : "Sampel");
+  const [receivedDate, setReceivedDate] = useState(dateToday());
+  const [note, setNote] = useState("");
+  const isCalibration = catalogType === "ALAT";
+
+  useEffect(() => {
+    setMasterId("");
+    setName("");
+    setUnit(catalogType === "ALAT" ? "Unit" : "Sampel");
+  }, [catalogType]);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!target || busy) return;
+    await onSubmit(target, {
+      ...(masterId ? { master_perconto_id: masterId } : {}),
+      sifat_perconto: name.trim(),
+      jumlah: Number(quantity),
+      satuan: unit,
+      tanggal_diterima: receivedDate,
+      keterangan: note.trim(),
+    });
+  }
+
+  return (
+    <form id="quick-sample-intake-form" onSubmit={submit} className="space-y-5">
+      <section className="space-y-3">
+        <div>
+          <h3 className="text-sm font-semibold">Tujuan penerimaan</h3>
+          <p className="mt-1 text-xs leading-5 text-muted-foreground">Pilih Job yang menerima perconto ini. ID dan QR akan dibuat otomatis setelah disimpan.</p>
+        </div>
+        {eligibleTargets.length > 1 ? (
+          <label className="grid gap-1.5 text-sm font-medium">
+            Job tujuan
+            <select value={target?.id ?? ""} onChange={(event) => setTargetId(event.target.value)} className={selectControlClass} required>
+              {eligibleTargets.map((job) => <option key={job.id} value={job.id}>{job.nomor_job} · {jobTitle(job)}</option>)}
+            </select>
+          </label>
+        ) : target ? (
+          <div className="flex flex-col gap-1 rounded-lg border bg-slate-50 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+            <span className="text-sm font-medium">{target.nomor_job} · {jobTitle(target)}</span>
+            <span className="text-xs text-muted-foreground">{categoryJobLabel(target.kategori_job)}</span>
+          </div>
+        ) : <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Tidak ada Job yang masih dapat menerima perconto.</p>}
+      </section>
+
+      {target && <section className="space-y-3 border-t pt-4">
+        <div>
+          <h3 className="text-sm font-semibold">Data perconto</h3>
+          <p className="mt-1 text-xs leading-5 text-muted-foreground">{isCalibration ? "Untuk kalibrasi, pilih alat pelanggan dari katalog." : "Pilih jenis dari katalog atau masukkan nama sesuai label sampel."}</p>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="grid content-start gap-1.5 text-sm font-medium">
+            {isCalibration ? "Katalog alat eksternal *" : "Katalog jenis perconto"}
+            <select
+              value={masterId}
+              onChange={(event) => {
+                const id = event.target.value;
+                setMasterId(id);
+                setName(catalog.find((item) => item.id === id)?.nama ?? "");
+              }}
+              className={selectControlClass}
+              required={isCalibration}
+              disabled={catalogQuery.isLoading || (isCalibration && catalog.length === 0)}
+            >
+              <option value="">{catalogQuery.isLoading ? "Memuat katalog…" : catalog.length ? isCalibration ? "Pilih alat" : "Isi nama secara manual" : "Belum ada katalog aktif"}</option>
+              {catalog.map((item) => <option key={item.id} value={item.id}>{item.kode} · {item.nama}</option>)}
+            </select>
+            {isCalibration
+              ? <span className={`text-xs font-normal leading-5 ${catalog.length || catalogQuery.isLoading ? "text-muted-foreground" : "text-amber-700"}`}>{catalogQuery.isLoading ? "Memuat katalog alat…" : catalog.length ? "Pilih alat pelanggan yang diterima." : "Katalog alat aktif belum tersedia, sehingga penerimaan belum dapat dicatat."}</span>
+              : <span className="text-xs font-normal leading-5 text-muted-foreground">Opsional. Pilih jika jenisnya tersedia di katalog.</span>}
+          </label>
+          <label className="grid content-start gap-1.5 text-sm font-medium">
+            {isCalibration ? "Alat yang dipilih" : "Jenis / sifat perconto *"}
+            {masterId ? (
+              <div className="flex h-10 items-center rounded-md border bg-slate-50 px-3 text-sm font-normal">{name}</div>
+            ) : (
+              <Input required={!isCalibration} maxLength={500} value={name} onChange={(event) => setName(event.target.value)} className="h-10 font-normal" placeholder={isCalibration ? "Pilih alat dari katalog" : "Contoh: minyak mentah"} disabled={isCalibration} />
+            )}
+            {!isCalibration && <span className="text-xs font-normal leading-5 text-muted-foreground">Isi nama yang tertera pada label atau dokumen penerimaan.</span>}
+          </label>
+          <div className="grid gap-4 sm:col-span-2 sm:grid-cols-3">
+            <label className="grid content-start gap-1.5 text-sm font-medium">
+              Jumlah diterima *
+              <Input required type="number" min="0.001" step="0.001" value={quantity} onChange={(event) => setQuantity(event.target.value)} className="h-10 font-normal" />
+            </label>
+            <label className="grid content-start gap-1.5 text-sm font-medium">
+              Satuan *
+              <SatuanSelect required value={unit} onChange={setUnit} className={selectControlClass} />
+            </label>
+            <label className="grid content-start gap-1.5 text-sm font-medium">
+              Tanggal diterima *
+              <Input required type="date" value={receivedDate} onChange={(event) => setReceivedDate(event.target.value)} className="h-10 font-normal" />
+            </label>
+          </div>
+          <label className="grid content-start gap-1.5 text-sm font-medium sm:col-span-2">
+            Keterangan / kondisi <span className="font-normal text-muted-foreground">(opsional)</span>
+            <textarea maxLength={5000} rows={3} value={note} onChange={(event) => setNote(event.target.value)} className={textareaControlClass} placeholder="Catat kondisi kemasan, label, atau informasi penerimaan lain." />
+          </label>
+        </div>
+      </section>}
+    </form>
   );
 }
 

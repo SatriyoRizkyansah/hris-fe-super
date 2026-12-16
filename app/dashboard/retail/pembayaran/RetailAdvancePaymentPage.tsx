@@ -1,6 +1,6 @@
 "use client";
 
-import { useDeferredValue, useMemo, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, CheckCircle2, CircleDollarSign, ClipboardList, Eye, LoaderCircle, RefreshCw, Search, Wallet } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -88,6 +88,15 @@ export default function RetailAdvancePaymentPage() {
   const [paymentError, setPaymentError] = useState("");
   const [saving, setSaving] = useState(false);
   const [successMessage, setSuccessMessage] = useState("");
+  const [requestedJobNumber, setRequestedJobNumber] = useState("");
+  const [requestedJobMessage, setRequestedJobMessage] = useState("");
+
+  useEffect(() => {
+    const jobNumber = new URLSearchParams(window.location.search).get("job")?.trim();
+    if (!jobNumber) return;
+    setRequestedJobNumber(jobNumber);
+    setSearch(jobNumber);
+  }, []);
 
   const queueQuery = use_query({
     tag: "retail",
@@ -110,7 +119,7 @@ export default function RetailAdvancePaymentPage() {
   const enteredAmount = Number(paymentAmount || 0);
   const canSubmitPayment = Boolean(paymentTarget && paymentDate && paymentFile && Number.isSafeInteger(enteredAmount) && enteredAmount > 0 && enteredAmount <= selectedRemaining);
 
-  function openPayment(row: Row) {
+  const openPayment = useCallback((row: Row) => {
     setPaymentTarget(row);
     setPaymentDate(dateInputToday());
     setPaymentMethod("TRANSFER");
@@ -118,7 +127,22 @@ export default function RetailAdvancePaymentPage() {
     setPaymentReference("");
     setPaymentFile(null);
     setPaymentError("");
-  }
+  }, []);
+
+  useEffect(() => {
+    if (!requestedJobNumber || user.isLoading || !canRecord || queueQuery.isLoading || queueQuery.isFetching || queueQuery.isError) return;
+    const target = rows.find((row) => String(row.nomor_job ?? "").toLocaleLowerCase("id-ID") === requestedJobNumber.toLocaleLowerCase("id-ID"));
+    if (target) {
+      openPayment(target);
+      setRequestedJobMessage("");
+    } else {
+      setRequestedJobMessage(`Job ${requestedJobNumber} tidak ada di antrean pembayaran. Pastikan kontrak sudah tercatat dan pembayaran belum lunas.`);
+    }
+    setRequestedJobNumber("");
+    const url = new URL(window.location.href);
+    url.searchParams.delete("job");
+    window.history.replaceState({}, "", `${url.pathname}${url.search}${url.hash}`);
+  }, [requestedJobNumber, user.isLoading, canRecord, queueQuery.isLoading, queueQuery.isFetching, queueQuery.isError, rows, openPayment]);
 
   async function recordPayment() {
     if (!paymentTarget) return;
@@ -201,10 +225,12 @@ export default function RetailAdvancePaymentPage() {
     {!user.isLoading && !canRecord ? <Alert variant="destructive"><AlertDescription>Halaman ini hanya tersedia untuk Kasir PILT dan Superadmin.</AlertDescription></Alert> : null}
     {successMessage ? <Alert className="border-emerald-200 bg-emerald-50 text-emerald-900"><CheckCircle2 /><AlertDescription className="flex items-center justify-between gap-3">{successMessage}<button type="button" className="rounded p-1 hover:bg-emerald-100" aria-label="Tutup pesan" onClick={() => setSuccessMessage("")}>×</button></AlertDescription></Alert> : null}
 
+    {requestedJobMessage ? <Alert><AlertDescription>{requestedJobMessage}</AlertDescription></Alert> : null}
+
     <Card>
       <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 border-b px-5 py-4">
         <div><CardTitle>Antrean pembayaran yang perlu dicatat</CardTitle><CardDescription className="mt-1">Job yang belum mulai teknis ditampilkan sampai sisa pembayaran bruto lunas.</CardDescription></div>
-        <div className="relative w-full sm:max-w-sm"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input className="pl-9" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Cari nomor Job, klien, atau nomor kontrak" aria-label="Cari antrean pembayaran" /></div>
+        <div className="relative w-full sm:max-w-sm"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input className="pl-9" value={search} onChange={(event) => { setSearch(event.target.value); setRequestedJobMessage(""); setPage(1); }} placeholder="Cari nomor Job, klien, atau nomor kontrak" aria-label="Cari antrean pembayaran" /></div>
       </CardHeader>
       <CardContent className="p-5">
         {user.isLoading || (canRecord && queueQuery.isLoading) ? <div role="status" className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" /> Memuat antrean pembayaran…</div> : null}

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowLeft, Check, CircleDollarSign, Eye, FileCheck2, FileText, LoaderCircle, PackageCheck, Paperclip, Printer, Wallet, X } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/Button";
@@ -22,6 +22,7 @@ import { formatRupiah } from "@/lib/hris/format";
 import { RetailJobEvidenceWorkflow } from "@/components/retail/RetailJobEvidenceWorkflow";
 import { RetailCommercialWorkflow } from "@/components/retail/RetailCommercialWorkflow";
 import { RetailInvoiceRequestWorkflow } from "@/components/retail/RetailInvoiceRequestWorkflow";
+import { RetailRoPlanWorkflow } from "@/components/retail/RetailRoPlanWorkflow";
 import { inferJobOutput, jobNeedsSampleAnswer, jobOutputLabel } from "@/lib/pengujian/job-workflow";
 
 type Row = Record<string, any>;
@@ -141,6 +142,13 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
   const [handoverForm, setHandoverForm] = useState<HandoverForm>(blankHandover);
   const [handoverFile, setHandoverFile] = useState<File | null>(null);
   const [handoverError, setHandoverError] = useState("");
+
+  useEffect(() => {
+    const requestedTab = new URLSearchParams(window.location.search).get("tab");
+    if (requestedTab && retailDetailTabs.some((tab) => tab.id === requestedTab)) {
+      setActiveTab(requestedTab as RetailDetailTab);
+    }
+  }, [id]);
 
   const user = useCurrentUser();
   const role = user.data?.role?.toLowerCase() ?? "";
@@ -471,7 +479,10 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
 
       {isJltFlow && <div hidden={activeTab !== "commercial"} style={{ display: activeTab === "commercial" ? undefined : "none" }}><RetailCommercialWorkflow job={job} role={role} onChanged={() => detail.refetch()} /></div>}
       <div hidden={activeTab !== "pekerjaan"} style={{ display: activeTab === "pekerjaan" ? undefined : "none" }}><RetailJobEvidenceWorkflow job={job} onChanged={() => detail.refetch()} /></div>
-      {isJltFlow && <div hidden={activeTab !== "keuangan"} style={{ display: activeTab === "keuangan" ? undefined : "none" }}><RetailInvoiceRequestWorkflow job={job} role={role} onChanged={async () => { await detail.refetch(); }} /></div>}
+      {isJltFlow && <div hidden={activeTab !== "keuangan"} style={{ display: activeTab === "keuangan" ? undefined : "none" }} className="space-y-5">
+        <RetailRoPlanWorkflow jobId={id} jobStatus={technicalStatus} contractId={job.kontrak?.id} role={role} onChanged={() => { void detail.refetch(); }} />
+        <RetailInvoiceRequestWorkflow job={job} role={role} onChanged={async () => { await detail.refetch(); }} />
+      </div>}
 
       {isJltFlow && <section hidden={activeTab !== "pekerjaan"} style={{ display: activeTab === "pekerjaan" ? undefined : "none" }} className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border bg-background p-5 shadow-sm sm:p-6">
         <div className="min-w-0">

@@ -2,17 +2,16 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Check, ChevronRight, FolderTree, LoaderCircle, Plus, RotateCcw, Search, Send, Trash2 } from "lucide-react";
+import { Check, ChevronRight, CircleDollarSign, FolderTree, LoaderCircle, Plus, RotateCcw, Search, Send, Trash2 } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/input";
 import { MoneyInput } from "@/components/ui/money-input";
 import { Modal } from "@/components/modal/Modal";
 import { StatusBadge } from "@/components/common/StatusBadge";
-import { DocumentUploadField } from "@/components/common/DocumentUploadField";
 import { FilterCombobox } from "@/components/ui/filter-combobox";
 import { use_query } from "@/lib/api/use_query";
-import { requestHrisApi, uploadHrisFile, apiErrorMessage } from "@/lib/hris/api";
+import { requestHrisApi, apiErrorMessage } from "@/lib/hris/api";
 import { formatRupiah } from "@/lib/hris/format";
 import { inferJobOutput, jobOutputLabel } from "@/lib/pengujian/job-workflow";
 
@@ -20,11 +19,6 @@ type Row = Record<string, any>;
 type QuoteLine = { tarif_retail_id: string; metode_uji_id: string; tarif_disepakati: string; jumlah: string; catatan: string };
 type TariffNode = { label: string; path: string[]; children: Map<string, TariffNode>; tariffs: Row[] };
 const blankLine = (): QuoteLine => ({ tarif_retail_id: "", metode_uji_id: "", tarif_disepakati: "", jumlah: "1", catatan: "" });
-const today = () => {
-  const value = new Date();
-  return new Date(value.getTime() - value.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
-};
-
 function rowsOf(value: unknown): Row[] {
   let current: any = value;
   for (let i = 0; i < 5 && current && typeof current === "object"; i += 1) {
@@ -116,11 +110,6 @@ export function RetailCommercialWorkflow({ job, role, onChanged }: { job: Row; r
   const [reviewNote, setReviewNote] = useState("");
   const [workName, setWorkName] = useState(String(job.nama_pekerjaan ?? ""));
   const [discountAmount, setDiscountAmount] = useState(String(job.diskon_nominal ?? "0"));
-  const [advanceDate, setAdvanceDate] = useState(today());
-  const [advanceMethod, setAdvanceMethod] = useState<"TRANSFER" | "EDC">("TRANSFER");
-  const [advanceAmount, setAdvanceAmount] = useState("");
-  const [advanceReference, setAdvanceReference] = useState("");
-  const [advanceFile, setAdvanceFile] = useState<File | null>(null);
   const [tariffPickerIndex, setTariffPickerIndex] = useState<number | null>(null);
   const [tariffSearch, setTariffSearch] = useState("");
   const [tariffPath, setTariffPath] = useState<string[]>([]);
@@ -225,20 +214,6 @@ export function RetailCommercialWorkflow({ job, role, onChanged }: { job: Row; r
     if (saved) setReviewNote("");
   }
 
-  async function collectAdvance() {
-    if (!advanceFile || !advanceDate || !advanceAmount || Number(advanceAmount) <= 0) {
-      setError("Tanggal, nominal bruto, dan bukti transfer/EDC wajib diisi.");
-      return;
-    }
-    const saved = await run(() => uploadHrisFile(`/api/retail/jobs/${job.id}/pembayaran-dimuka`, advanceFile, {
-      tanggal: advanceDate,
-      metode: advanceMethod,
-      nominal_bruto: String(Number(advanceAmount)),
-      ...(advanceReference.trim() ? { referensi: advanceReference.trim() } : {}),
-    }));
-    if (saved) { setAdvanceAmount(""); setAdvanceReference(""); setAdvanceFile(null); }
-  }
-
   async function requestRefund(paymentId: string) {
     if (!refundReason.trim()) { setError("Alasan refund wajib diisi."); return; }
     const saved = await run(() => requestHrisApi(`/api/retail/pembayaran-dimuka/${paymentId}/refund`, { method: "POST", body: JSON.stringify({ alasan: refundReason.trim() }) }));
@@ -339,15 +314,13 @@ export function RetailCommercialWorkflow({ job, role, onChanged }: { job: Row; r
       </section>}
 
       {canKasir && ["DISETUJUI", "SUBKONTRAK"].includes(techStatus) && contractSaved && paymentStatus !== "LUNAS" && !["REFUND_DIAJUKAN", "REFUND_SELESAI"].includes(paymentStatus) && <section className="space-y-4 rounded-xl border border-emerald-200 bg-emerald-50/30 p-4">
-        <div><h3 className="font-semibold">Catat pembayaran di muka</h3><p className="mt-1 text-sm text-muted-foreground">Penerimaan dapat dicatat satu kali atau beberapa kali, tetapi seluruh nilai bruto wajib lunas sebelum pekerjaan teknis dimulai. Tidak ada jadwal termin.</p></div>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <label className="grid gap-1 text-xs">Tanggal diterima<Input type="date" value={advanceDate} onChange={(event) => setAdvanceDate(event.target.value)} /></label>
-          <label className="grid gap-1 text-xs">Cara bayar<select className="h-10 rounded-md border border-input bg-background px-3 text-sm" value={advanceMethod} onChange={(event) => setAdvanceMethod(event.target.value as "TRANSFER" | "EDC")}><option value="TRANSFER">Transfer bank</option><option value="EDC">EDC</option></select></label>
-          <label className="grid gap-1 text-xs">Nominal bruto<Input inputMode="numeric" value={advanceAmount} onChange={(event) => setAdvanceAmount(event.target.value.replace(/\D/g, ""))} placeholder="Nominal termasuk PPN" /></label>
-          <label className="grid gap-1 text-xs">Referensi transfer / struk<Input value={advanceReference} onChange={(event) => setAdvanceReference(event.target.value)} /></label>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="max-w-2xl"><h3 className="font-semibold">Pembayaran di muka perlu dicatat</h3><p className="mt-1 text-sm text-muted-foreground">Catat penerimaan, bukti transfer/EDC, dan riwayat kuitansi melalui halaman antrean Kasir PILT. Pembayaran boleh bertahap, tetapi bruto harus lunas sebelum pekerjaan teknis dimulai.</p></div>
+          <Link href={`/dashboard/retail/pembayaran?job=${encodeURIComponent(String(job.nomor_job ?? ""))}`}>
+            <Button><CircleDollarSign size={15} /> Buka pencatatan pembayaran</Button>
+          </Link>
         </div>
-        <div className="flex flex-wrap justify-between gap-2 rounded-lg bg-background px-3 py-2 text-sm"><span>{formatRupiah(receivedGross)} diterima · sisa uang muka {formatRupiah(outstandingGross)}</span><strong>Total harus lunas sebelum mulai teknis</strong></div>
-        <DocumentUploadField label="Bukti transfer / struk EDC *" accept=".pdf,.jpg,.jpeg,.png" value={advanceFile} onChange={setAdvanceFile} onUpload={() => void collectAdvance()} pending={busy} actionLabel="Catat penerimaan" pendingLabel="Mencatat..." />
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-background px-3 py-2 text-sm"><span>Sudah diterima <strong>{formatRupiah(receivedGross)}</strong> dari <strong>{formatRupiah(requiredGross)}</strong></span><strong>Sisa {formatRupiah(outstandingGross)}</strong></div>
       </section>}
       {canKasir && ["DISETUJUI", "SUBKONTRAK"].includes(techStatus) && !contractSaved && paymentStatus !== "LUNAS" && <Alert><AlertDescription>Menunggu PILT Customer Service membuat kontrak di menu Kontrak. Kasir PILT baru dapat mencatat pembayaran dimuka setelah kontrak tercatat.</AlertDescription></Alert>}
 

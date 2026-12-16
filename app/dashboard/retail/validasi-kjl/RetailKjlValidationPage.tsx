@@ -52,6 +52,9 @@ function displayDate(value: unknown) {
 
 function decisionLabel(value: unknown) {
   const labels: Record<string, string> = {
+    MENUNGGU_KETUA_KELOMPOK: "Menunggu validasi Ketua Kelompok",
+    MENUNGGU_PEMTEK: "Menunggu Pemtek",
+    LEGACY: "Data lama",
     DISETUJUI: "Disetujui",
     PERLU_PERBAIKAN: "Perlu perbaikan",
     DITOLAK: "Ditolak",
@@ -73,6 +76,7 @@ export default function RetailKjlValidationPage() {
   const role = String(userQuery.data?.role ?? "").toLocaleLowerCase("id-ID");
   const canReview = role === "superadmin" || role === "ketua_kelompok";
   const [search, setSearch] = useState("");
+  const [validationStatus, setValidationStatus] = useState("BELUM_DIVALIDASI");
   const deferredSearch = useDeferredValue(search.trim());
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -88,11 +92,12 @@ export default function RetailKjlValidationPage() {
   const queueQuery = use_query({
     tag: "retail",
     method: "ketuaKjlValidationQueue",
-    params: { page, limit: pageSize, query: deferredSearch },
+    params: { page, limit: pageSize, query: deferredSearch, status_validasi_kjl: validationStatus },
     enabled: canReview,
-    queryFn: async ({ page: currentPage, limit, query }) => {
+    queryFn: async ({ page: currentPage, limit, query, status_validasi_kjl }) => {
       const params = new URLSearchParams({ page: String(currentPage), limit: String(limit) });
       if (query) params.set("query", query);
+      params.set("status_validasi_kjl", String(status_validasi_kjl));
       return requestHrisApi(`/api/retail/antrean-validasi-kjl?${params.toString()}`);
     },
   });
@@ -101,6 +106,7 @@ export default function RetailKjlValidationPage() {
   const pagination = paginationOf(queueQuery.data);
   const total = Number(pagination.total_datas ?? rows.length);
   const totalPages = Math.max(1, Number(pagination.total_pages ?? 1));
+  const isPendingFilter = validationStatus === "BELUM_DIVALIDASI";
   const beforeDiscount = amount(validationTarget?.nilai_sebelum_diskon || validationTarget?.nilai_layanan);
   const discountAmount = amount(discount);
   const afterDiscount = Math.max(0, beforeDiscount - discountAmount);
@@ -174,13 +180,13 @@ export default function RetailKjlValidationPage() {
       key: "status_validasi_teknis",
       header: "Status",
       className: "min-w-[12rem]",
-      render: () => <StatusBadge status="warn">Menunggu validasi Ketua Kelompok</StatusBadge>,
+      render: (row: Row) => <StatusBadge status={decisionTone(row.status_validasi_teknis)}>{decisionLabel(row.status_validasi_teknis)}</StatusBadge>,
     },
     {
       key: "aksi",
       header: "Aksi",
       className: "min-w-[13rem] text-right",
-      render: (row: Row) => <div className="flex justify-end gap-2"><Button variant="outline" size="sm" onClick={() => setDetail(row)}><Eye /> Detail</Button><Button size="sm" onClick={() => openValidation(row)}><ClipboardCheck /> Validasi</Button></div>,
+      render: (row: Row) => <div className="flex justify-end gap-2"><Button variant="outline" size="sm" onClick={() => setDetail(row)}><Eye /> Detail</Button>{row.status_validasi_teknis === "MENUNGGU_KETUA_KELOMPOK" ? <Button size="sm" onClick={() => openValidation(row)}><ClipboardCheck /> Validasi</Button> : null}</div>,
     },
   ];
 
@@ -198,7 +204,7 @@ export default function RetailKjlValidationPage() {
           </Button>
         </div>
         <div className="mt-5 grid gap-3 sm:grid-cols-3">
-          <div className="rounded-xl border bg-background/80 p-4"><p className="text-xs font-medium text-muted-foreground">Menunggu validasi Ketua Kelompok</p><p className="mt-1 text-2xl font-semibold tabular-nums">{queueQuery.isLoading ? "—" : total}</p><p className="mt-1 text-xs text-muted-foreground">Order KJL yang perlu diperiksa</p></div>
+          <div className="rounded-xl border bg-background/80 p-4"><p className="text-xs font-medium text-muted-foreground">{isPendingFilter ? "Belum divalidasi" : validationStatus === "SUDAH_DIVALIDASI" ? "Sudah divalidasi" : "KJL sesuai filter"}</p><p className="mt-1 text-2xl font-semibold tabular-nums">{queueQuery.isLoading ? "—" : total}</p><p className="mt-1 text-xs text-muted-foreground">KJL dalam hasil filter</p></div>
           <div className="rounded-xl border bg-background/80 p-4"><p className="text-xs font-medium text-muted-foreground">Peran pemeriksa</p><p className="mt-1 text-base font-semibold">{role === "superadmin" ? "Superadmin" : "Ketua Kelompok"}</p><p className="mt-1 text-xs text-muted-foreground">Data Ketua dibatasi ke unit pada kelompok aktif</p></div>
           <div className="rounded-xl border bg-background/80 p-4"><p className="text-xs font-medium text-muted-foreground">Setelah disetujui</p><p className="mt-1 text-base font-semibold">PILT mencatat kontrak</p><p className="mt-1 text-xs text-muted-foreground">Nilai yang disepakati menjadi dasar kontrak Retail</p></div>
         </div>
@@ -209,8 +215,15 @@ export default function RetailKjlValidationPage() {
 
       <Card>
         <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 border-b px-5 py-4">
-          <div><CardTitle>Antrean yang perlu diperiksa</CardTitle><CardDescription className="mt-1">Hanya KJL yang berstatus menunggu validasi Ketua Kelompok ditampilkan di sini.</CardDescription></div>
-          <div className="relative w-full sm:max-w-sm"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input className="pl-9" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Cari nomor Job, klien, atau pekerjaan" aria-label="Cari antrean KJL" /></div>
+          <div><CardTitle>Daftar validasi KJL</CardTitle><CardDescription className="mt-1">Pilih status untuk meninjau KJL yang menunggu pemeriksaan atau melihat keputusan yang sudah dicatat.</CardDescription></div>
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+            <select className="h-10 rounded-md border border-input bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/40" value={validationStatus} onChange={(event) => { setValidationStatus(event.target.value); setPage(1); }} aria-label="Filter status validasi KJL">
+              <option value="BELUM_DIVALIDASI">Belum divalidasi</option>
+              <option value="SUDAH_DIVALIDASI">Sudah divalidasi</option>
+              <option value="SEMUA">Semua status</option>
+            </select>
+            <div className="relative w-full sm:w-72"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input className="pl-9" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Cari nomor Job, klien, atau pekerjaan" aria-label="Cari antrean KJL" /></div>
+          </div>
         </CardHeader>
         <CardContent className="p-5">
           {userQuery.isLoading || (canReview && queueQuery.isLoading) ? <div role="status" className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" /> Memuat antrean KJL…</div> : null}
@@ -222,7 +235,7 @@ export default function RetailKjlValidationPage() {
             remoteSearch
             searchValue={search}
             hideSearch
-            emptyMessage="Tidak ada KJL yang menunggu validasi. Antrean ini akan terisi saat Pemtek mengirim penawaran."
+            emptyMessage={isPendingFilter ? "Tidak ada KJL yang menunggu validasi. Antrean akan terisi saat Pemtek mengirim penawaran." : validationStatus === "SUDAH_DIVALIDASI" ? "Belum ada keputusan validasi KJL yang tercatat." : "Tidak ada KJL yang sesuai dengan filter."}
             tableClassName="min-w-[68rem]"
             pagination={{ page, pageSize, total, totalPages, onPageChange: setPage, onPageSizeChange: (size) => { setPageSize(size); setPage(1); } }}
           /> : null}
@@ -254,7 +267,7 @@ export default function RetailKjlValidationPage() {
           {Array.isArray(detail.validasi_teknis) && detail.validasi_teknis.length ? <ModalSection title="Riwayat keputusan" description="Keputusan sebelumnya tetap tersimpan bersama Job.">
             <ol className="space-y-2">{detail.validasi_teknis.map((entry: Row) => <li key={entry.id} className="flex flex-wrap items-start justify-between gap-3 rounded-lg bg-muted/30 p-3"><div><StatusBadge status={decisionTone(entry.keputusan)}>{decisionLabel(entry.keputusan)}</StatusBadge>{entry.catatan ? <p className="mt-2 text-sm">{entry.catatan}</p> : null}{entry.nama_pekerjaan ? <p className="mt-1 text-xs text-muted-foreground">Nama pekerjaan: {entry.nama_pekerjaan}</p> : null}</div><p className="text-right text-xs text-muted-foreground">{entry.reviewer?.nama ?? "Pemeriksa"}<br />{displayDate(entry.created_at)}</p></li>)}</ol>
           </ModalSection> : null}
-          <div className="flex flex-wrap items-center justify-between gap-2"><Link href={`/dashboard/retail/${detail.id}`} className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">Buka halaman Job <ArrowUpRight size={14} /></Link><Button onClick={() => { openValidation(detail); setDetail(null); }}><ClipboardCheck /> Validasi KJL</Button></div>
+          <div className="flex flex-wrap items-center justify-between gap-2"><Link href={`/dashboard/retail/${detail.id}`} className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">Buka halaman Job <ArrowUpRight size={14} /></Link>{detail.status_validasi_teknis === "MENUNGGU_KETUA_KELOMPOK" ? <Button onClick={() => { openValidation(detail); setDetail(null); }}><ClipboardCheck /> Validasi KJL</Button> : null}</div>
         </> : null}
       </Modal>
 
