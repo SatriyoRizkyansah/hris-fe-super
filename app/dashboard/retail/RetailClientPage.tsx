@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowUpRight,
@@ -157,8 +157,11 @@ export default function RetailClientPage() {
   const [unitFilter, setUnitFilter] = useState("__all");
   const [fiscalYearFilter, setFiscalYearFilter] = useState("__all");
   const [orderOpen, setOrderOpen] = useState(false);
+  const [orderReservation, setOrderReservation] = useState<{ id: string; nomor_order: string } | null>(null);
+  const [orderReservationLoading, setOrderReservationLoading] = useState(false);
   const [orderForm, setOrderForm] = useState<OrderForm>(blankOrder);
   const [error, setError] = useState("");
+  const initiationQueryHandled = useRef(false);
 
   const user = useCurrentUser();
   const canViewRetail = user.data?.canViewRetail === true;
@@ -263,17 +266,36 @@ export default function RetailClientPage() {
     window.requestAnimationFrame(() => document.getElementById("retail-order-list")?.scrollIntoView({ behavior: "smooth", block: "start" }));
   }
 
-  function openOrderForm() {
+  async function openOrderForm() {
     setOrderForm(blankOrder());
     setOrderOpen(true);
     setError("");
+    setOrderReservation(null);
+    setOrderReservationLoading(true);
+    try {
+      const response = await requestHrisApi("/api/proyek/order-number/reserve", { method: "POST" });
+      const reservation = payload(response) as { id?: string; nomor_order?: string };
+      if (!reservation.id || !reservation.nomor_order) throw new Error("Nomor order belum diterima dari server.");
+      setOrderReservation({ id: reservation.id, nomor_order: reservation.nomor_order });
+    } catch (cause) {
+      setError(apiErrorMessage(cause, "Nomor order belum dapat disiapkan. Tutup form lalu coba lagi."));
+    } finally {
+      setOrderReservationLoading(false);
+    }
   }
+  useEffect(() => {
+    if (user.isLoading || !canCreateOrder || initiationQueryHandled.current || typeof window === "undefined") return;
+    if (new URLSearchParams(window.location.search).get("inisiasi") !== "retail") return;
+    initiationQueryHandled.current = true;
+    window.history.replaceState({}, "", "/dashboard/retail");
+    void openOrderForm();
+  }, [user.isLoading, canCreateOrder, openOrderForm]);
   const workflowActions: WorkflowAction[] = [
     {
-      label: canCreateOrder ? "Inisiasi Permohonan" : "Lihat permohonan",
+      label: canCreateOrder ? "Buat order baru" : "Lihat permohonan",
       onClick: () => {
         if (!canCreateOrder) return showRetailQueue();
-        openOrderForm();
+        window.location.assign("/dashboard/proyek/inisiasi");
       },
     },
     { label: "Lihat permohonan diproses", onClick: () => showRetailQueue("PENGUJIAN") },
@@ -289,17 +311,22 @@ export default function RetailClientPage() {
     invalidateKeys: invalidate,
     mutationFn: async (form) => requestHrisApi("/api/retail/jobs", {
       method: "POST",
-      body: JSON.stringify({ ...form, client_id: String(form.client_id), unit_pelaksana_id: String(form.unit_pelaksana_id) }),
+      body: JSON.stringify({ ...form, nomor_order_reservasi_id: orderReservation?.id, client_id: String(form.client_id), unit_pelaksana_id: String(form.unit_pelaksana_id) }),
     }),
     onSuccess: () => {
       setOrderOpen(false);
       setOrderForm(blankOrder());
+      setOrderReservation(null);
       setError("");
     },
     onError: (cause) => setError(apiErrorMessage(cause)),
   });
 
   async function saveOrder() {
+    if (!orderReservation?.id) {
+      setError("Nomor order belum siap. Tutup form lalu coba lagi.");
+      return;
+    }
     if (!orderForm.unit_pelaksana_id || !orderForm.client_id || !orderForm.tanggal_permohonan) {
       setError("DPM tujuan, klien dari Master Client, dan tanggal permohonan wajib dipilih.");
       return;
@@ -327,7 +354,7 @@ export default function RetailClientPage() {
       render: (row: Row) => {
         const reportType = inferJobOutput(row.kategori_job, row.ada_sampel) ?? row.jenis_bukti_hasil;
         const latest = Array.isArray(row.bukti_hasil_list) ? row.bukti_hasil_list[0] : null;
-        return <div><p className="font-semibold">{row.nomor_job}</p><p className="mt-1 text-sm">{row.nama_pelanggan}</p><p className="mt-0.5 text-xs text-muted-foreground">{jobOutputLabel(reportType)} · {latest?.nomor_laporan || "Belum diajukan"}{latest?.status ? ` · ${String(latest.status).replaceAll("_", " ").toLocaleLowerCase("id-ID")}` : ""}</p></div>;
+        return <div><p className="text-xs font-medium text-sky-800">Order · {row.nomor_order_pilt ?? "Nomor lama"}</p><p className="mt-0.5 font-semibold">{row.nomor_job}</p><p className="mt-1 text-sm">{row.nama_pelanggan}</p><p className="mt-0.5 text-xs text-muted-foreground">{jobOutputLabel(reportType)} · {latest?.nomor_laporan || "Belum diajukan"}{latest?.status ? ` · ${String(latest.status).replaceAll("_", " ").toLocaleLowerCase("id-ID")}` : ""}</p></div>;
       },
     },
     { key: "date", header: "TANGGAL ORDER", className: "min-w-[8rem] whitespace-nowrap", render: (row: Row) => displayDate(row.tanggal_permohonan ?? row.created_at) },
@@ -364,7 +391,7 @@ export default function RetailClientPage() {
       <div className="flex flex-wrap gap-2">
         {canOpenRoPlan && <Link href="/dashboard/proyek/jobs?sumber=RETAIL"><Button variant="outline"><ClipboardList size={16} /> Kelola Job &amp; RO</Button></Link>}
         {canManageTariffs && <Button variant="outline" render={<Link href="/dashboard/katalog-analisis" />}><Settings2 size={16} /> Katalog & Tarif</Button>}
-        {canCreateOrder && <Button onClick={openOrderForm}><Plus size={16} /> Inisiasi Permohonan</Button>}
+        {canCreateOrder && <Button render={<Link href="/dashboard/proyek/inisiasi" />}><Plus size={16} /> Buat order baru</Button>}
       </div>
     </header>
 
@@ -419,13 +446,17 @@ export default function RetailClientPage() {
 
     <Modal
       open={orderOpen}
-      onClose={() => { setOrderOpen(false); setError(""); }}
-      title="Inisiasi Order Retail"
-      description="PILT mencatat data klien dan permohonan. Pemtek menetapkan ruang lingkup serta tarif pada tahap berikutnya."
+      onClose={() => { setOrderOpen(false); setError(""); setOrderReservation(null); }}
+      title="Inisiasi Permohonan & KJL"
+      description="Nomor order dibuat otomatis. PILT mencatat data klien dan permohonan; Pemtek menetapkan ruang lingkup serta tarif pada tahap berikutnya."
       size="lg"
       bodyClassName="space-y-4"
-      footer={<><Button variant="outline" onClick={() => setOrderOpen(false)}>Batal</Button><Button disabled={createOrderMutation.isPending || unitsQuery.isError || !units.length || !orderForm.unit_pelaksana_id || !orderForm.client_id || !jobWorkflowIsComplete(orderForm.kategori_job, orderForm.ada_sampel, orderForm.jenis_bukti_hasil)} onClick={saveOrder}>{createOrderMutation.isPending ? <LoaderCircle className="animate-spin" size={16} /> : <Plus size={15} />} Catat permohonan</Button></>}
+      footer={<><Button variant="outline" onClick={() => setOrderOpen(false)}>Batal</Button><Button disabled={createOrderMutation.isPending || orderReservationLoading || !orderReservation || unitsQuery.isError || !units.length || !orderForm.unit_pelaksana_id || !orderForm.client_id || !jobWorkflowIsComplete(orderForm.kategori_job, orderForm.ada_sampel, orderForm.jenis_bukti_hasil)} onClick={saveOrder}>{createOrderMutation.isPending || orderReservationLoading ? <LoaderCircle className="animate-spin" size={16} /> : <Plus size={15} />} Catat permohonan</Button></>}
     >
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm">
+        <span className="text-sky-950">Nomor order otomatis</span>
+        <strong className="tabular-nums text-sky-900">{orderReservationLoading ? "Menyiapkan…" : orderReservation?.nomor_order ?? "Belum tersedia"}</strong>
+      </div>
       <section className="space-y-4 rounded-xl border bg-card p-4 sm:p-5">
         <div>
           <h2 className="text-sm font-semibold">Data permohonan</h2>

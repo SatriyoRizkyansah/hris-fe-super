@@ -142,6 +142,7 @@ export default function ProyekClientPage() {
   const [formError, setFormError] = useState("");
   const jobNumberRequests = useRef(new Set<string>());
   const orderNumberRequest = useRef(false);
+  const autoOpenInitiationHandled = useRef(false);
   const [localDrafts, setLocalDrafts] = useState<ProjectLocalDraft[]>([]);
   const [editingDraftId, setEditingDraftId] = useState<string | null>(null);
   const [validationProject, setValidationProject] = useState<ProyekItemDto | null>(null);
@@ -244,6 +245,13 @@ export default function ProyekClientPage() {
   const piltUnitCode = (process.env.NEXT_PUBLIC_PILT_UNIT_CODE ?? process.env.NEXT_PUBLIC_RETAIL_PILT_UNIT_CODE ?? "ORG-UMUM-HUKUM").trim().toLocaleUpperCase("id-ID");
   const activeUnitCode = String(currentUser.data?.unitKerjaKode ?? currentUnit?.kode_unit ?? "").trim().toLocaleUpperCase("id-ID");
   const canCreate = mounted && (activeRole === "superadmin" || ["pilt", "pilt_cs", "pilt_manager_operasional"].includes(activeRole) || (["koordinator", "subkoor"].includes(activeRole) && activeUnitCode === piltUnitCode));
+  useEffect(() => {
+    if (!canCreate || autoOpenInitiationHandled.current || typeof window === "undefined") return;
+    if (new URLSearchParams(window.location.search).get("inisiasi") !== "proyek") return;
+    autoOpenInitiationHandled.current = true;
+    window.history.replaceState({}, "", "/dashboard/proyek");
+    openNewApplication();
+  }, [canCreate, openNewApplication]);
   const isServiceValidator = ["superadmin", "ro_verifikator_teknis"].includes(identity.role ?? "");
   const isUmumValidator = ["superadmin", "kepala_bagian_umum"].includes(identity.role ?? "");
   const isPimpinanValidator = identity.role === "superadmin" || identity.role === "pimpinan";
@@ -283,10 +291,10 @@ export default function ProyekClientPage() {
 
   const allWorkflowActions: ProjectWorkflowAction[] = [
     {
-      label: canCreate ? "Inisiasi proyek PILT" : "Lihat daftar proyek",
+      label: canCreate ? "Buat order baru" : "Lihat daftar proyek",
       onClick: () => {
         if (!canCreate) return showProjectQueue("__all");
-        openNewApplication();
+        router.push("/dashboard/proyek/inisiasi");
       },
     },
     {
@@ -586,9 +594,7 @@ export default function ProyekClientPage() {
           <p className="mt-1 text-sm text-muted-foreground">{activeRole === "pilt" ? "Catat order proyek dan serahkan kelengkapan proyek kepada DPM utama." : "Pengajuan proyek, RO awal, dan rencana termin."}</p>
         </div>
         {canCreate && (
-          <Button onClick={openNewApplication}>
-            <Plus size={16} /> Inisiasi Proyek PILT
-          </Button>
+          <Button render={<Link href="/dashboard/proyek/inisiasi" />}><Plus size={16} /> Buat order baru</Button>
         )}
       </header>
       <ProjectWorkflowDiagram actions={workflowActions} />

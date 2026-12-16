@@ -35,7 +35,7 @@ export function JobWorkflowFields({
     return (
       <div className="grid gap-3 rounded-lg border border-sky-200 bg-sky-50/60 p-3 sm:grid-cols-2">
         <label className="grid min-w-0 gap-1.5 text-sm font-medium">
-          <span>Keluaran hasil Special Case *</span>
+          <span>Luaran wajib Job *</span>
           <FilterCombobox
             options={[{ value: "", label: "Pilih keluaran hasil" }, ...specialCaseOutputOptions.map((item) => ({ value: item.value, label: item.label }))]}
             value={output ?? ""}
@@ -45,10 +45,10 @@ export function JobWorkflowFields({
             }}
             label="Pilih keluaran hasil Special Case"
           />
-          <span className="text-xs font-normal text-muted-foreground">Pilih LHU, LHS, atau laporan/dokumen hasil sesuai pekerjaan.</span>
+          <span className="text-xs font-normal text-muted-foreground">Pilih dokumen yang harus tersedia sebelum Job dapat diajukan selesai dan ditagihkan.</span>
         </label>
         <div className="rounded-md border border-sky-200 bg-background px-3 py-2 text-sm">
-          <p className="font-medium">Alur yang dipilih</p>
+          <p className="font-medium">Luaran dan alur Job</p>
           <p className="mt-1 text-muted-foreground">{output === "LHU" ? "Menggunakan sampel → LHU" : output === "LHS" ? "Tanpa sampel → LHS" : output === "DOKUMEN_HASIL" ? "Pelaksanaan pekerjaan → unggah laporan/dokumen hasil" : "Pilih jenis keluaran untuk menentukan alur Job."}</p>
         </div>
       </div>
@@ -79,13 +79,13 @@ export function JobWorkflowFields({
 
       {inferred ? (
         <div className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-950">
-          <p className="font-medium">Keluaran hasil</p>
+          <p className="font-medium">Luaran wajib Job</p>
           <p className="mt-1">{jobOutputLabel(inferred)}</p>
           <p className="mt-1 text-xs text-emerald-800">{category === "TENAGA_AHLI" ? "Tenaga ahli melaksanakan pekerjaan, lalu mengunggah laporan/dokumen hasil." : "Ditentukan otomatis dari jenis pekerjaan dan jawaban sampel."}</p>
         </div>
       ) : (
         <label className="grid min-w-0 gap-1.5 text-sm font-medium">
-          <span>Keluaran hasil</span>
+          <span>Luaran wajib Job</span>
           <FilterCombobox
             options={[
               { value: "", label: "Belum ditetapkan" },
@@ -98,7 +98,7 @@ export function JobWorkflowFields({
           <span className="text-xs font-normal text-muted-foreground">
             {unresolvedSample
               ? "Pilih jawaban sampel dahulu; keluaran yang sudah pasti akan diisi otomatis."
-              : "Aturan keluaran untuk kombinasi ini belum dipastikan. Biarkan kosong sampai ada keputusan."}
+              : "Pilih dokumen hasil yang harus diverifikasi sebelum Job selesai dan dapat ditagihkan."}
           </span>
         </label>
       )}

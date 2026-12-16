@@ -10,6 +10,7 @@ import { MoneyInput } from "@/components/ui/money-input";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { apiErrorMessage, requestHrisApi } from "@/lib/hris/api";
 import { formatRupiah } from "@/lib/hris/format";
+import { inferJobOutput, jobOutputLabel } from "@/lib/pengujian/job-workflow";
 
 type Row = Record<string, any>;
 type RoDraft = { mak_id: string; nilai_rencana: string };
@@ -219,10 +220,11 @@ export function RetailRoPlanWorkflow({ jobId, jobStatus, contractId, role, onCha
   const activeRoleLabel = requiredRole === "ro_verifikator_teknis" ? "Verifikator RO Teknis" : requiredRole === "kepala_bagian_umum" ? "Kepala Bagian Umum" : requiredRole === "pimpinan" ? "Pimpinan" : "";
   const costByAlloc = allocations.reduce((sum, allocation) => sum + (allocation.ro_list as Row[]).reduce((roSum, ro) => roSum + Number(ro.nilai_rencana ?? 0), 0), 0);
   const submittedAllocationCount = allocations.filter((allocation) => Boolean(allocation.ro_diajukan_pada)).length;
+  const jobOutput = inferJobOutput(plan.kategori_job, plan.ada_sampel) ?? plan.jenis_bukti_hasil ?? null;
 
   return <section className="overflow-hidden rounded-2xl border bg-background shadow-sm">
     <div className="flex flex-wrap items-start justify-between gap-3 border-b bg-slate-50/80 px-5 py-4 sm:px-6">
-      <div><p className="text-xs font-semibold uppercase tracking-wide text-sky-800">Pembagian Job Retail</p><h2 className="mt-1 font-semibold">Job teknis dan RO tiap DPM</h2><p className="mt-1 max-w-3xl text-sm text-muted-foreground">Pilih analisis/pengujian untuk tiap Job dan DPM. DPM pemilik Job menyusun RO/MAK serta pagunya sendiri. Nilai pekerjaan dibagi habis dari kontrak; pagu RO dicatat terpisah.</p></div>
+      <div><p className="text-xs font-semibold uppercase tracking-wide text-sky-800">Pembagian Job Retail</p><h2 className="mt-1 font-semibold">Job teknis dan RO tiap DPM</h2><p className="mt-1 max-w-3xl text-sm text-muted-foreground">Pilih analisis/pengujian untuk tiap Job dan DPM. DPM pemilik Job menyusun RO/MAK serta pagunya sendiri. Nilai pekerjaan dibagi habis dari kontrak; pagu RO dicatat terpisah.</p><p className="mt-2 text-sm"><span className="font-medium">Luaran teknis KJL:</span> <span className="text-muted-foreground">{jobOutputLabel(jobOutput)}. Semua Job DPM pada KJL ini mengikuti luaran tersebut dan tetap melalui verifikasi hasil sebelum ditagihkan.</span></p></div>
       <StatusBadge status={status === "DISETUJUI" ? "ok" : status.startsWith("MENUNGGU") || status === "DRAFT" ? "warn" : status === "DITOLAK" ? "danger" : "neutral"}>{statusNames[status] ?? statusNames.LEGACY}</StatusBadge>
     </div>
     <div className="space-y-5 p-5 sm:p-6">

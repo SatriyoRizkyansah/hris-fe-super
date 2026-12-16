@@ -129,7 +129,15 @@ export default function ProyekRoValidationPage() {
       key: "work",
       header: "PROYEK / KJL DAN KLIEN",
       className: "min-w-[18rem]",
-      render: (row: Row) => <div><div className="flex flex-wrap items-center gap-2"><span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${row.sumber === "RETAIL" ? "bg-cyan-50 text-cyan-800" : "bg-violet-50 text-violet-800"}`}>{row.sumber === "RETAIL" ? "Retail · KJL" : "Proyek"}</span><span className="text-xs text-muted-foreground">{row.nomor_referensi}</span></div><p className="mt-1 font-semibold">{row.nama}</p><p className="mt-1 text-xs text-muted-foreground">{row.klien ?? "Klien belum dicatat"} · Kontrak {row.kontrak?.nomor_kontrak ?? row.kontrak?.id_kontrak ?? "belum dicatat"}</p></div>,
+      render: (row: Row) => <div>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${row.sumber === "RETAIL" ? "bg-cyan-50 text-cyan-800" : "bg-violet-50 text-violet-800"}`}>{row.sumber === "RETAIL" ? "Retail · KJL" : "Proyek"}</span>
+          <span className="text-xs text-muted-foreground">Order · {row.nomor_referensi}</span>
+        </div>
+        <p className="mt-1 font-semibold">{row.nama}</p>
+        {row.sumber === "RETAIL" && row.nomor_job_order ? <p className="mt-1 text-xs text-muted-foreground">Nomor Job Retail · {row.nomor_job_order}</p> : null}
+        <p className="mt-1 text-xs text-muted-foreground">{row.klien ?? "Klien belum dicatat"} · Kontrak {row.kontrak?.nomor_kontrak ?? row.kontrak?.id_kontrak ?? "belum dicatat"}</p>
+      </div>,
     },
     {
       key: "allocation",
@@ -207,7 +215,8 @@ export default function ProyekRoValidationPage() {
       {detail ? <>
         <ModalSection title={detail.sumber === "RETAIL" ? "Permohonan/KJL dan kontrak Retail" : "Proyek dan kontrak"}>
           <ModalDetailGrid>
-            <ModalDetailItem label={detail.sumber === "RETAIL" ? "Nomor KJL" : "Nomor order PILT"} value={detail.nomor_referensi} />
+            <ModalDetailItem label="Nomor order PILT" value={detail.nomor_referensi} />
+            {detail.sumber === "RETAIL" && <ModalDetailItem label="Nomor Job Retail" value={detail.nomor_job_order} />}
             <ModalDetailItem label="Nama pekerjaan" value={detail.nama} />
             <ModalDetailItem label="Klien" value={detail.klien} />
             <ModalDetailItem label="Nomor kontrak" value={detail.kontrak?.nomor_kontrak ?? detail.kontrak?.id_kontrak} />
@@ -233,6 +242,8 @@ export default function ProyekRoValidationPage() {
         <ModalSection title="Ringkasan untuk diperiksa">
           <ModalDetailGrid>
             <ModalDetailItem label="Sumber" value={validationTarget.sumber === "RETAIL" ? "Retail · Permohonan/KJL" : "Proyek"} />
+            <ModalDetailItem label="Nomor order PILT" value={validationTarget.nomor_referensi} />
+            {validationTarget.sumber === "RETAIL" && <ModalDetailItem label="Nomor Job Retail" value={validationTarget.nomor_job_order} />}
             <ModalDetailItem label="Nama" value={validationTarget.nama} />
             <ModalDetailItem label="Klien" value={validationTarget.klien} />
             <ModalDetailItem label="Tahap saat ini" value={stageLabels[String(validationTarget.status)]} />

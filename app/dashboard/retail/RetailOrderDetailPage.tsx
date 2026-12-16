@@ -411,7 +411,7 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
           </Button>
           <h1 className="text-2xl font-bold">{job.nama_pelanggan}</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            {job.nomor_job} · {job.unit_pelaksana?.nama_unit ?? "Unit belum tersedia"} · Diterima {dateLabel(job.tanggal_perconto_diterima ?? job.tanggal_permohonan)}
+            Order {job.nomor_order_pilt ?? job.nomor_job} · Job {job.nomor_job} · {job.unit_pelaksana?.nama_unit ?? "Unit belum tersedia"} · Diterima {dateLabel(job.tanggal_perconto_diterima ?? job.tanggal_permohonan)}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

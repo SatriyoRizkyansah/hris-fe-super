@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { apiErrorMessage, requestHrisApi, type ApiEnvelope } from "@/lib/hris/api";
 import { useCurrentUser } from "@/lib/api/hooks";
+import { jobOutputLabel } from "@/lib/pengujian/job-workflow";
 import { Button } from "@/components/ui/Button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -194,7 +195,7 @@ function JobOverview({ job }: { job: Job }) {
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <div className="rounded-xl border border-slate-200 bg-slate-50 p-4"><p className="text-xs font-medium text-slate-500">Nilai Job</p><p className="mt-1 font-semibold text-slate-900">{money(job.nilai_alokasi)}</p><p className="mt-1 text-xs text-slate-500">{job.sumber === "PROYEK" ? "Alokasi Job" : "Nilai layanan"}</p></div>
           <div className="rounded-xl border border-slate-200 bg-slate-50 p-4"><p className="text-xs font-medium text-slate-500">{job.sumber === "PROYEK" ? "Unit pemilik Job" : "Unit pelaksana"}</p><p className="mt-1 font-semibold text-slate-900">{job.unit?.nama_unit || "Belum ditentukan"}</p><p className="mt-1 text-xs text-slate-500">{job.unit?.kode_unit || ""}</p></div>
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4"><p className="text-xs font-medium text-slate-500">Kategori Job</p><p className="mt-1 font-semibold text-slate-900">{job.kategori_job || "Belum ditentukan"}</p><p className="mt-1 text-xs text-slate-500">Keluaran: {job.jenis_bukti_hasil || "Belum ditetapkan"}</p></div>
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4"><p className="text-xs font-medium text-slate-500">Kategori Job</p><p className="mt-1 font-semibold text-slate-900">{job.kategori_job || "Belum ditentukan"}</p><p className="mt-1 text-xs text-slate-500">Luaran wajib: {jobOutputLabel(job.jenis_bukti_hasil)}</p></div>
           <div className="rounded-xl border border-slate-200 bg-slate-50 p-4"><p className="text-xs font-medium text-slate-500">Status Job</p><div className="mt-2"><StatusPill value={job.status_teknis} tone={job.status_teknis === "SELESAI_TEKNIS" ? "green" : "blue"} /></div></div>
         </div>
 
