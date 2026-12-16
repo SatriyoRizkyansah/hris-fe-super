@@ -270,14 +270,14 @@ export default function RetailClientPage() {
   }
   const workflowActions: WorkflowAction[] = [
     {
-      label: canCreateOrder ? "Inisiasi Order" : "Lihat order",
+      label: canCreateOrder ? "Inisiasi Permohonan" : "Lihat permohonan",
       onClick: () => {
         if (!canCreateOrder) return showRetailQueue();
         openOrderForm();
       },
     },
-    { label: "Lihat order diuji", onClick: () => showRetailQueue("PENGUJIAN") },
-    ...(canOpenRoPlan ? [{ label: "Pembagian Job", onClick: () => window.location.assign("/dashboard/retail/pembagian-pekerjaan") }] : []),
+    { label: "Lihat permohonan diproses", onClick: () => showRetailQueue("PENGUJIAN") },
+    ...(canOpenRoPlan ? [{ label: "Kelola Job & RO", onClick: () => window.location.assign("/dashboard/proyek/jobs?sumber=RETAIL") }] : []),
     { label: "Lihat siap ditagih", onClick: () => showRetailQueue("SIAP_DITAGIH") },
     { label: "Lihat tagihan", onClick: () => showRetailQueue("INVOICE_DITERBITKAN", "DITERBITKAN") },
     { label: "Lihat tagihan lunas", onClick: () => showRetailQueue("__all", "LUNAS") },
@@ -358,14 +358,13 @@ export default function RetailClientPage() {
   return <section className="hris-page space-y-6">
     <header className="flex flex-wrap items-center justify-between gap-4 !p-6 sm:!p-7">
       <div>
-        <h1 className="text-2xl font-bold">Layanan Retail</h1>
-        <p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted-foreground">Kelola order Retail dari penetapan jenis pekerjaan dan sampel hingga dokumen hasil, invoice, dan serah terima.</p>
+        <h1 className="text-2xl font-bold">Permohonan &amp; KJL</h1>
+        <p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted-foreground">Catat permohonan dan proses KJL di sini. Setelah KJL disetujui dan kontrak dicatat, pembagian Job serta RO dikelola bersama di halaman Job &amp; RO.</p>
       </div>
       <div className="flex flex-wrap gap-2">
-        <Link href="/dashboard/kontrak"><Button variant="outline"><FileText size={16} /> Kontrak</Button></Link>
-        {canOpenRoPlan && <Link href="/dashboard/retail/pembagian-pekerjaan"><Button variant="outline"><ClipboardList size={16} /> Pembagian Job</Button></Link>}
+        {canOpenRoPlan && <Link href="/dashboard/proyek/jobs?sumber=RETAIL"><Button variant="outline"><ClipboardList size={16} /> Kelola Job &amp; RO</Button></Link>}
         {canManageTariffs && <Button variant="outline" render={<Link href="/dashboard/katalog-analisis" />}><Settings2 size={16} /> Katalog & Tarif</Button>}
-        {canCreateOrder && <Button onClick={openOrderForm}><Plus size={16} /> Inisiasi Order</Button>}
+        {canCreateOrder && <Button onClick={openOrderForm}><Plus size={16} /> Inisiasi Permohonan</Button>}
       </div>
     </header>
 

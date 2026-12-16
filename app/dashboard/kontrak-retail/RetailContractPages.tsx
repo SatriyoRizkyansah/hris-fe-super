@@ -236,7 +236,13 @@ export function RetailContractListPage({ initialSourceFilter = "SEMUA" }: { init
   const router = useRouter();
   const user = useCurrentUser();
   const [roleReady, setRoleReady] = useState(false);
-  useEffect(() => setRoleReady(true), []);
+  const [sourceReady, setSourceReady] = useState(false);
+  useEffect(() => {
+    setRoleReady(true);
+    const requestedSource = new URLSearchParams(window.location.search).get("sumber")?.toUpperCase();
+    if (requestedSource === "PROYEK" || requestedSource === "RETAIL") setSourceFilter(requestedSource);
+    setSourceReady(true);
+  }, []);
   const role = user.data?.role?.toLowerCase() ?? "";
   const canCreateRetail = roleReady && (role === "superadmin" || role === "pilt_cs" || role === "pilt");
   const canManageProject = roleReady && (role === "superadmin" || role === "koordinator" || role === "subkoor");
@@ -248,6 +254,7 @@ export function RetailContractListPage({ initialSourceFilter = "SEMUA" }: { init
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  const [createChoiceOpen, setCreateChoiceOpen] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [candidates, setCandidates] = useState<Row[]>([]);
   const [candidatesLoading, setCandidatesLoading] = useState(false);
@@ -289,6 +296,7 @@ export function RetailContractListPage({ initialSourceFilter = "SEMUA" }: { init
     : projectForm.termin_list;
   const projectTermsTotal = effectiveProjectTerms.reduce((sum, term) => sum + (Number(term.persentase) || 0), 0);
   const loadRows = useCallback(async () => {
+    if (!sourceReady) return;
     setLoading(true);
     setLoadError("");
     try {
@@ -303,7 +311,7 @@ export function RetailContractListPage({ initialSourceFilter = "SEMUA" }: { init
     } finally {
       setLoading(false);
     }
-  }, [limit, page, search, sourceFilter]);
+  }, [limit, page, search, sourceFilter, sourceReady]);
 
   useEffect(() => { void loadRows(); }, [loadRows]);
 
@@ -462,6 +470,20 @@ export function RetailContractListPage({ initialSourceFilter = "SEMUA" }: { init
     }
   }
 
+  function startContractCreation() {
+    if (sourceFilter === "PROYEK") {
+      if (canManageProject) void openProjectContract();
+      return;
+    }
+    if (sourceFilter === "RETAIL") {
+      if (canCreateRetail) void openCreate();
+      return;
+    }
+    if (canCreateRetail && canManageProject) setCreateChoiceOpen(true);
+    else if (canCreateRetail) void openCreate();
+    else if (canManageProject) void openProjectContract();
+  }
+
   async function chooseProject(id: string) {
     const requestId = ++projectNumberRequestRef.current;
     setSelectedProjectId(id);
@@ -584,18 +606,18 @@ export function RetailContractListPage({ initialSourceFilter = "SEMUA" }: { init
   ], [projectReferences]);
   return <section className="hris-page space-y-6">
     <header className="flex flex-wrap items-center justify-between gap-4 !p-6 sm:!p-7">
-      <div><p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">Administrasi kontrak</p><h1 className="mt-1 text-2xl font-bold">{sourceFilter === "PROYEK" ? "Kontrak Proyek" : sourceFilter === "RETAIL" ? "Kontrak Retail" : "Kontrak"}</h1><p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted-foreground">{sourceFilter === "PROYEK" ? "PILT menerbitkan order. DPM utama mencatat kontrak proyek di arsip ini sebelum mengalokasikan Job dan RO." : sourceFilter === "RETAIL" ? "PILT Customer Service mencatat kontrak setelah KJL disetujui. Pembayaran Retail mengikuti alur uang muka." : "Arsip kontrak Retail dan Proyek dikelola terpisah dari data order, lalu ditampilkan dalam satu tempat."}</p></div>
-      <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => void loadRows()} disabled={loading}><RefreshCw size={15} className={loading ? "animate-spin" : ""} /> Muat ulang</Button>{canCreateRetail && sourceFilter !== "PROYEK" && <Button variant="outline" onClick={() => void openCreate()}><Plus size={15} /> Kontrak Retail</Button>}{canManageProject && sourceFilter !== "RETAIL" && <Button onClick={() => void openProjectContract()}><Plus size={15} /> Kontrak Proyek</Button>}</div>
+      <div><p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">Administrasi kontrak</p><h1 className="mt-1 text-2xl font-bold">Kontrak</h1><p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted-foreground">Satu arsip untuk kontrak dari Proyek dan Retail. Gunakan filter sumber untuk melihat detail alur masing-masing; data transaksi dan aturan pembayarannya tetap mengikuti sumbernya.</p></div>
+      <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => void loadRows()} disabled={loading}><RefreshCw size={15} className={loading ? "animate-spin" : ""} /> Muat ulang</Button>{((sourceFilter === "PROYEK" && canManageProject) || (sourceFilter === "RETAIL" && canCreateRetail) || (sourceFilter === "SEMUA" && (canCreateRetail || canManageProject))) && <Button onClick={startContractCreation}><Plus size={15} /> Catat kontrak</Button>}</div>
     </header>
 
     <div className="grid gap-3 sm:grid-cols-3">
       <Card><CardContent className="!p-5"><p className="text-xs text-muted-foreground">Kontrak ditampilkan</p><p className="mt-2 text-2xl font-semibold tabular-nums">{total}</p></CardContent></Card>
-      <Card><CardContent className="!p-5"><p className="text-xs text-muted-foreground">Order Proyek siap dicatat</p><p className="mt-2 text-2xl font-semibold tabular-nums">{projectCandidatesLoading ? "…" : projectCandidates.length}</p></CardContent></Card>
+      <Card><CardContent className="!p-5"><p className="text-xs text-muted-foreground">{sourceFilter === "RETAIL" ? "KJL siap dibuatkan kontrak" : "Order Proyek siap dicatat"}</p><p className="mt-2 text-2xl font-semibold tabular-nums">{sourceFilter === "RETAIL" ? candidatesLoading ? "…" : candidates.length : projectCandidatesLoading ? "…" : projectCandidates.length}</p></CardContent></Card>
       <Card><CardContent className="!p-5"><p className="text-xs text-muted-foreground">Aturan pembayaran</p><p className="mt-2 text-base font-semibold">{sourceFilter === "RETAIL" ? "Retail · uang muka 100%" : sourceFilter === "PROYEK" ? "≤ Rp50 juta · uang muka 100%" : "Retail dimuka · Proyek ≤ Rp50 juta dimuka"}</p></CardContent></Card>
     </div>
 
     <Card><CardContent className="!space-y-4 !p-5 sm:!p-6">
-      <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-semibold">Daftar kontrak</h2><p className="mt-1 text-sm text-muted-foreground">Data kontrak tetap terpisah per sumber transaksi dan ditampilkan dalam satu arsip.</p></div><div role="tablist" aria-label="Sumber kontrak" className="flex w-fit gap-1 rounded-lg bg-muted p-1">{([ ["SEMUA", "Semua"], ["PROYEK", "Proyek"], ["RETAIL", "Retail"] ] as const).map(([value, label]) => <button key={value} type="button" role="tab" aria-selected={sourceFilter === value} onClick={() => { setSourceFilter(value); setPage(1); }} className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${sourceFilter === value ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>{label}</button>)}</div></div>
+      <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-semibold">Daftar kontrak</h2><p className="mt-1 text-sm text-muted-foreground">Semua arsip kontrak tersedia di sini, dengan filter Proyek atau Retail.</p></div><div role="tablist" aria-label="Sumber kontrak" className="flex w-fit gap-1 rounded-lg bg-muted p-1">{([ ["SEMUA", "Semua"], ["PROYEK", "Proyek"], ["RETAIL", "Retail"] ] as const).map(([value, label]) => <button key={value} type="button" role="tab" aria-selected={sourceFilter === value} onClick={() => { setSourceFilter(value); setPage(1); }} className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${sourceFilter === value ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>{label}</button>)}</div></div>
       {loadError ? <EmptyData label={loadError} action={<Button variant="outline" size="sm" onClick={() => void loadRows()}>Coba lagi</Button>} /> : <DataTable
         columns={columns}
         rows={rows}
@@ -608,6 +630,11 @@ export function RetailContractListPage({ initialSourceFilter = "SEMUA" }: { init
         pagination={{ page, pageSize: limit, total, totalPages: Math.max(1, Math.ceil(total / limit)), onPageChange: setPage, onPageSizeChange: (value) => { setLimit(value); setPage(1); } }}
       />}
     </CardContent></Card>
+
+    <Modal open={createChoiceOpen} onClose={() => setCreateChoiceOpen(false)} title="Catat kontrak" description="Pilih sumbernya. Kontrak akan tersimpan di arsip yang sama, sementara proses dan aturan pembayarannya tetap mengikuti Proyek atau Retail." size="md" bodyClassName="grid gap-3 sm:grid-cols-2">
+      {canManageProject && <button type="button" onClick={() => { setCreateChoiceOpen(false); void openProjectContract(); }} className="rounded-xl border border-slate-200 p-4 text-left transition hover:border-primary/40 hover:bg-primary/5"><span className="flex items-center gap-2 font-semibold"><FileText size={17} /> Kontrak Proyek</span><span className="mt-2 block text-sm leading-relaxed text-muted-foreground">Pilih order Proyek, lalu catat nilai, termin, dan dokumen kontrak.</span></button>}
+      {canCreateRetail && <button type="button" onClick={() => { setCreateChoiceOpen(false); void openCreate(); }} className="rounded-xl border border-slate-200 p-4 text-left transition hover:border-primary/40 hover:bg-primary/5"><span className="flex items-center gap-2 font-semibold"><FileText size={17} /> Kontrak Retail</span><span className="mt-2 block text-sm leading-relaxed text-muted-foreground">Pilih KJL yang disetujui, lalu catat identitas kontrak dan uang muka.</span></button>}
+    </Modal>
 
     <Modal open={projectModalOpen} onClose={() => !projectSaving && setProjectModalOpen(false)} title="Catat kontrak Proyek" description="PILT menerbitkan nomor order. Saat DPM utama memilih order, sistem menyiapkan nomor kontrak otomatis; DPM melengkapi nilai, termin, dan dokumennya." size="xl" bodyClassName="space-y-5" footer={<><Button variant="outline" onClick={() => setProjectModalOpen(false)} disabled={projectSaving}>Batal</Button><Button onClick={() => void submitProjectContract()} disabled={projectSaving || !selectedProject || projectCandidatesLoading || projectNumberLoading}>{projectSaving ? <LoaderCircle className="animate-spin" size={15} /> : <Save size={15} />} Simpan kontrak Proyek</Button></>}>
       <ModalSection title="Order dan klien" description="Pilih order PILT yang belum memiliki Job/RO. Kontrak yang sudah dicatat tetapi belum dialokasikan tetap bisa diperbarui.">
@@ -671,7 +698,7 @@ function ProjectContractDetail({ contract, onReload }: { contract: Row; onReload
 
   return <section className="hris-page space-y-6">
     <header className="flex flex-wrap items-start justify-between gap-4 !p-6 sm:!p-7">
-      <div><Link href="/dashboard/kontrak/proyek" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft size={15} /> Kontrak Proyek</Link><p className="mt-4 text-xs font-semibold uppercase tracking-[0.16em] text-primary">Kontrak Proyek · {contract.id_kontrak}</p><h1 className="mt-1 text-2xl font-bold">{contract.nama_kontrak || project.nama_proyek}</h1><p className="mt-2 text-sm text-muted-foreground">{contract.nomor_kontrak ?? "Nomor kontrak belum ditetapkan"} · {contract.nama_pelanggan_snapshot ?? project.nama_client ?? "Klien belum tercatat"}</p></div>
+      <div><Link href="/dashboard/kontrak?sumber=PROYEK" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft size={15} /> Kembali ke arsip kontrak</Link><p className="mt-4 text-xs font-semibold uppercase tracking-[0.16em] text-primary">Kontrak Proyek · {contract.id_kontrak}</p><h1 className="mt-1 text-2xl font-bold">{contract.nama_kontrak || project.nama_proyek}</h1><p className="mt-2 text-sm text-muted-foreground">{contract.nomor_kontrak ?? "Nomor kontrak belum ditetapkan"} · {contract.nama_pelanggan_snapshot ?? project.nama_client ?? "Klien belum tercatat"}</p></div>
       <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={onReload}><RefreshCw size={15} /> Muat ulang</Button><Link href={`/dashboard/proyek/${project.id}`}><Button><ArrowUpRight size={15} /> Buka Proyek</Button></Link></div>
     </header>
 

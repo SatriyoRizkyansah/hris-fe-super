@@ -1,5 +1,5 @@
-import { RetailContractListPage } from "../../kontrak-retail/RetailContractPages";
+import { redirect } from "next/navigation";
 
 export default function ProjectContractsPage() {
-  return <RetailContractListPage initialSourceFilter="PROYEK" />;
+  redirect("/dashboard/kontrak?sumber=PROYEK");
 }

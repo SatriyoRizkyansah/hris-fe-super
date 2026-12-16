@@ -20,6 +20,7 @@ import { formatRupiah } from "@/lib/hris/format";
 
 type Row = Record<string, any>;
 type PaymentMethod = "TRANSFER" | "EDC";
+type PaymentFilter = "BELUM_DICATAT" | "SUDAH_DICATAT" | "SEMUA";
 
 function dataRows(value: unknown): Row[] {
   let current: any = value;
@@ -75,6 +76,7 @@ export default function RetailAdvancePaymentPage() {
   const role = String(user.data?.role ?? "").toLowerCase();
   const canRecord = role === "superadmin" || role === "pilt_kasir";
   const [search, setSearch] = useState("");
+  const [paymentFilter, setPaymentFilter] = useState<PaymentFilter>("BELUM_DICATAT");
   const deferredSearch = useDeferredValue(search.trim());
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -101,11 +103,12 @@ export default function RetailAdvancePaymentPage() {
   const queueQuery = use_query({
     tag: "retail",
     method: "cashierAdvancePaymentQueue",
-    params: { page, limit: pageSize, query: deferredSearch },
+    params: { page, limit: pageSize, query: deferredSearch, filter_pencatatan_dimuka: paymentFilter },
     enabled: canRecord,
     queryFn: async ({ page: currentPage, limit, query }) => {
       const params = new URLSearchParams({ page: String(currentPage), limit: String(limit) });
       if (query) params.set("query", query);
+      params.set("filter_pencatatan_dimuka", paymentFilter);
       return requestHrisApi(`/api/retail/antrean-pembayaran-dimuka?${params.toString()}`);
     },
   });
@@ -136,7 +139,7 @@ export default function RetailAdvancePaymentPage() {
       openPayment(target);
       setRequestedJobMessage("");
     } else {
-      setRequestedJobMessage(`Job ${requestedJobNumber} tidak ada di antrean pembayaran. Pastikan kontrak sudah tercatat dan pembayaran belum lunas.`);
+      setRequestedJobMessage(`Job ${requestedJobNumber} tidak ada di filter Belum dicatat. Pembayaran mungkin sudah tercatat/lunas, atau kontraknya belum siap.`);
     }
     setRequestedJobNumber("");
     const url = new URL(window.location.href);
@@ -193,13 +196,13 @@ export default function RetailAdvancePaymentPage() {
       key: "status_pembayaran_dimuka",
       header: "STATUS",
       className: "min-w-[9rem]",
-      render: (row: Row) => <StatusBadge status={row.status_pembayaran_dimuka === "SEBAGIAN" ? "warn" : "neutral"}>{row.status_pembayaran_dimuka === "SEBAGIAN" ? "Pembayaran sebagian" : "Belum dibayar"}</StatusBadge>,
+      render: (row: Row) => <StatusBadge status={row.status_pembayaran_dimuka === "LUNAS" ? "ok" : row.status_pembayaran_dimuka === "SEBAGIAN" ? "warn" : "neutral"}>{row.status_pembayaran_dimuka === "LUNAS" ? "Sudah lunas" : row.status_pembayaran_dimuka === "SEBAGIAN" ? "Sudah dicatat · sebagian" : "Belum dicatat"}</StatusBadge>,
     },
     {
       key: "aksi",
       header: "AKSI",
       className: "min-w-[14rem] text-right",
-      render: (row: Row) => <div className="flex justify-end gap-2"><Button variant="outline" size="sm" onClick={() => setDetail(row)}><Eye /> Detail</Button><Button size="sm" onClick={() => openPayment(row)}><CircleDollarSign /> Catat pembayaran</Button></div>,
+      render: (row: Row) => <div className="flex justify-end gap-2"><Button variant="outline" size="sm" onClick={() => setDetail(row)}><Eye /> Detail</Button>{remaining(row) > 0 && !row.invoice ? <Button size="sm" onClick={() => openPayment(row)}><CircleDollarSign /> Catat pembayaran</Button> : null}</div>,
     },
   ];
 
@@ -216,7 +219,7 @@ export default function RetailAdvancePaymentPage() {
         </Button>
       </div>
       <div className="mt-5 grid gap-3 sm:grid-cols-3">
-        <div className="rounded-xl border bg-background/80 p-4"><p className="text-xs font-medium text-muted-foreground">Job dalam antrean</p><p className="mt-1 text-2xl font-semibold tabular-nums">{queueQuery.isLoading ? "—" : total}</p><p className="mt-1 text-xs text-muted-foreground">Disetujui, kontrak lengkap, belum lunas</p></div>
+        <div className="rounded-xl border bg-background/80 p-4"><p className="text-xs font-medium text-muted-foreground">Job sesuai filter</p><p className="mt-1 text-2xl font-semibold tabular-nums">{queueQuery.isLoading ? "—" : total}</p><p className="mt-1 text-xs text-muted-foreground">Disetujui dan kontrak tercatat</p></div>
         <div className="rounded-xl border bg-background/80 p-4"><p className="text-xs font-medium text-muted-foreground">Job di halaman ini</p><p className="mt-1 text-2xl font-semibold tabular-nums">{rows.length}</p><p className="mt-1 text-xs text-muted-foreground">Penerimaan dapat dicatat bertahap</p></div>
         <div className="rounded-xl border bg-background/80 p-4"><p className="text-xs font-medium text-muted-foreground">Sisa bruto di halaman ini</p><p className="mt-1 text-lg font-semibold tabular-nums">{formatRupiah(pageRemaining)}</p><p className="mt-1 text-xs text-muted-foreground">Termasuk jasa dan PPN</p></div>
       </div>
@@ -229,8 +232,15 @@ export default function RetailAdvancePaymentPage() {
 
     <Card>
       <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 border-b px-5 py-4">
-        <div><CardTitle>Antrean pembayaran yang perlu dicatat</CardTitle><CardDescription className="mt-1">Job yang belum mulai teknis ditampilkan sampai sisa pembayaran bruto lunas.</CardDescription></div>
-        <div className="relative w-full sm:max-w-sm"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input className="pl-9" value={search} onChange={(event) => { setSearch(event.target.value); setRequestedJobMessage(""); setPage(1); }} placeholder="Cari nomor Job, klien, atau nomor kontrak" aria-label="Cari antrean pembayaran" /></div>
+        <div><CardTitle>Daftar pembayaran di muka Retail</CardTitle><CardDescription className="mt-1">Lihat penerimaan yang sudah dicatat atau Job yang masih perlu dibayar. Defaultnya menampilkan yang belum dicatat.</CardDescription></div>
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+          <select className="h-10 rounded-md border border-input bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/40" value={paymentFilter} onChange={(event) => { setPaymentFilter(event.target.value as PaymentFilter); setPage(1); }} aria-label="Filter status pencatatan pembayaran">
+            <option value="BELUM_DICATAT">Belum dicatat</option>
+            <option value="SUDAH_DICATAT">Sudah dicatat</option>
+            <option value="SEMUA">Semua status</option>
+          </select>
+          <div className="relative w-full sm:w-72"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input className="pl-9" value={search} onChange={(event) => { setSearch(event.target.value); setRequestedJobMessage(""); setPage(1); }} placeholder="Cari nomor Job, klien, atau nomor kontrak" aria-label="Cari antrean pembayaran" /></div>
+        </div>
       </CardHeader>
       <CardContent className="p-5">
         {user.isLoading || (canRecord && queueQuery.isLoading) ? <div role="status" className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" /> Memuat antrean pembayaran…</div> : null}
@@ -242,14 +252,14 @@ export default function RetailAdvancePaymentPage() {
           remoteSearch
           searchValue={search}
           hideSearch
-          emptyMessage="Tidak ada pembayaran yang menunggu. Antrean akan terisi setelah KJL disetujui dan kontrak Retail dicatat."
+          emptyMessage={paymentFilter === "BELUM_DICATAT" ? "Tidak ada Job yang menunggu pencatatan pembayaran." : paymentFilter === "SUDAH_DICATAT" ? "Belum ada penerimaan uang muka yang tercatat." : "Tidak ada Job pembayaran di muka yang sesuai."}
           tableClassName="min-w-[72rem]"
           pagination={{ page, pageSize, total, totalPages, onPageChange: setPage, onPageSizeChange: (size) => { setPageSize(size); setPage(1); } }}
         /> : null}
       </CardContent>
     </Card>
 
-    <Modal open={Boolean(detail)} onClose={() => setDetail(null)} title={`Rincian pembayaran · ${detail?.nomor_job ?? ""}`} description="Periksa identitas Job dan kontrak, rincian nilai, serta seluruh penerimaan uang muka yang sudah dicatat." size="lg" bodyClassName="space-y-4" footer={<><Button variant="outline" onClick={() => setDetail(null)}>Tutup</Button>{detail && <Button onClick={() => { const row = detail; setDetail(null); openPayment(row); }}><CircleDollarSign /> Catat pembayaran</Button>}</>}>
+    <Modal open={Boolean(detail)} onClose={() => setDetail(null)} title={`Rincian pembayaran · ${detail?.nomor_job ?? ""}`} description="Periksa identitas Job dan kontrak, rincian nilai, serta seluruh penerimaan uang muka yang sudah dicatat." size="lg" bodyClassName="space-y-4" footer={<><Button variant="outline" onClick={() => setDetail(null)}>Tutup</Button>{detail && remaining(detail) > 0 && !detail.invoice && <Button onClick={() => { const row = detail; setDetail(null); openPayment(row); }}><CircleDollarSign /> Catat pembayaran</Button>}</>}>
       {detail ? <>
         <ModalSection title="Job dan kontrak" description="Pembayaran masuk berdasarkan kontrak Retail ini; kuitansi diterbitkan otomatis oleh sistem.">
           <ModalDetailGrid>
