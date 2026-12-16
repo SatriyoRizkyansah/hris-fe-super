@@ -90,17 +90,14 @@ const sections: SidebarSection[] = [
         title: "Ringkasan & Perconto",
         items: [
           { href: "/dashboard/pengujian", label: "Ringkasan Pengujian", icon: Gauge, roles: ["superadmin", "pilt_cs", "pilt_manager_operasional", "pilt_penerimaan_sampel", "pju_admin", "laboratorium", "analis", "ketua_kelompok", "koordinator", "pimpinan"] },
-          { href: "/dashboard/pengujian/sampel", label: "Penerimaan Sampel", icon: PackageCheck, roles: ["superadmin", "pilt_cs", "pilt_manager_operasional", "pilt_penerimaan_sampel"] },
-          { href: "/dashboard/pengujian/serah-lab", label: "Serah Perconto ke Lab", icon: PackageCheck, roles: ["superadmin", "pju_admin", "ketua_kelompok"] },
-          { href: "/dashboard/pengujian/laboratorium/perconto", label: "Penerimaan & Distribusi Perconto", icon: PackageCheck, roles: ["superadmin", "laboratorium"] },
+          { href: "/dashboard/pengujian/sampel", label: "Penerimaan Perconto", icon: PackageCheck, roles: ["superadmin", "pilt_cs", "pilt_manager_operasional", "pilt_penerimaan_sampel"] },
         ],
       },
       {
-        title: "Pelaksanaan Job",
+        title: "Pelaksanaan Pengujian",
         items: [
-          { href: "/dashboard/pengujian/pembagian", label: "Pembagian Job", icon: ClipboardCheck, roles: ["superadmin", "pju_admin", "laboratorium"] },
-          { href: "/dashboard/pengujian/tugas-analis", label: "Tugas Analis", icon: FileClock, roles: ["superadmin", "analis"] },
-          { href: "/dashboard/pengujian/laboratorium", label: "Pemeriksaan Hasil Analis", icon: FileText, roles: ["superadmin", "laboratorium"] },
+          { href: "/dashboard/pengujian/pembagian", label: "Pembagian Pekerjaan Teknis", icon: ClipboardCheck, roles: ["superadmin", "pju_admin", "laboratorium"] },
+          { href: "/dashboard/pengujian/distribusi", label: "Distribusi Perconto & Analisis", icon: PackageCheck, roles: ["superadmin", "pju_admin", "ketua_kelompok", "laboratorium", "analis"] },
         ],
       },
       {
@@ -223,6 +220,7 @@ const allowedPath: Record<string, string[]> = {
   "/dashboard/pengujian": ["superadmin", "pilt_cs", "pilt_manager_operasional", "pilt_penerimaan_sampel", "pju_admin", "laboratorium", "analis", "ketua_kelompok", "koordinator", "pimpinan"],
   "/dashboard/pengujian/sampel": ["superadmin", "pilt_cs", "pilt_manager_operasional", "pilt_penerimaan_sampel"],
   "/dashboard/pengujian/pembagian": ["superadmin", "pju_admin", "laboratorium"],
+  "/dashboard/pengujian/distribusi": ["superadmin", "pju_admin", "ketua_kelompok", "laboratorium", "analis"],
   "/dashboard/pengujian/serah-lab": ["superadmin", "pju_admin", "ketua_kelompok"],
   "/dashboard/pengujian/tugas-analis": ["superadmin", "analis"],
   "/dashboard/pengujian/laboratorium/perconto": ["superadmin", "laboratorium"],
@@ -276,9 +274,9 @@ const homeForRole = (value: string) =>
               : value === "pju_admin"
                 ? "/dashboard/pengujian/pembagian"
                 : value === "analis"
-                  ? "/dashboard/pengujian/tugas-analis"
+                  ? "/dashboard/pengujian/distribusi?tahap=analis"
                   : value === "laboratorium"
-                    ? "/dashboard/pengujian/laboratorium"
+                    ? "/dashboard/pengujian/distribusi"
                     : value === "ketua_kelompok"
                       ? "/dashboard/pengujian/verifikasi"
                       : "/dashboard";
@@ -303,10 +301,10 @@ export default function Sidebar({ collapsed, open, onToggle, role = "", accesses
       const queuePathByStage: Record<string, string> = {
         sampel: "/dashboard/pengujian/sampel",
         pembagian: "/dashboard/pengujian/pembagian",
-        "serah-lab": "/dashboard/pengujian/serah-lab",
-        "lab-perconto": "/dashboard/pengujian/laboratorium/perconto",
-        analis: "/dashboard/pengujian/tugas-analis",
-        laboratorium: "/dashboard/pengujian/laboratorium",
+        "serah-lab": "/dashboard/pengujian/distribusi",
+        "lab-perconto": "/dashboard/pengujian/distribusi",
+        analis: "/dashboard/pengujian/distribusi",
+        laboratorium: "/dashboard/pengujian/distribusi",
         laporan: "/dashboard/pengujian/laboratorium/laporan",
         verifikasi: "/dashboard/pengujian/verifikasi",
       };

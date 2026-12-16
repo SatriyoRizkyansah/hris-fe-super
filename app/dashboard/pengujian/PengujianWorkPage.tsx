@@ -304,10 +304,10 @@ function jobDetailHref(job: Job, stage?: View, returnTo?: string, taskId?: strin
 const viewPaths: Partial<Record<View, string>> = {
   sampel: "/dashboard/pengujian/sampel",
   pembagian: "/dashboard/pengujian/pembagian",
-  "serah-lab": "/dashboard/pengujian/serah-lab",
-  "lab-perconto": "/dashboard/pengujian/laboratorium/perconto",
-  analis: "/dashboard/pengujian/tugas-analis",
-  laboratorium: "/dashboard/pengujian/laboratorium",
+  "serah-lab": "/dashboard/pengujian/distribusi",
+  "lab-perconto": "/dashboard/pengujian/distribusi",
+  analis: "/dashboard/pengujian/distribusi",
+  laboratorium: "/dashboard/pengujian/distribusi",
   laporan: "/dashboard/pengujian/laboratorium/laporan",
   verifikasi: "/dashboard/pengujian/verifikasi",
 };
@@ -412,6 +412,7 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
       return;
     }
     const params = new URLSearchParams();
+    if (["serah-lab", "lab-perconto", "analis", "laboratorium"].includes(view)) params.set("tahap", view);
     if (queueState.page > 1) params.set("page", String(queueState.page));
     if (queueState.limit !== 25) params.set("limit", String(queueState.limit));
     if (queueState.query) params.set("query", queueState.query);
@@ -599,10 +600,10 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
     undefined,
     flowAction(["pilt", "pilt_penerimaan_sampel"], "sampel", "Buka antrean PILT", "/dashboard/pengujian/sampel"),
     flowAction(["pju_admin", "laboratorium"], "pembagian", "Buka pembagian Job", "/dashboard/pengujian/pembagian"),
-    flowAction(["pju_admin", "ketua_kelompok"], "serah-lab", "Buka serah perconto", "/dashboard/pengujian/serah-lab"),
-    flowAction(["laboratorium"], "lab-perconto", "Terima / distribusi perconto", "/dashboard/pengujian/laboratorium/perconto"),
-    flowAction(["analis"], "analis", "Buka tugas Analis", "/dashboard/pengujian/tugas-analis"),
-    flowAction(["laboratorium"], "laboratorium", "Periksa hasil Analis", "/dashboard/pengujian/laboratorium"),
+    flowAction(["pju_admin", "ketua_kelompok"], "serah-lab", "Buka serah perconto", "/dashboard/pengujian/distribusi?tahap=serah-lab"),
+    flowAction(["laboratorium"], "lab-perconto", "Terima / distribusi perconto", "/dashboard/pengujian/distribusi?tahap=lab-perconto"),
+    flowAction(["analis"], "analis", "Buka tugas Analis", "/dashboard/pengujian/distribusi?tahap=analis"),
+    flowAction(["laboratorium"], "laboratorium", "Periksa hasil Analis", "/dashboard/pengujian/distribusi?tahap=laboratorium"),
     flowAction(["laboratorium"], "laporan", "Susun dokumen hasil", "/dashboard/pengujian/laboratorium/laporan"),
     flowAction(["ketua_kelompok", "koordinator"], "verifikasi", "Buka verifikasi", "/dashboard/pengujian/verifikasi"),
   ];
@@ -657,6 +658,7 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
   }, [filteredJobs, view]);
   const queueReturnHref = useMemo(() => {
     const params = new URLSearchParams();
+    if (["serah-lab", "lab-perconto", "analis", "laboratorium"].includes(view)) params.set("tahap", view);
     if (queueState.page > 1) params.set("page", String(queueState.page));
     if (queueState.limit !== 25) params.set("limit", String(queueState.limit));
     if (queueState.query) params.set("query", queueState.query);
@@ -764,7 +766,7 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
       icon: Activity,
     },
     sampel: {
-      title: "Penerimaan Sampel",
+      title: "Penerimaan Perconto",
       description: "PILT mencatat satu atau beberapa perconto pada proyek/order saat sampel fisik tiba. Setiap perconto mendapat ID dan QR.",
       icon: PackageCheck,
     },
@@ -1192,10 +1194,10 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
                 )}
               </div>
             </section>
-            {detailStage === "sampel" && <details className="group overflow-hidden rounded-2xl border bg-white shadow-sm">
+            <details className="group overflow-hidden rounded-2xl border bg-white shadow-sm">
               <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 px-4 py-4 [&::-webkit-details-marker]:hidden md:px-5">
                 <div>
-                  <p className="font-semibold text-slate-950">Detail perconto, tugas, dan laporan</p>
+                  <p className="font-semibold text-slate-950">Rincian Job dan riwayat proses</p>
                   <p className="mt-1 text-xs text-muted-foreground">
                     {selectedJob.ada_sampel == null ? "Jalur sampel belum ditentukan" : selectedJob.ada_sampel ? `${selectedJob.perconto_list?.length ?? 0} perconto di proyek/order` : "Job tanpa perconto"}
                     {` · ${selectedJob.proses?.tugas?.length ?? 0} tugas di Job · ${selectedJob.riwayat_laporan?.length ?? (selectedJob.laporan_terakhir ? 1 : 0)} versi laporan Job`}
@@ -1207,7 +1209,7 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
               <div className="border-t px-4 py-4">
                 <JobDetail job={selectedJob} />
               </div>
-            </details>}
+            </details>
           </section>
         ) : !jobsLoading ? (
           <Card>
@@ -1285,9 +1287,9 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
             const samples = [...new Map(group.flatMap((job) => job.perconto_list ?? []).map((sample: AnyRow) => [String(sample.id), sample])).values()];
             return <>
               <DialogHeader className="border-b bg-sky-50/70 px-6 py-5 pr-14">
-                <p className="text-xs font-semibold uppercase tracking-wide text-sky-800">Penerimaan sampel</p>
+                <p className="text-xs font-semibold uppercase tracking-wide text-sky-800">Penerimaan perconto</p>
                 <DialogTitle className="mt-1 text-lg">Tambah perconto</DialogTitle>
-                <DialogDescription>Catat sampel yang baru diterima tanpa meninggalkan antrean.</DialogDescription>
+                <DialogDescription>Catat perconto yang baru diterima tanpa meninggalkan antrean.</DialogDescription>
               </DialogHeader>
               <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5">
                 <div className="grid gap-3 rounded-xl border bg-slate-50 p-4 sm:grid-cols-3">
@@ -1321,7 +1323,7 @@ function DashboardSummary({ jobs, loading, role }: { jobs: Job[]; loading: boole
   const active = jobs.filter((job) => !jobIsTerminal(job));
   const cards = [
     {
-      title: "Menunggu sampel",
+      title: "Menunggu perconto",
       value: active.filter((job) => job.ada_sampel && !sampleReceived(job)).length,
       href: "/dashboard/pengujian/sampel",
       roles: ["superadmin", "pilt", "pilt_penerimaan_sampel"],
@@ -1337,7 +1339,7 @@ function DashboardSummary({ jobs, loading, role }: { jobs: Job[]; loading: boole
     {
       title: "Diperiksa Laboratorium",
       value: active.reduce((n, job) => n + (job.proses?.tugas ?? []).filter((task: AnyRow) => task.status === "MENUNGGU_PEMERIKSAAN_LAB").length, 0),
-      href: "/dashboard/pengujian/laboratorium",
+      href: "/dashboard/pengujian/distribusi?tahap=laboratorium",
       roles: ["superadmin", "laboratorium"],
       icon: FlaskConical,
     },
@@ -1350,7 +1352,7 @@ function DashboardSummary({ jobs, loading, role }: { jobs: Job[]; loading: boole
           (job.proses?.tugas ?? []).filter((task: AnyRow) => job.ada_sampel && task.status === "DITUGASKAN" && !(task.distribusi_perconto_list ?? []).length).length,
         0,
       ),
-      href: "/dashboard/pengujian/laboratorium/perconto",
+      href: "/dashboard/pengujian/distribusi?tahap=lab-perconto",
       roles: ["superadmin", "laboratorium"],
       icon: PackageCheck,
     },
@@ -1599,7 +1601,7 @@ function JobCard({
       {!detailMode && <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
         <StatusInfo label="Tahap Job" status={job.status_pelaksanaan} />
         <Info
-          label="Penerimaan sampel"
+          label="Penerimaan perconto"
           value={!jobNeedsSampleAnswer(job.kategori_job) ? "Tidak ditanyakan untuk kategori ini" : job.ada_sampel == null ? "Belum dijawab" : job.ada_sampel ? (sampleReceived(job) ? `Diterima · ${job.perconto_list?.length ?? 1} perconto` : "Belum diterima") : "Tidak memakai sampel"}
         />
         <Info label="Penugasan Analis" value={expectedOutput !== "LHU" ? "Tidak diperlukan untuk keluaran ini" : `${tasks.filter((task) => task.status !== "DITARIK").length} aktif · ${tasks.filter((task) => task.status === "DISETUJUI_LAB").length} disetujui${tasks.some((task) => task.status === "DITARIK") ? ` · ${tasks.filter((task) => task.status === "DITARIK").length} ditarik` : ""}`} />

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, ArrowUpRight, BriefcaseBusiness, LoaderCircle, RefreshCw, Wallet } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, BriefcaseBusiness, FlaskConical, LoaderCircle, RefreshCw, Wallet } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -72,6 +72,7 @@ export default function RetailContractWorkDetailPage({ contractId }: { contractI
       <Link href="/dashboard/retail/pembagian-pekerjaan" className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"><ArrowLeft size={16} /> Kembali ke daftar Pembagian Job</Link>
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" onClick={() => void load()} disabled={loading}><RefreshCw size={15} className={loading ? "animate-spin" : ""} /> Muat ulang</Button>
+        <Link href="/dashboard/pengujian/distribusi"><Button variant="outline"><FlaskConical size={15} /> Alur pelaksanaan teknis</Button></Link>
         {job?.id && <Link href={`/dashboard/retail/${job.id}`}><Button variant="outline">Buka order Retail <ArrowUpRight size={15} /></Button></Link>}
       </div>
     </div>
