@@ -70,7 +70,7 @@ const sections: SidebarSection[] = [
         title: "Retail",
         items: [
           { href: "/dashboard/retail", label: "Order Retail", icon: ClipboardCheck, roles: ["superadmin", "pilt_cs", "pilt_manager_operasional", "pilt_pemtek", "pilt_kasir", "ketua_kelompok", "laboratorium", "analis", "pju_admin", "koordinator", "subkoor", "keu_penguji", "keu_billing", "keu_bendahara_pendapatan", "keu_subkoor", "keu_kasubag", "kepala_bagian_umum"] },
-          { href: "/dashboard/retail/pembagian-pekerjaan", label: "Pembagian Pekerjaan", icon: ClipboardList, roles: ["superadmin", "koordinator", "subkoor", "pilt_cs", "pju_admin", "ro_verifikator_teknis", "kepala_bagian_umum", "pimpinan"] },
+          { href: "/dashboard/retail/pembagian-pekerjaan", label: "Pembagian Job", icon: ClipboardList, roles: ["superadmin", "koordinator", "subkoor", "pilt_cs", "pju_admin", "ro_verifikator_teknis", "kepala_bagian_umum", "pimpinan"] },
           { href: "/dashboard/retail/validasi-kjl", label: "Validasi KJL", icon: ClipboardCheck, roles: ["superadmin", "ketua_kelompok"] },
           { href: "/dashboard/retail/validasi-ro", label: "Validasi RO Retail", icon: ClipboardCheck, roles: ["superadmin", "ro_verifikator_teknis", "kepala_bagian_umum", "pimpinan"] },
           { href: "/dashboard/retail/pembayaran", label: "Pembayaran di Muka", icon: HandCoins, roles: ["superadmin", "pilt_kasir"] },

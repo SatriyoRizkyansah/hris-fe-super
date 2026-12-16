@@ -277,7 +277,7 @@ export default function RetailClientPage() {
       },
     },
     { label: "Lihat order diuji", onClick: () => showRetailQueue("PENGUJIAN") },
-    ...(canOpenRoPlan ? [{ label: "Pembagian pekerjaan", onClick: () => window.location.assign("/dashboard/retail/pembagian-pekerjaan") }] : []),
+    ...(canOpenRoPlan ? [{ label: "Pembagian Job", onClick: () => window.location.assign("/dashboard/retail/pembagian-pekerjaan") }] : []),
     { label: "Lihat siap ditagih", onClick: () => showRetailQueue("SIAP_DITAGIH") },
     { label: "Lihat tagihan", onClick: () => showRetailQueue("INVOICE_DITERBITKAN", "DITERBITKAN") },
     { label: "Lihat tagihan lunas", onClick: () => showRetailQueue("__all", "LUNAS") },
@@ -363,7 +363,7 @@ export default function RetailClientPage() {
       </div>
       <div className="flex flex-wrap gap-2">
         <Link href="/dashboard/kontrak"><Button variant="outline"><FileText size={16} /> Kontrak</Button></Link>
-        {canOpenRoPlan && <Link href="/dashboard/retail/pembagian-pekerjaan"><Button variant="outline"><ClipboardList size={16} /> Pembagian pekerjaan</Button></Link>}
+        {canOpenRoPlan && <Link href="/dashboard/retail/pembagian-pekerjaan"><Button variant="outline"><ClipboardList size={16} /> Pembagian Job</Button></Link>}
         {canManageTariffs && <Button variant="outline" render={<Link href="/dashboard/katalog-analisis" />}><Settings2 size={16} /> Katalog & Tarif</Button>}
         {canCreateOrder && <Button onClick={openOrderForm}><Plus size={16} /> Inisiasi Order</Button>}
       </div>

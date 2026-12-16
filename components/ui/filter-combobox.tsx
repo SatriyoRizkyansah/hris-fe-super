@@ -86,7 +86,7 @@ export function FilterCombobox({ options, value, onValueChange, label, invalid =
                 <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
                 <Combobox.Input
                   aria-label={`Cari opsi ${label.toLocaleLowerCase("id-ID")}`}
-                  placeholder="Search..."
+                  placeholder="Cari..."
                   className="h-full min-w-0 flex-1 border-0 bg-transparent p-0 text-sm text-foreground outline-none ring-0 focus:border-0 focus:outline-none focus:ring-0 focus-visible:outline-none focus-visible:ring-0 placeholder:text-muted-foreground"
                 />
               </div>

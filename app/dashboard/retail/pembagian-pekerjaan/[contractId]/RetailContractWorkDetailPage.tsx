@@ -69,7 +69,7 @@ export default function RetailContractWorkDetailPage({ contractId }: { contractI
 
   return <section className="hris-page space-y-5">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <Link href="/dashboard/retail/pembagian-pekerjaan" className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"><ArrowLeft size={16} /> Kembali ke daftar pembagian pekerjaan</Link>
+      <Link href="/dashboard/retail/pembagian-pekerjaan" className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"><ArrowLeft size={16} /> Kembali ke daftar Pembagian Job</Link>
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" onClick={() => void load()} disabled={loading}><RefreshCw size={15} className={loading ? "animate-spin" : ""} /> Muat ulang</Button>
         {job?.id && <Link href={`/dashboard/retail/${job.id}`}><Button variant="outline">Buka order Retail <ArrowUpRight size={15} /></Button></Link>}
@@ -83,8 +83,8 @@ export default function RetailContractWorkDetailPage({ contractId }: { contractI
         <div className="flex min-w-0 items-start gap-3">
           <span className="mt-1 flex size-11 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-700"><BriefcaseBusiness size={20} /></span>
           <div className="min-w-0">
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">Retail · Pembagian pekerjaan</p>
-            <h1 className="mt-1 text-2xl font-bold">{contract.nama_kontrak ?? job.nama_pekerjaan ?? "Rincian pembagian pekerjaan"}</h1>
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">Retail · Pembagian Job</p>
+            <h1 className="mt-1 text-2xl font-bold">{contract.nama_kontrak ?? job.nama_pekerjaan ?? "Rincian Pembagian Job"}</h1>
             <p className="mt-1 text-sm text-muted-foreground">{contract.id_kontrak} · {contract.nomor_kontrak ?? "Nomor kontrak belum dicatat"} · {contract.nama_pelanggan_snapshot ?? job.nama_pelanggan ?? "Klien belum dicatat"}</p>
           </div>
         </div>

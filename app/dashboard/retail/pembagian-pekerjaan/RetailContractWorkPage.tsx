@@ -125,7 +125,7 @@ export default function RetailContractWorkPage() {
       key: "actions",
       header: "AKSI",
       className: "min-w-[10rem]",
-      render: (row: Row) => <Button size="sm" variant="outline" disabled={!row.retail_job?.id} render={<Link href={`/dashboard/retail/pembagian-pekerjaan/${encodeURIComponent(String(row.id))}`} />}><Split size={14} /> {row.status_pembagian === "HABIS_DIBAGI" || !["superadmin", "koordinator", "subkoor"].includes(role) ? "Lihat pekerjaan" : "Bagi pekerjaan"}</Button>,
+      render: (row: Row) => <Button size="sm" variant="outline" disabled={!row.retail_job?.id} render={<Link href={`/dashboard/retail/pembagian-pekerjaan/${encodeURIComponent(String(row.id))}`} />}><Split size={14} /> {row.status_pembagian === "HABIS_DIBAGI" || !["superadmin", "koordinator", "subkoor"].includes(role) ? "Lihat Job" : "Bagi Job"}</Button>,
     },
   ];
 
@@ -134,7 +134,7 @@ export default function RetailContractWorkPage() {
 
   return <section className="hris-page space-y-6">
     <header className="flex flex-wrap items-center justify-between gap-4 !p-6 sm:!p-7">
-      <div className="flex min-w-0 items-start gap-3"><span className="mt-1 flex size-11 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-700"><BriefcaseBusiness size={20} /></span><div><p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">Retail · Pembagian pekerjaan</p><h1 className="mt-1 text-2xl font-bold">Bagi nilai kontrak ke beberapa Job</h1><p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted-foreground">Pilih kontrak sebagai acuan. Buat beberapa Job di bawah kontrak itu, tetapkan nama dan DPM pelaksana, lalu bagi nilai kontrak sampai tepat habis. Rencana RO/MAK disusun per Job.</p></div></div>
+      <div className="flex min-w-0 items-start gap-3"><span className="mt-1 flex size-11 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-700"><BriefcaseBusiness size={20} /></span><div><p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">Retail · Pembagian Job</p><h1 className="mt-1 text-2xl font-bold">Pembagian Job Retail</h1><p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted-foreground">Pilih kontrak sebagai acuan. Buat beberapa Job di bawah kontrak itu, tetapkan nama dan DPM pelaksana, lalu bagi nilai kontrak sampai tepat habis. Rencana RO/MAK disusun per Job.</p></div></div>
       <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => void load()} disabled={loading}><RefreshCw size={15} className={loading ? "animate-spin" : ""} /> Muat ulang</Button><Link href="/dashboard/retail"><Button variant="outline"><ArrowUpRight size={15} /> Order Retail</Button></Link></div>
     </header>
 

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Check, ChevronRight, CircleDollarSign, Clock3, LoaderCircle, Plus, Save, Send, Trash2, Undo2 } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/Button";
+import { FilterCombobox } from "@/components/ui/filter-combobox";
 import { MoneyInput } from "@/components/ui/money-input";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { apiErrorMessage, requestHrisApi } from "@/lib/hris/api";
@@ -48,6 +49,9 @@ function rows(value: unknown): Row[] {
   if (Array.isArray(current.list)) return current.list;
   return [];
 }
+function allocationsForPlan(plan: Row): Row[] {
+  return Array.isArray(plan.alokasi_dpm_list) ? plan.alokasi_dpm_list as Row[] : [];
+}
 function rupiah(value: string | number) { return formatRupiah(Number(value) || 0); }
 function isoDate(value: unknown) { return value ? String(value).slice(0, 10) : ""; }
 
@@ -69,10 +73,12 @@ function draftFrom(plan: Row, job: Row): DpmDraft[] {
   return [{ ...emptyDpm(owner), nama_job: String(job.nama_pekerjaan ?? "Pekerjaan Retail"), nilai_alokasi: String(plan.nilai_kontrak ?? plan.nilai_job ?? ""), work_items: lines.map((line) => ({ retail_job_item_id: String(line.id), perconto_id: sampleIdFor(line) })) }];
 }
 
-export function RetailRoPlanWorkflow({ jobId, jobStatus, contractId, role, onChanged }: { jobId: string; jobStatus: string; contractId?: string; role: string; onChanged: () => void }) {
+export function RetailRoPlanWorkflow({ jobId, jobStatus, contractId, role, onChanged, validationMode = false }: { jobId: string; jobStatus: string; contractId?: string; role: string; onChanged: () => void; validationMode?: boolean }) {
   const [plan, setPlan] = useState<Row>({});
   const [draft, setDraft] = useState<DpmDraft[]>([]);
   const [roDrafts, setRoDrafts] = useState<Record<string, RoDraft[]>>({});
+  const [distributionEditing, setDistributionEditing] = useState(false);
+  const [roEditing, setRoEditing] = useState<Record<string, boolean>>({});
   const [dpms, setDpms] = useState<Row[]>([]);
   const [maks, setMaks] = useState<Row[]>([]);
   const [busyKey, setBusyKey] = useState("");
@@ -94,6 +100,11 @@ export function RetailRoPlanWorkflow({ jobId, jobStatus, contractId, role, onCha
       setDraft(draftFrom(nextPlan, nextPlan));
       const allocations = Array.isArray(nextPlan.alokasi_dpm_list) ? nextPlan.alokasi_dpm_list as Row[] : [];
       setRoDrafts(Object.fromEntries(allocations.map((allocation) => [String(allocation.id), (Array.isArray(allocation.ro_list) ? allocation.ro_list as Row[] : []).map((ro) => ({ mak_id: String(ro.mak_id ?? ""), nilai_rencana: String(ro.nilai_rencana ?? "") })).concat((allocation.ro_list?.length ?? 0) ? [] : [emptyRo()])])));
+      setDistributionEditing(allocations.length === 0 || nextPlan.status_rencana_ro === "PERLU_PERBAIKAN");
+      setRoEditing(Object.fromEntries(allocations.map((allocation) => [
+        String(allocation.id),
+        !(Array.isArray(allocation.ro_list) && allocation.ro_list.length > 0) || nextPlan.status_rencana_ro === "PERLU_PERBAIKAN",
+      ])));
       if (["superadmin", "koordinator", "subkoor"].includes(role) && nextPlan.status_kjl === "DISETUJUI" && nextPlan.kontrak?.id) {
         const makResponse = await requestHrisApi("/api/master-mak");
         if (nextPlan.can_edit_distribution === true) {
@@ -115,12 +126,13 @@ export function RetailRoPlanWorkflow({ jobId, jobStatus, contractId, role, onCha
   const totalCost = useMemo(() => Object.values(roDrafts).flat().reduce((sum, ro) => sum + (Number(ro.nilai_rencana) || 0), 0), [roDrafts]);
   const status = String(plan.status_rencana_ro ?? "LEGACY");
   const distributionEditable = editor && plan.can_edit_distribution === true && ["BELUM_DIALOKASIKAN", "DRAFT", "PERLU_PERBAIKAN"].includes(status);
+  const hasSavedDistribution = Array.isArray(plan.alokasi_dpm_list) && plan.alokasi_dpm_list.length > 0;
   const dpmRoEditable = ["BELUM_DIALOKASIKAN", "DRAFT", "PERLU_PERBAIKAN"].includes(status);
   const stageIndex = stages.findIndex((stage) => stage.key === status);
   const requiredRole = stageIndex === 0 ? "ro_verifikator_teknis" : stageIndex === 1 ? "kepala_bagian_umum" : stageIndex === 2 ? "pimpinan" : "";
-  const canValidate = status === "MENUNGGU_VALIDASI_LAYANAN" && ["superadmin", "ro_verifikator_teknis"].includes(role)
+  const canValidate = validationMode && (status === "MENUNGGU_VALIDASI_LAYANAN" && ["superadmin", "ro_verifikator_teknis"].includes(role)
     || status === "MENUNGGU_VALIDASI_UMUM" && ["superadmin", "kepala_bagian_umum"].includes(role)
-    || status === "MENUNGGU_VALIDASI_PIMPINAN" && ["superadmin", "pimpinan"].includes(role);
+    || status === "MENUNGGU_VALIDASI_PIMPINAN" && ["superadmin", "pimpinan"].includes(role));
   const stagePath = stageIndex === 0 ? "validasi-layanan" : stageIndex === 1 ? "validasi-umum" : "validasi-pimpinan";
   const completedStageIndex = status === "DISETUJUI" ? 3 : stageIndex;
   const lines: Row[] = Array.isArray(plan.rincian_layanan) ? plan.rincian_layanan as Row[] : [];
@@ -190,7 +202,7 @@ export function RetailRoPlanWorkflow({ jobId, jobStatus, contractId, role, onCha
   async function startLegacyPlan() {
     setBusyKey("start"); setError("");
     try { await requestHrisApi(`/api/retail/jobs/${encodeURIComponent(jobId)}/rencana-ro/mulai`, { method: "POST" }); await load(); onChanged(); }
-    catch (cause) { setError(apiErrorMessage(cause, "Pembagian pekerjaan belum dapat dimulai.")); }
+    catch (cause) { setError(apiErrorMessage(cause, "Pembagian Job belum dapat dimulai.")); }
     finally { setBusyKey(""); }
   }
   async function review(approved: boolean) {
@@ -210,7 +222,7 @@ export function RetailRoPlanWorkflow({ jobId, jobStatus, contractId, role, onCha
 
   return <section className="overflow-hidden rounded-2xl border bg-background shadow-sm">
     <div className="flex flex-wrap items-start justify-between gap-3 border-b bg-slate-50/80 px-5 py-4 sm:px-6">
-      <div><p className="text-xs font-semibold uppercase tracking-wide text-sky-800">Pembagian pekerjaan Retail</p><h2 className="mt-1 font-semibold">Job teknis dan RO tiap DPM</h2><p className="mt-1 max-w-3xl text-sm text-muted-foreground">Pilih analisis/pengujian untuk tiap Job dan DPM. DPM pemilik Job menyusun RO/MAK serta pagunya sendiri. Nilai pekerjaan dibagi habis dari kontrak; pagu RO dicatat terpisah.</p></div>
+      <div><p className="text-xs font-semibold uppercase tracking-wide text-sky-800">Pembagian Job Retail</p><h2 className="mt-1 font-semibold">Job teknis dan RO tiap DPM</h2><p className="mt-1 max-w-3xl text-sm text-muted-foreground">Pilih analisis/pengujian untuk tiap Job dan DPM. DPM pemilik Job menyusun RO/MAK serta pagunya sendiri. Nilai pekerjaan dibagi habis dari kontrak; pagu RO dicatat terpisah.</p></div>
       <StatusBadge status={status === "DISETUJUI" ? "ok" : status.startsWith("MENUNGGU") || status === "DRAFT" ? "warn" : status === "DITOLAK" ? "danger" : "neutral"}>{statusNames[status] ?? statusNames.LEGACY}</StatusBadge>
     </div>
     <div className="space-y-5 p-5 sm:p-6">
@@ -222,7 +234,7 @@ export function RetailRoPlanWorkflow({ jobId, jobStatus, contractId, role, onCha
           <div className="rounded-xl border bg-emerald-50/70 p-3"><p className="text-xs text-emerald-800">Margin indikatif</p><p className="mt-1 font-semibold tabular-nums text-emerald-900">{rupiah(plan.margin_indikatif ?? (Number(plan.total_alokasi_job ?? allocated) - Number(plan.total_biaya_ro ?? costByAlloc)))}</p></div>
         </div>
 
-        <nav aria-label="Langkah pembagian pekerjaan dan RO" className="grid gap-2 rounded-xl border bg-slate-50/70 p-2 md:grid-cols-3">
+        <nav aria-label="Langkah pembagian Job dan RO" className="grid gap-2 rounded-xl border bg-slate-50/70 p-2 md:grid-cols-3">
           <a href="#retail-job-distribution" className="flex min-w-0 items-start gap-3 rounded-lg bg-background p-3 transition-colors hover:bg-sky-50/60">
             <span className={`flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${allocations.length ? "bg-emerald-100 text-emerald-800" : "bg-sky-100 text-sky-800"}`}>{allocations.length ? <Check size={15} /> : "1"}</span>
             <span className="min-w-0"><span className="block text-sm font-semibold">Bagi dan simpan Job</span><span className="mt-0.5 block text-xs text-muted-foreground">Tetapkan analisis, nilai, dan DPM.</span></span>
@@ -248,7 +260,27 @@ export function RetailRoPlanWorkflow({ jobId, jobStatus, contractId, role, onCha
         </ol>
         {plan.catatan_rencana_ro && <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">Catatan pemeriksaan: {String(plan.catatan_rencana_ro)}</p>}
 
-        {distributionEditable && <div id="retail-job-distribution" className="scroll-mt-24 space-y-4 rounded-xl border p-4 sm:p-5">
+        {hasSavedDistribution && !distributionEditing && <div id="retail-job-distribution" className="scroll-mt-24 space-y-4 rounded-xl border p-4 sm:p-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div><h3 className="font-semibold">1. Pembagian Job tersimpan</h3><p className="mt-1 text-sm text-muted-foreground">Rincian pekerjaan, DPM penanggung jawab, dan nilai alokasi yang sudah ditetapkan.</p></div>
+            {distributionEditable && <Button type="button" size="sm" variant="outline" onClick={() => { setError(""); setDistributionEditing(true); }}><Save size={14} /> Ubah pembagian Job</Button>}
+          </div>
+          <div className="divide-y overflow-hidden rounded-lg border">
+            {allocationsForPlan(plan).map((allocation, index) => {
+              const assignedLines: Row[] = Array.isArray(allocation.rincian_layanan) ? allocation.rincian_layanan as Row[] : [];
+              return <article key={String(allocation.id ?? index)} className="grid gap-3 p-3 sm:grid-cols-[minmax(0,1.6fr)_minmax(9rem,0.75fr)_minmax(9rem,0.65fr)] sm:items-start sm:p-4">
+                <div className="min-w-0"><p className="text-sm font-semibold">{allocation.nomor_job ?? `Job ${index + 1}`} · {allocation.nama_job || "Nama Job belum diisi"}</p><p className="mt-1 text-xs text-muted-foreground">{allocation.unit_kerja?.kode_dpm ?? allocation.unit_kerja?.kode_unit} · {allocation.unit_kerja?.nama_unit ?? "DPM belum ditentukan"}</p>
+                  <ul className="mt-2 space-y-1 text-xs text-muted-foreground">{assignedLines.map((line) => <li key={String(line.id)} className="break-words">{line.nama_layanan}{line.parameter_uji ? ` · ${line.parameter_uji}` : ""}{line.perconto?.nomor_perconto ? ` · Perconto ${line.perconto.nomor_perconto}` : line.id_sampel ? ` · Sampel ${line.id_sampel}` : ""}</li>)}</ul>
+                </div>
+                <div><p className="text-xs text-muted-foreground">Nilai alokasi Job</p><p className="mt-1 text-sm font-semibold tabular-nums">{rupiah(allocation.nilai_alokasi)}</p></div>
+                <div><p className="text-xs text-muted-foreground">Periode</p><p className="mt-1 text-sm">{allocation.tanggal_mulai ? new Date(String(allocation.tanggal_mulai)).toLocaleDateString("id-ID") : "Belum ditentukan"} – {allocation.tanggal_selesai ? new Date(String(allocation.tanggal_selesai)).toLocaleDateString("id-ID") : "Belum ditentukan"}</p></div>
+              </article>;
+            })}
+          </div>
+          {!distributionEditable && <p className="text-xs text-muted-foreground">Pembagian dikunci setelah RO mulai dikirim atau masuk tahap validasi.</p>}
+        </div>}
+
+        {distributionEditable && distributionEditing && <div id="retail-job-distribution" className="scroll-mt-24 space-y-4 rounded-xl border p-4 sm:p-5">
           <div><h3 className="font-semibold">1. Bagi analisis dan nilai pekerjaan</h3><p className="mt-1 text-sm text-muted-foreground">Setiap rincian KJL dipilih untuk satu Job. Perconto induk tetap dicatat satu kali; kaitkan sampel yang sudah diterima jika tersedia.</p></div>
           {currentKjlStatus !== "DISETUJUI" && <Alert><AlertDescription>KJL harus disetujui Ketua Kelompok sebelum pembagian Job dapat dibuat.</AlertDescription></Alert>}
           {currentKjlStatus === "DISETUJUI" && !contractRecorded && <Alert><AlertDescription>Catat kontrak Retail lebih dahulu. Setelah itu nilai kontrak dapat dibagi ke beberapa Job.</AlertDescription></Alert>}
@@ -260,9 +292,9 @@ export function RetailRoPlanWorkflow({ jobId, jobStatus, contractId, role, onCha
                 <div className="flex items-center justify-between gap-2"><h4 className="font-semibold">Job {index + 1}</h4><Button type="button" size="sm" variant="ghost" disabled={draft.length === 1} onClick={() => setDraft((current) => current.filter((_, rowIndex) => rowIndex !== index))}><Trash2 size={14} /> Hapus Job</Button></div>
                 <div className="grid min-w-0 grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
                   <label className="grid min-w-0 gap-1.5 text-sm">Nama Job *<input className="h-10 w-full min-w-0 rounded-md border bg-background px-3" maxLength={200} value={item.nama_job} onChange={(event) => updateDpm(index, { nama_job: event.target.value })} placeholder="Nama pekerjaan" /></label>
-                  <label className="grid min-w-0 gap-1.5 text-sm">DPM pelaksana *<select className="h-10 w-full min-w-0 max-w-full rounded-md border bg-background px-3" value={item.unit_kerja_id} onChange={(event) => updateDpm(index, { unit_kerja_id: event.target.value })}><option value="">Pilih DPM</option>{dpms.map((unit) => <option key={String(unit.id)} value={String(unit.id)}>{unit.kode_dpm ?? unit.kode_unit} · {unit.nama_unit}</option>)}</select></label>
+                  <label className="grid min-w-0 gap-1.5 text-sm">DPM pelaksana *<FilterCombobox options={dpms.map((unit) => ({ value: String(unit.id), label: String(unit.nama_unit ?? "Unit kerja"), badges: [String(unit.kode_dpm ?? unit.kode_unit ?? "DPM")] }))} value={item.unit_kerja_id} onValueChange={(value) => updateDpm(index, { unit_kerja_id: value })} label={dpms.length ? "Pilih DPM" : "DPM belum tersedia"} invalid={!item.unit_kerja_id} disabled={!dpms.length} /></label>
                   <label className="grid min-w-0 gap-1.5 text-sm">Alokasi nilai pekerjaan *<MoneyInput className="w-full min-w-0" value={item.nilai_alokasi} onValueChange={(value) => updateDpm(index, { nilai_alokasi: value })} placeholder="0" /></label>
-                  <label className="grid min-w-0 gap-1.5 text-sm">Program<select className="h-10 w-full min-w-0 rounded-md border bg-background px-3" value={item.program} onChange={(event) => updateDpm(index, { program: event.target.value })}><option value="BU">BU</option></select></label>
+                  <label className="grid min-w-0 gap-1.5 text-sm">Program<div className="flex h-10 items-center rounded-md border bg-muted/30 px-3 text-sm text-muted-foreground">{item.program || "BU"}</div></label>
                   <label className="grid min-w-0 gap-1.5 text-sm">Tanggal mulai<input type="date" className="h-10 w-full min-w-0 rounded-md border bg-background px-3" value={item.tanggal_mulai} onChange={(event) => updateDpm(index, { tanggal_mulai: event.target.value })} /></label>
                   <label className="grid min-w-0 gap-1.5 text-sm">Tanggal selesai<input type="date" className="h-10 w-full min-w-0 rounded-md border bg-background px-3" value={item.tanggal_selesai} onChange={(event) => updateDpm(index, { tanggal_selesai: event.target.value })} /></label>
                 </div>
@@ -273,7 +305,7 @@ export function RetailRoPlanWorkflow({ jobId, jobStatus, contractId, role, onCha
                     const selection = item.work_items.find((entry) => entry.retail_job_item_id === id);
                     return <div key={id} className={`grid min-w-0 grid-cols-1 gap-3 p-3 md:grid-cols-[minmax(0,1fr)_minmax(0,0.85fr)] md:items-center ${disabled ? "bg-slate-50 opacity-60" : ""}`}>
                       <label className="flex min-w-0 items-start gap-2 text-sm"><input type="checkbox" className="mt-1 shrink-0" checked={selected} disabled={disabled} onChange={(event) => updateWorkItem(index, id, event.target.checked)} /><span className="min-w-0 break-words"><span className="block font-medium">{line.nama_layanan}</span><span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">{[line.parameter_uji, line.metode_uji, `${line.jumlah ?? 1} ${line.satuan ?? "sampel"}`, line.id_sampel ? `ID sampel: ${line.id_sampel}` : "Sampel belum ditentukan"].filter(Boolean).join(" · ")}</span>{disabled && <span className="mt-1 block text-xs text-sky-700">Sudah dialokasikan ke Job lain</span>}</span></label>
-                      {selected && <label className="grid min-w-0 gap-1.5 text-xs text-muted-foreground">Perconto diterima untuk analisis ini<select className="h-10 w-full min-w-0 rounded-md border bg-background px-3 text-sm text-foreground" value={selection?.perconto_id ?? ""} onChange={(event) => updateItemSample(index, id, event.target.value)}><option value="">Belum dipetakan / belum diterima</option>{samples.map((sample) => <option key={String(sample.id)} value={String(sample.id)}>{sample.nomor_perconto} · {sample.sifat_perconto} ({sample.jumlah} {sample.satuan})</option>)}</select></label>}
+                      {selected && <label className="grid min-w-0 gap-1.5 text-xs text-muted-foreground">Perconto diterima untuk analisis ini<FilterCombobox options={[{ value: "", label: "Belum dipetakan / belum diterima" }, ...samples.map((sample) => ({ value: String(sample.id), label: `${sample.nomor_perconto} · ${sample.sifat_perconto}`, badges: [`${sample.jumlah} ${sample.satuan}`] }))]} value={selection?.perconto_id ?? ""} onValueChange={(value) => updateItemSample(index, id, value)} label="Pilih perconto" /></label>}
                     </div>;
                   })}</div> : <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">KJL ini belum memiliki rincian analisis/pengujian untuk dibagi.</p>}
                 </div>
@@ -283,7 +315,7 @@ export function RetailRoPlanWorkflow({ jobId, jobStatus, contractId, role, onCha
             <div className={`grid gap-2 rounded-xl border p-3 text-sm sm:grid-cols-3 ${valueComplete && analysesComplete ? "border-emerald-200 bg-emerald-50/50" : "border-amber-200 bg-amber-50/70"}`}>
               <p>Nilai kontrak <strong className="tabular-nums">{rupiah(totalJob)}</strong></p><p>Nilai Job dibagi <strong className="tabular-nums">{rupiah(allocated)}</strong></p><p>Analisis dialokasikan <strong>{assignedCount}/{lines.length}</strong></p>
             </div>
-            <div className="flex flex-wrap items-center justify-between gap-3"><p className="max-w-2xl text-xs text-muted-foreground">Simpan pembagian dahulu. Setelah itu setiap DPM akan mengisi MAK dan pagu RO untuk Job yang ditugaskan kepadanya.</p><Button type="button" disabled={busyKey === "distribution" || !valueComplete || assignedIds.length !== assignedCount} onClick={() => void saveDistribution()}>{busyKey === "distribution" ? <LoaderCircle size={15} className="animate-spin" /> : <Save size={15} />} Simpan pembagian Job</Button></div>
+            <div className="flex flex-wrap items-center justify-between gap-3"><p className="max-w-2xl text-xs text-muted-foreground">Simpan pembagian dahulu. Setelah itu setiap DPM akan mengisi MAK dan pagu RO untuk Job yang ditugaskan kepadanya.</p><div className="flex gap-2">{hasSavedDistribution && <Button type="button" variant="outline" disabled={busyKey === "distribution"} onClick={() => { setDraft(draftFrom(plan, plan)); setDistributionEditing(false); setError(""); }}>Batal</Button>}<Button type="button" disabled={busyKey === "distribution" || !valueComplete || assignedIds.length !== assignedCount} onClick={() => void saveDistribution()}>{busyKey === "distribution" ? <LoaderCircle size={15} className="animate-spin" /> : <Save size={15} />} {hasSavedDistribution ? "Simpan perubahan" : "Simpan pembagian Job"}</Button></div></div>
           </>}
         </div>}
 
@@ -299,19 +331,31 @@ export function RetailRoPlanWorkflow({ jobId, jobStatus, contractId, role, onCha
             const localRos = roDrafts[allocationId] ?? (roList.length ? roList.map((ro) => ({ mak_id: String(ro.mak_id ?? ""), nilai_rencana: String(ro.nilai_rencana ?? "") })) : [emptyRo()]);
             const canEditRo = allocation.can_manage_ro === true && dpmRoEditable && status !== "LEGACY";
             const submitted = Boolean(allocation.ro_diajukan_pada);
+            const isRoEditing = roEditing[allocationId] ?? roList.length === 0;
+            const showRoEditor = canEditRo && isRoEditing;
+            const allocationValue = Number(allocation.nilai_alokasi ?? 0);
+            const localRoTotal = localRos.reduce((sum, ro) => sum + Number(ro.nilai_rencana || 0), 0);
+            const totalAllocationRo = roList.reduce((sum, ro) => sum + Number(ro.nilai_rencana ?? 0), 0);
+            const currentRoTotal = showRoEditor ? localRoTotal : totalAllocationRo;
+            const marginPercent = allocationValue > 0 ? ((allocationValue - currentRoTotal) / allocationValue) * 100 : null;
             return <div key={allocationId} className="min-w-0 space-y-3 rounded-xl border p-4">
               <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs text-muted-foreground">{allocation.nomor_job} · {allocation.program ?? "BU"}</p><h4 className="font-semibold">{allocation.nama_job}</h4><p className="mt-1 text-sm text-muted-foreground">{allocation.unit_kerja?.kode_dpm ?? allocation.unit_kerja?.kode_unit} · {allocation.unit_kerja?.nama_unit} · Nilai pekerjaan {rupiah(allocation.nilai_alokasi)}</p></div><StatusBadge status={submitted ? "ok" : roList.length ? "warn" : "neutral"}>{submitted ? `RO dikirim${allocation.ro_diajukan_oleh?.nama ? ` · ${allocation.ro_diajukan_oleh.nama}` : ""}` : roList.length ? "Draft RO DPM" : "RO belum diisi"}</StatusBadge></div>
               <div className="rounded-lg bg-slate-50 px-3 py-2"><p className="text-xs font-semibold text-slate-700">Lingkup yang ditugaskan</p>{linesForJob.length ? <ul className="mt-1 space-y-1 text-sm">{linesForJob.map((line) => <li key={String(line.id)}>{line.nama_layanan}{line.parameter_uji ? ` · ${line.parameter_uji}` : ""}{line.perconto ? ` · Perconto ${line.perconto.nomor_perconto}` : line.id_sampel ? ` · ID sampel ${line.id_sampel}` : " · Perconto belum dipetakan"}</li>)}</ul> : <p className="mt-1 text-sm text-muted-foreground">Belum ada analisis/pengujian yang ditugaskan.</p>}</div>
-              {canEditRo ? <div className="space-y-3 rounded-lg border border-sky-100 bg-sky-50/30 p-3">
-                <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-semibold">Isi rencana RO untuk Job ini</p><Button type="button" size="sm" variant="outline" onClick={() => setRoDrafts((current) => ({ ...current, [allocationId]: [...localRos, emptyRo()] }))}><Plus size={14} /> Tambah MAK/RO</Button></div>
+              {showRoEditor ? <div className="space-y-3 rounded-lg border border-sky-100 bg-sky-50/30 p-3 sm:p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="text-sm font-semibold">Rencana RO untuk Job ini</p><p className="mt-0.5 text-xs text-muted-foreground">Pilih MAK dan isi pagu untuk setiap RO, seperti pengisian RO pada Proyek.</p></div><div className="flex gap-2">{roList.length > 0 && <Button type="button" size="sm" variant="outline" onClick={() => { setRoDrafts((current) => ({ ...current, [allocationId]: roList.map((ro) => ({ mak_id: String(ro.mak_id ?? ""), nilai_rencana: String(ro.nilai_rencana ?? "") })) })); setRoEditing((current) => ({ ...current, [allocationId]: false })); }}>Batal</Button>}<Button type="button" size="sm" variant="outline" onClick={() => setRoDrafts((current) => ({ ...current, [allocationId]: [...localRos, emptyRo()] }))}><Plus size={14} /> Tambah RO</Button></div></div>
                 {localRos.map((ro, index) => <div key={`${allocationId}-ro-${index}`} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(10rem,0.65fr)_auto]">
-                  <label className="grid gap-1 text-sm">MAK<select className="h-10 rounded-md border bg-background px-3" value={ro.mak_id} onChange={(event) => updateRo(allocationId, index, { mak_id: event.target.value })}><option value="">Pilih MAK</option>{maks.map((mak) => <option key={String(mak.id)} value={String(mak.id)}>{mak.kode_mak} · {mak.nama_mak}</option>)}</select></label>
-                  <label className="grid gap-1 text-sm">Pagu RO<MoneyInput value={ro.nilai_rencana} onValueChange={(value) => updateRo(allocationId, index, { nilai_rencana: value })} placeholder="0" /></label>
+                  <label className="grid min-w-0 gap-1.5 text-sm"><span className={!ro.mak_id ? "text-rose-800" : undefined}>MAK *</span><FilterCombobox options={maks.map((mak) => ({ value: String(mak.id), label: String(mak.nama_mak ?? "MAK"), badges: [String(mak.kode_mak ?? "")] }))} value={ro.mak_id} onValueChange={(value) => updateRo(allocationId, index, { mak_id: value })} label={maks.length ? "Pilih MAK" : "MAK belum tersedia"} invalid={!ro.mak_id} disabled={!maks.length} /></label>
+                  <label className="grid min-w-0 gap-1.5 text-sm"><span className={!(Number(ro.nilai_rencana) > 0) ? "text-rose-800" : undefined}>Pagu RO *</span><MoneyInput className="w-full min-w-0" value={ro.nilai_rencana} onValueChange={(value) => updateRo(allocationId, index, { nilai_rencana: value })} placeholder="0" /></label>
                   <Button type="button" className="self-end" size="icon" variant="ghost" disabled={localRos.length === 1} aria-label="Hapus MAK" onClick={() => setRoDrafts((current) => ({ ...current, [allocationId]: localRos.filter((_, rowIndex) => rowIndex !== index) }))}><Trash2 size={15} /></Button>
                 </div>)}
-                <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-xs text-muted-foreground">Total pagu RO: <strong className="tabular-nums">{rupiah(localRos.reduce((sum, ro) => sum + Number(ro.nilai_rencana || 0), 0))}</strong> · Maksimal sesuai alokasi Job {rupiah(allocation.nilai_alokasi)}</p><div className="flex flex-wrap gap-2"><Button type="button" size="sm" variant="outline" disabled={busyKey === allocationId} onClick={() => void saveDpmRo(allocation, false)}><Save size={14} /> Simpan draft RO</Button><Button type="button" size="sm" disabled={busyKey === allocationId || submitted} onClick={() => void saveDpmRo(allocation, true)}>{busyKey === allocationId ? <LoaderCircle size={14} className="animate-spin" /> : <Send size={14} />} Simpan & kirim RO saya</Button></div></div>
+                <div className="grid gap-2 rounded-lg border bg-background p-3 sm:grid-cols-3"><div><p className="text-xs text-muted-foreground">Nilai alokasi Job</p><p className="mt-1 text-sm font-medium tabular-nums">{rupiah(allocationValue)}</p></div><div><p className="text-xs text-muted-foreground">Total pagu RO</p><p className="mt-1 text-sm font-medium tabular-nums">{rupiah(localRoTotal)}</p></div><div><p className="text-xs text-muted-foreground">Sisa margin indikatif</p><p className="mt-1 text-sm font-medium tabular-nums">{rupiah(allocationValue - localRoTotal)}</p></div></div>
+                {marginPercent !== null && marginPercent < 60 && <div role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">Margin indikatif {marginPercent.toFixed(1)}% dari nilai Job, di bawah 60%. Ini hanya peringatan; RO tetap dapat disimpan atau dikirim.</div>}
+                <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-xs text-muted-foreground">Total pagu RO tidak boleh melebihi nilai alokasi Job. Selisihnya menjadi margin indikatif.</p><div className="flex flex-wrap gap-2"><Button type="button" size="sm" variant="outline" disabled={busyKey === allocationId} onClick={() => void saveDpmRo(allocation, false)}>{busyKey === allocationId ? <LoaderCircle size={14} className="animate-spin" /> : <Save size={14} />} Simpan draft</Button><Button type="button" size="sm" disabled={busyKey === allocationId || submitted} onClick={() => void saveDpmRo(allocation, true)}>{busyKey === allocationId ? <LoaderCircle size={14} className="animate-spin" /> : <Send size={14} />} Simpan &amp; kirim RO</Button></div></div>
               </div> : <div className="space-y-2">
+                {canEditRo && roList.length > 0 && !submitted && <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-sm font-semibold">RO/MAK tersimpan</p><p className="mt-0.5 text-xs text-muted-foreground">Draft dapat diubah sebelum dikirim untuk validasi.</p></div><Button type="button" size="sm" variant="outline" onClick={() => { setError(""); setRoEditing((current) => ({ ...current, [allocationId]: true })); }}><Save size={14} /> Ubah RO/MAK</Button></div>}
                 {roList.length ? <div className="divide-y rounded-lg border">{roList.map((ro) => <div key={String(ro.id)} className="flex flex-wrap items-center justify-between gap-3 p-3 text-sm"><span>{ro.kode_ro} · {ro.mak?.kode_mak} {ro.mak?.nama_mak}</span><span className="font-medium tabular-nums">Pagu {rupiah(ro.nilai_rencana)}</span>{status === "DISETUJUI" && ro.status_ro === "AKTIF" && <Button size="sm" variant="outline" render={<Link href={`/dashboard/pengajuan-belanja?buat=1&ro_id=${encodeURIComponent(String(ro.id))}`} />}><CircleDollarSign size={14} /> Ajukan belanja</Button>}</div>)}</div> : <p className="rounded-lg border border-dashed px-3 py-4 text-sm text-muted-foreground">DPM ini belum mengisi RO.</p>}
+                {roList.length > 0 && <div className="grid gap-2 rounded-lg border bg-slate-50/70 p-3 sm:grid-cols-3"><div><p className="text-xs text-muted-foreground">Nilai alokasi Job</p><p className="mt-1 text-sm font-medium tabular-nums">{rupiah(allocationValue)}</p></div><div><p className="text-xs text-muted-foreground">Total pagu RO tersimpan</p><p className="mt-1 text-sm font-medium tabular-nums">{rupiah(totalAllocationRo)}</p></div><div><p className="text-xs text-muted-foreground">Margin indikatif</p><p className="mt-1 text-sm font-medium tabular-nums">{rupiah(allocationValue - totalAllocationRo)}</p></div></div>}
+                {!showRoEditor && marginPercent !== null && marginPercent < 60 && <div role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">Margin indikatif {marginPercent.toFixed(1)}% dari nilai Job, di bawah 60%. Ini hanya peringatan.</div>}
                 {submitted && <p className="text-xs text-emerald-800">Dikirim {new Date(String(allocation.ro_diajukan_pada)).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })}.</p>}
                 {!canEditRo && !submitted && <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-muted-foreground">RO diisi oleh DPM pemilik Job ini: <strong>{allocation.unit_kerja?.kode_dpm ?? allocation.unit_kerja?.kode_unit} · {allocation.unit_kerja?.nama_unit}</strong>. Gunakan akun DPM tersebut untuk mengisi RO/MAK.</p>}
               </div>}
@@ -331,7 +375,7 @@ export function RetailRoPlanWorkflow({ jobId, jobStatus, contractId, role, onCha
         {status === "LEGACY" && <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50/70 p-4">
           <div><p className="font-semibold text-amber-950">Pembagian analisis, Job, dan RO belum dimulai</p><p className="mt-1 text-sm text-amber-900">Pembagian tersedia setelah KJL disetujui dan kontrak dicatat. Job lama yang sudah mempunyai RO, belanja, atau invoice tidak dipindah otomatis agar histori anggaran tetap utuh.</p></div>
           {plan.legacy_plan_block_reason ? <p className="rounded-lg bg-white/70 px-3 py-2 text-sm text-amber-950">{String(plan.legacy_plan_block_reason)}</p> : null}
-          {editor && plan.can_start_rencana_ro === true && <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-xs text-amber-900">Nilai kontrak akan dibagi ke beberapa Job. Setiap DPM menyusun RO setelah pembagian disimpan.</p><Button type="button" disabled={busyKey === "start"} onClick={() => void startLegacyPlan()}>{busyKey === "start" ? <LoaderCircle size={15} className="animate-spin" /> : <CircleDollarSign size={15} />} Mulai pembagian pekerjaan</Button></div>}
+          {editor && plan.can_start_rencana_ro === true && <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-xs text-amber-900">Nilai kontrak akan dibagi ke beberapa Job. Setiap DPM menyusun RO setelah pembagian disimpan.</p><Button type="button" disabled={busyKey === "start"} onClick={() => void startLegacyPlan()}>{busyKey === "start" ? <LoaderCircle size={15} className="animate-spin" /> : <CircleDollarSign size={15} />} Mulai pembagian Job</Button></div>}
         </div>}
       </>}
       {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}

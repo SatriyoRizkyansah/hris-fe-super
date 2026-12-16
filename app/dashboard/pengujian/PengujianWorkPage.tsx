@@ -854,19 +854,33 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
   const tableColumns = [
     {
       key: "pekerjaan",
-      header: view === "sampel" ? "Proyek / order" : view === "analis" || view === "laboratorium" ? "Tugas Analis" : "Job",
-      render: (row: QueueTableRow) => (
-        <div className="min-w-52">
-          <p className="font-medium">{view === "sampel" ? row.job.parent_label || row.job.nama_proyek || row.job.nomor_job : row.task ? row.task.nama_tugas : `${row.job.nomor_job} · ${jobTitle(row.job)}`}</p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {view === "sampel"
-              ? `${row.job.nama_proyek ? `Proyek: ${row.job.nama_proyek} · ` : ""}${row.relatedJobs.length} Job terkait`
-              : row.task
-                ? `${row.job.nomor_job} · ${jobTitle(row.job)} · ${row.task.analis?.nama ?? "Analis"}`
-                : `${row.job.nama_proyek ? `Proyek: ${row.job.nama_proyek} · ` : ""}${sourceLabel(row.job)}${row.job.no_kontrak ? ` · Kontrak ${row.job.no_kontrak}` : ""}`}
-          </p>
-        </div>
-      ),
+      header: view === "sampel" ? "Kontrak / order" : view === "analis" || view === "laboratorium" ? "Tugas Analis" : "Job",
+      render: (row: QueueTableRow) => {
+        if (view !== "sampel") return (
+          <div className="min-w-52">
+            <p className="font-medium">{row.task ? row.task.nama_tugas : `${row.job.nomor_job} · ${jobTitle(row.job)}`}</p>
+            <p className="mt-1 text-xs text-muted-foreground">{row.task ? `${row.job.nomor_job} · ${jobTitle(row.job)} · ${row.task.analis?.nama ?? "Analis"}` : `${row.job.nama_proyek ? `Proyek: ${row.job.nama_proyek} · ` : ""}${sourceLabel(row.job)}${row.job.no_kontrak ? ` · Kontrak ${row.job.no_kontrak}` : ""}`}</p>
+          </div>
+        );
+        const contractNumber = row.job.no_kontrak || row.job.referensi_kontrak;
+        const heading = contractNumber
+          ? `Kontrak ${contractNumber}`
+          : row.job.sumber === "RETAIL"
+            ? "Kontrak belum tercatat"
+            : row.job.parent_label || row.job.nama_proyek || row.job.nomor_job;
+        const context = row.job.sumber === "PROYEK"
+          ? [`Proyek: ${row.job.nama_proyek || "Belum tercatat"}`, row.job.nomor_order_pilt ? `Order ${row.job.nomor_order_pilt}` : "", `${row.relatedJobs.length} Job terkait`].filter(Boolean).join(" · ")
+          : [`${row.job.nomor_job} · ${jobTitle(row.job)}`, `Klien: ${row.job.nama_pelanggan || "Belum tercatat"}`].join(" · ");
+        return (
+          <div className="min-w-52 space-y-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <p className="font-medium">{heading}</p>
+              {row.job.sumber === "RETAIL" && <span className="inline-flex rounded-full border border-violet-200 bg-violet-50 px-2 py-0.5 text-[10px] font-semibold leading-4 text-violet-800">Retail</span>}
+            </div>
+            <p className="text-xs text-muted-foreground">{context}</p>
+          </div>
+        );
+      },
     },
     {
       key: "unit",
@@ -916,7 +930,20 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
     {
       key: "status_job",
       header: "Status Job",
-      render: (row: QueueTableRow) => <StatusBadge status={row.status_job} />,
+      render: (row: QueueTableRow) => {
+        if (view !== "sampel") return <StatusBadge status={row.status_job} />;
+        const statusCounts = new Map<string, number>();
+        for (const job of row.relatedJobs.length ? row.relatedJobs : [row.job]) {
+          const status = String(job.status_pelaksanaan || "BELUM_DIMULAI");
+          statusCounts.set(status, (statusCounts.get(status) ?? 0) + 1);
+        }
+        return <div className="max-w-56 space-y-1.5">
+          <div className="flex flex-wrap gap-1.5">
+            {[...statusCounts].map(([status, count]) => <StatusBadge key={status} status={status} label={count > 1 ? `${statusLabel(status)} · ${count} Job` : statusLabel(status)} />)}
+          </div>
+          <p className="text-xs text-muted-foreground">{row.status_job}</p>
+        </div>;
+      },
     },
     {
       key: "diperbarui",

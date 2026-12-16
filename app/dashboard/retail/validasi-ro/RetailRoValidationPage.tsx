@@ -207,7 +207,7 @@ export default function RetailRoValidationPage() {
     </Modal>
 
     <Modal open={Boolean(validationTarget)} onClose={() => setValidationTarget(null)} title={`Validasi rencana RO · ${validationTarget?.nomor_job ?? ""}`} description="Pastikan pembagian Job, pemilik DPM, MAK dan pagu RO sesuai sebelum keputusan disimpan." size="full" bodyClassName="space-y-4" contentClassName="max-w-[min(96vw,90rem)]">
-      {validationTarget ? <RetailRoPlanWorkflow jobId={String(validationTarget.id)} jobStatus={String(validationTarget.status_validasi_teknis ?? "")} contractId={validationTarget.kontrak?.id} role={role} onChanged={() => { setValidationTarget(null); void load(); }} /> : null}
+      {validationTarget ? <RetailRoPlanWorkflow jobId={String(validationTarget.id)} jobStatus={String(validationTarget.status_validasi_teknis ?? "")} contractId={validationTarget.kontrak?.id} role={role} validationMode onChanged={() => { setValidationTarget(null); void load(); }} /> : null}
     </Modal>
   </main>;
 }
