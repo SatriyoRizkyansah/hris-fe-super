@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Eye, LoaderCircle, Plus, Trash2, FilePenLine, Upload } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/Button";
@@ -13,6 +13,8 @@ import { DataTable } from "@/components/table/DataTable";
 import { EmptyData } from "@/components/loading/EmptyData";
 import { ProjectFinalReportButton } from "@/components/proyek/ProjectFinalReportButton";
 import { ProjectApplicationModal } from "@/components/proyek/ProjectApplicationModal";
+import { RetailOrderIntakeModal } from "@/components/retail/RetailOrderIntakeModal";
+import { RetailRoValidationDecisionModal, type RoValidationDecision, type RoValidationTarget } from "@/components/retail/RetailRoValidationDecisionModal";
 import { ProjectWorkflowDiagram, type ProjectWorkflowAction } from "@/components/proyek/ProjectWorkflowDiagram";
 import { browserApi } from "@/lib/api/browser-client";
 import { apiData, setBrowserToken } from "@/lib/api/hooks";
@@ -32,6 +34,25 @@ type UnitOption = LookupRow & { kode_unit?: string; nama_unit?: string; status_a
 type MakOption = LookupRow & { kode_mak?: string; nama_mak?: string; tipe_akun?: string; status_aktif?: string };
 type LegacyRoDraft = RoDraft & { nomor_job?: string };
 type ProjectLocalDraft = { id: string; savedAt: string; form: ProjectForm; jobs?: JobDraft[]; ros?: LegacyRoDraft[]; terms: TerminDraft[]; unitPengusulId?: string; unitKolaborasiIds?: string[]; orderReservation?: { id: string; nomor_order: string } };
+type UnifiedOrderRow = {
+  id: string;
+  source: "PROYEK" | "RETAIL";
+  nomor_order: string;
+  nomor_job: string;
+  nomor_kontrak: string;
+  kontrak_id: string;
+  nama: string;
+  klien: string;
+  tahun: string;
+  unit: string;
+  unit_id: string;
+  status: string;
+  service_status: string;
+  jobs_count: number;
+  ro_count: number;
+  nilai: number;
+  raw: ProyekItemDto | Record<string, any>;
+};
 const DRAFTS_STORAGE_KEY = "lemigas:proyek:drafts:v1";
 const PROJECT_STATUS_FILTERS = [
   { label: "Menunggu alokasi Job/RO DPM", value: "MENUNGGU_ALOKASI_DPM" },
@@ -128,9 +149,10 @@ export default function ProyekClientPage() {
   const [tahun, setTahun] = useState("__all");
   const [koordinator, setKoordinator] = useState("__all");
   const [statusProyek, setStatusProyek] = useState("__all");
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const [sourceFilter, setSourceFilter] = useState("__all");
   const [open, setOpen] = useState(false);
+  const [retailIntakeOpen, setRetailIntakeOpen] = useState(false);
+  const [orderNotice, setOrderNotice] = useState("");
   const [form, setForm] = useState<ProjectForm>(blankForm);
   const [jobs, setJobs] = useState<JobDraft[]>([blankJob()]);
   const [unitPengusulId, setUnitPengusulId] = useState("");
@@ -143,6 +165,7 @@ export default function ProyekClientPage() {
   const jobNumberRequests = useRef(new Set<string>());
   const orderNumberRequest = useRef(false);
   const autoOpenInitiationHandled = useRef(false);
+  const initialSourceFilterHandled = useRef(false);
   const [localDrafts, setLocalDrafts] = useState<ProjectLocalDraft[]>([]);
   const [editingDraftId, setEditingDraftId] = useState<string | null>(null);
   const [validationProject, setValidationProject] = useState<ProyekItemDto | null>(null);
@@ -150,6 +173,9 @@ export default function ProyekClientPage() {
   const [validationRevision, setValidationRevision] = useState(false);
   const [validationNote, setValidationNote] = useState("");
   const [validationError, setValidationError] = useState("");
+  const [retailValidationTarget, setRetailValidationTarget] = useState<RoValidationTarget | null>(null);
+  const [retailValidationSaving, setRetailValidationSaving] = useState(false);
+  const [retailValidationError, setRetailValidationError] = useState("");
 
   async function reserveJobNumber(jobKey: string) {
     if (jobNumberRequests.current.has(jobKey)) return;
@@ -199,24 +225,84 @@ export default function ProyekClientPage() {
     }
   }, []);
 
+  useEffect(() => {
+    if (!mounted || initialSourceFilterHandled.current || typeof window === "undefined") return;
+    initialSourceFilterHandled.current = true;
+    if (new URLSearchParams(window.location.search).get("jenis") === "RETAIL") setSourceFilter("RETAIL");
+  }, [mounted]);
+
   const list = use_query({
     tag: "masterProyek",
     method: "list",
-    params: { search, tahun, koordinator, statusProyek, page, pageSize },
+    params: { list: "unified-orders" },
     queryFn: async () => {
       setBrowserToken();
       return browserApi.masterProyek.proyekGetDataControllerGetData({
-        query: search || undefined,
-        tahun_fiscal: tahun === "__all" ? undefined : Number(tahun),
-        id_unit_koordinator: koordinator === "__all" ? undefined : koordinator,
-        status_proyek: statusProyek === "__all" ? undefined : (statusProyek as ProyekItemDto["status_proyek"]),
-        page,
-        limit: pageSize,
+        page: 1,
+        limit: 500,
       });
     },
   });
   const projects = envelopeRows<ProyekItemDto>(list.data);
-  const pagination = unwrapEnvelope<ProyekItemDto[]>(list.data).pagination;
+  const retailOrdersQuery = use_query({
+    tag: "retail",
+    method: "unifiedRetailOrders",
+    params: { limit: 500 },
+    enabled: currentUser.data?.canViewRetail === true,
+    queryFn: async () => {
+      setBrowserToken();
+      return requestHrisApi("/api/retail/jobs?limit=500&page=1", { method: "GET" });
+    },
+  });
+  const retailOrders = responseRows<Record<string, any> & { id: string }>(retailOrdersQuery.data);
+  const unifiedOrders = useMemo<UnifiedOrderRow[]>(() => {
+    const projectRows: UnifiedOrderRow[] = projects.map((project) => {
+      const units = project.unit_terlibat ?? [];
+      const firstUnit = units[0];
+      return {
+        id: project.id,
+        source: "PROYEK",
+        nomor_order: String((project as ProyekItemDto & { nomor_order_pilt?: string | null }).nomor_order_pilt ?? ""),
+        nomor_job: "",
+        nomor_kontrak: String(project.no_kontrak ?? ""),
+        kontrak_id: String((project as ProyekItemDto & { kontrak?: { id?: string } }).kontrak?.id ?? ""),
+        nama: project.nama_proyek || "Order Proyek",
+        klien: String(project.nama_client ?? "—"),
+        tahun: String(project.tahun_fiscal ?? ""),
+        unit: units.map((unit) => unit.nama_unit).filter(Boolean).join(", ") || String(project.nama_unit_pengaju ?? "—"),
+        unit_id: firstUnit?.id ?? "",
+        status: String(project.status_proyek),
+        service_status: "",
+        jobs_count: Number(project.job_list?.length ?? 0),
+        ro_count: Number(project.jumlah_ro ?? 0),
+        nilai: Number(project.nilai_kontrak ?? 0),
+        raw: project,
+      };
+    });
+    const retailRows: UnifiedOrderRow[] = retailOrders.map((order) => ({
+      id: String(order.id),
+      source: "RETAIL",
+      nomor_order: String(order.nomor_order_pilt ?? ""),
+      nomor_job: String(order.nomor_job ?? ""),
+      nomor_kontrak: String(order.kontrak?.nomor_kontrak ?? ""),
+      kontrak_id: String(order.kontrak?.id ?? ""),
+      nama: String(order.nama_pekerjaan ?? order.nama_layanan ?? "Permohonan Retail / KJL"),
+      klien: String(order.client?.nama ?? order.nama_pelanggan ?? "—"),
+      tahun: String(order.tahun_fiscal ?? ""),
+      unit: String(order.unit_pelaksana?.nama_unit ?? "—"),
+      unit_id: String(order.unit_pelaksana_id ?? ""),
+      status: String(order.status_rencana_ro && order.status_rencana_ro !== "LEGACY" ? order.status_rencana_ro : order.status_validasi_teknis ?? order.status ?? "BELUM_DITETAPKAN"),
+      service_status: String(order.status_validasi_teknis ?? ""),
+      jobs_count: Number(order.alokasi_dpm_list?.length ?? 0),
+      ro_count: Number((order.alokasi_dpm_list ?? []).reduce((total: number, allocation: Record<string, any>) => total + Number(allocation.ro_list?.length ?? 0), 0)),
+      nilai: Number(order.nilai_layanan ?? order.nilai_kontrak ?? 0),
+      raw: order,
+    }));
+    return [...projectRows, ...retailRows].sort((a, b) => {
+      const date = (row: UnifiedOrderRow) => new Date(String((row.raw as any).created_at ?? 0)).getTime();
+      return date(b) - date(a);
+    });
+  }, [projects, retailOrders]);
 
   const units = use_query({
     tag: "masterUnitKerja",
@@ -245,13 +331,20 @@ export default function ProyekClientPage() {
   const piltUnitCode = (process.env.NEXT_PUBLIC_PILT_UNIT_CODE ?? process.env.NEXT_PUBLIC_RETAIL_PILT_UNIT_CODE ?? "ORG-UMUM-HUKUM").trim().toLocaleUpperCase("id-ID");
   const activeUnitCode = String(currentUser.data?.unitKerjaKode ?? currentUnit?.kode_unit ?? "").trim().toLocaleUpperCase("id-ID");
   const canCreate = mounted && (activeRole === "superadmin" || ["pilt", "pilt_cs", "pilt_manager_operasional"].includes(activeRole) || (["koordinator", "subkoor"].includes(activeRole) && activeUnitCode === piltUnitCode));
+  const canCreateRetail = mounted && ["superadmin", "pilt_cs", "pilt_manager_operasional"].includes(activeRole);
   useEffect(() => {
     if (!canCreate || autoOpenInitiationHandled.current || typeof window === "undefined") return;
-    if (new URLSearchParams(window.location.search).get("inisiasi") !== "proyek") return;
+    const initiation = new URLSearchParams(window.location.search).get("inisiasi");
+    if (initiation !== "proyek" && initiation !== "retail") return;
     autoOpenInitiationHandled.current = true;
     window.history.replaceState({}, "", "/dashboard/proyek");
+    if (initiation === "retail") {
+      if (canCreateRetail) setRetailIntakeOpen(true);
+      else setOrderNotice("Pembuatan permohonan Retail/KJL hanya tersedia untuk Superadmin dan operator PILT.");
+      return;
+    }
     openNewApplication();
-  }, [canCreate, openNewApplication]);
+  }, [canCreate, canCreateRetail, openNewApplication]);
   const isServiceValidator = ["superadmin", "ro_verifikator_teknis"].includes(identity.role ?? "");
   const isUmumValidator = ["superadmin", "kepala_bagian_umum"].includes(identity.role ?? "");
   const isPimpinanValidator = identity.role === "superadmin" || identity.role === "pimpinan";
@@ -285,7 +378,6 @@ export default function ProyekClientPage() {
     setSearch("");
     setKoordinator("__all");
     setStatusProyek(status);
-    setPage(1);
     window.requestAnimationFrame(() => document.getElementById("project-list")?.scrollIntoView({ behavior: "smooth", block: "start" }));
   }
 
@@ -546,6 +638,30 @@ export default function ProyekClientPage() {
     }
   }
 
+  async function submitRetailRoValidation(decision: RoValidationDecision, note: string) {
+    if (!retailValidationTarget || retailValidationSaving) return;
+    const stagePath = retailValidationTarget.status === "MENUNGGU_VALIDASI_LAYANAN" ? "validasi-layanan"
+      : retailValidationTarget.status === "MENUNGGU_VALIDASI_UMUM" ? "validasi-umum"
+      : retailValidationTarget.status === "MENUNGGU_VALIDASI_PIMPINAN" ? "validasi-pimpinan" : "";
+    if (!stagePath) return;
+    setRetailValidationSaving(true);
+    setRetailValidationError("");
+    try {
+      setBrowserToken();
+      await requestHrisApi(`/api/retail/jobs/${encodeURIComponent(String(retailValidationTarget.id))}/rencana-ro/${stagePath}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ disetujui: decision === "SETUJUI", minta_revisi: decision === "REVISI", catatan: note || undefined }),
+      });
+      setRetailValidationTarget(null);
+      await retailOrdersQuery.refetch();
+    } catch (error) {
+      setRetailValidationError(apiErrorMessage(error, "Validasi RO Retail belum berhasil disimpan."));
+    } finally {
+      setRetailValidationSaving(false);
+    }
+  }
+
   async function submit() {
     if (!valid || create.isPending) {
       setFormError(
@@ -577,27 +693,31 @@ export default function ProyekClientPage() {
       if (project?.id && !["pilt", "pilt_cs", "pilt_manager_operasional"].includes(activeRole)) router.push(`/dashboard/proyek/${project.id}`);
       else {
         setStatusProyek("__all");
-        setPage(1);
-        await list.refetch();
+        await Promise.all([list.refetch(), retailOrdersQuery.refetch()]);
       }
     } catch (error) {
       setFormError(apiErrorMessage(error, "Gagal mengajukan proyek."));
     }
   }
 
-  const years = Array.from({ length: 4 }, (_, index) => String(currentYear - index));
+  const years = [...new Set([...unifiedOrders.map((row) => row.tahun).filter(Boolean), String(currentYear)])].sort((a, b) => Number(b) - Number(a));
+  const unifiedUnitOptions = [...new Set(unifiedOrders.map((row) => row.unit).filter((value) => value && value !== "—"))].sort((a, b) => a.localeCompare(b, "id" )).map((value) => ({ label: value, value }));
+  const unifiedStatusOptions = [...new Set([...PROJECT_STATUS_FILTERS.map((item) => item.value), ...unifiedOrders.map((row) => row.status).filter(Boolean)])]
+    .map((value) => ({ value, label: PROJECT_STATUS_FILTERS.find((item) => item.value === value)?.label ?? humanizeStatus(value) }));
+  const tableRows = unifiedOrders.map((row) => ({ ...row, koordinator: row.unit, status_proyek: row.status }));
   return (
     <section className="hris-page space-y-5">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold">Proyek</h1>
-          <p className="mt-1 text-sm text-muted-foreground">{activeRole === "pilt" ? "Catat order proyek dan serahkan kelengkapan proyek kepada DPM utama." : "Pengajuan proyek, RO awal, dan rencana termin."}</p>
+          <h1 className="text-2xl font-bold">Proyek &amp; RO</h1>
+          <p className="mt-1 max-w-3xl text-sm text-muted-foreground">Satu daftar untuk order Retail/KJL dan Proyek. Keduanya memakai nomor order, ruang kerja Job &amp; RO, serta antrean validasi yang sama; Retail tetap melalui proses KJL dan tidak memerlukan notulen.</p>
         </div>
         {canCreate && (
           <Button render={<Link href="/dashboard/proyek/inisiasi" />}><Plus size={16} /> Buat order baru</Button>
         )}
       </header>
       <ProjectWorkflowDiagram actions={workflowActions} />
+      {orderNotice && <Alert><AlertDescription>{orderNotice}</AlertDescription></Alert>}
       {localDrafts.length > 0 && (
         <Card>
           <CardContent className="space-y-3">
@@ -629,188 +749,153 @@ export default function ProyekClientPage() {
         </Card>
       )}
       <Card id="project-list" className="scroll-mt-6">
-        <CardContent className="pt-4">
+        <CardContent className="space-y-4 pt-4">
           {list.isError ? (
             <EmptyData
-              label="Daftar proyek belum dapat dimuat."
-              action={
-                <Button type="button" variant="outline" size="sm" onClick={() => void list.refetch()}>
-                  Coba lagi
-                </Button>
-              }
+              label="Daftar order Proyek belum dapat dimuat."
+              action={<Button type="button" variant="outline" size="sm" onClick={() => void list.refetch()}>Coba lagi</Button>}
             />
           ) : (
-            <DataTable
-              columns={[
-                {
-                  key: "kode",
-                  header: "No Kontrak",
-                  className: "min-w-[15rem]",
-                  render: (row: ProyekItemDto) => (
-                    <div className="space-y-1">
-                      {(row as ProyekItemDto & { nomor_order_pilt?: string | null }).nomor_order_pilt && (
-                        <p className="text-xs text-muted-foreground">Nomor order · {(row as ProyekItemDto & { nomor_order_pilt?: string | null }).nomor_order_pilt}</p>
-                      )}
-                      <p className="font-medium">{row.no_kontrak ? String(row.no_kontrak) : "Kontrak menunggu DPM utama"}</p>
-                      <p className="text-xs text-muted-foreground">{row.nama_proyek || "Nama proyek menunggu DPM utama"}</p>
-                      {row.unit_terlibat?.length ? (
-                        <div className="mt-1 flex flex-wrap gap-1">
-                          {row.unit_terlibat.map((unit) => (
-                            <span key={unit.id} className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
-                              {unit.nama_unit}
-                              {unit.peran === "PENGUSUL" ? " · Pengusul" : ""}
-                            </span>
-                          ))}
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-muted/20 px-4 py-3">
+                <div>
+                  <h2 className="font-semibold">Semua order</h2>
+                  <p className="mt-1 text-sm text-muted-foreground">Retail memakai KJL; Proyek memakai proses notulen. Setelah pembagian Job, keduanya masuk ke antrean validasi RO bersama.</p>
+                </div>
+                <div className="flex flex-wrap gap-2 text-xs">
+                  <span className="rounded-full border bg-background px-3 py-1.5">Total {unifiedOrders.length}</span>
+                  <span className="rounded-full border border-cyan-200 bg-cyan-50 px-3 py-1.5 text-cyan-900">Retail {unifiedOrders.filter((row) => row.source === "RETAIL").length}</span>
+                  <span className="rounded-full border border-violet-200 bg-violet-50 px-3 py-1.5 text-violet-900">Proyek {unifiedOrders.filter((row) => row.source === "PROYEK").length}</span>
+                </div>
+              </div>
+              {retailOrdersQuery.isError && currentUser.data?.canViewRetail === true && (
+                <Alert variant="destructive"><AlertDescription>Order Retail belum dapat dimuat. Daftar Proyek tetap tersedia; muat ulang untuk mencoba lagi.</AlertDescription></Alert>
+              )}
+              <DataTable
+                columns={[
+                  {
+                    key: "nomor_order",
+                    header: "NOMOR ORDER",
+                    className: "min-w-[12rem]",
+                    render: (row: typeof tableRows[number]) => (
+                      <div className="space-y-1">
+                        <p className="font-semibold tabular-nums">{row.nomor_order || "Nomor order lama"}</p>
+                        <p className="text-xs text-muted-foreground">{row.source === "PROYEK" ? (row.nomor_kontrak || "Kontrak belum dicatat") : (row.nomor_job || "Nomor Job belum dicatat")}</p>
+                      </div>
+                    ),
+                  },
+                  {
+                    key: "source",
+                    header: "JENIS",
+                    className: "w-28 whitespace-nowrap",
+                    render: (row: typeof tableRows[number]) => <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${row.source === "RETAIL" ? "bg-cyan-50 text-cyan-800" : "bg-violet-50 text-violet-800"}`}>{row.source === "RETAIL" ? "Retail / KJL" : "Proyek"}</span>,
+                  },
+                  {
+                    key: "nama",
+                    header: "ORDER / KLIEN",
+                    className: "min-w-[16rem]",
+                    render: (row: typeof tableRows[number]) => <div><p className="font-medium">{row.nama}</p><p className="mt-1 text-sm text-muted-foreground">{row.klien}</p><p className="mt-1 text-xs text-muted-foreground">{row.koordinator}</p><p className="mt-1 text-xs text-muted-foreground">{row.jobs_count} Job · {row.ro_count} RO</p></div>,
+                  },
+                  {
+                    key: "nilai",
+                    header: "NILAI",
+                    className: "min-w-[10rem] whitespace-nowrap text-right tabular-nums",
+                    render: (row: typeof tableRows[number]) => <span>{row.nilai > 0 ? formatRupiah(row.nilai) : "Belum ditetapkan"}</span>,
+                  },
+                  {
+                    key: "tahun",
+                    header: "TAHUN",
+                    className: "w-20 whitespace-nowrap text-center tabular-nums",
+                    render: (row: typeof tableRows[number]) => row.tahun || "—",
+                  },
+                  {
+                    key: "status_proyek",
+                    header: "STATUS / TAHAP",
+                    className: "min-w-[13rem]",
+                    render: (row: typeof tableRows[number]) => (
+                      <div className="space-y-1.5">
+                        <StatusBadge status={row.source === "PROYEK" ? projectStatusTone(row.status as ProyekItemDto["status_proyek"]) : "neutral"}>{row.source === "PROYEK" ? projectStatusLabel(row.status as ProyekItemDto["status_proyek"]) : humanizeStatus(row.status)}</StatusBadge>
+                        {row.source === "RETAIL" && row.service_status && <p className="text-xs text-muted-foreground">Status KJL · {humanizeStatus(row.service_status)}</p>}
+                        {row.source === "RETAIL" && <p className="text-[11px] text-cyan-800">KJL Retail · tanpa tahap notulen</p>}
+                      </div>
+                    ),
+                  },
+                  {
+                    key: "aksi",
+                    header: "AKSI",
+                    className: "min-w-[12rem] whitespace-nowrap text-right",
+                    render: (row: typeof tableRows[number]) => {
+                      if (row.source === "RETAIL") {
+                        const retailStatus = String((row.raw as Record<string, any>).status_rencana_ro ?? row.status);
+                        const canValidateRetail = (isServiceValidator && retailStatus === "MENUNGGU_VALIDASI_LAYANAN")
+                          || (isUmumValidator && retailStatus === "MENUNGGU_VALIDASI_UMUM")
+                          || (isPimpinanValidator && retailStatus === "MENUNGGU_VALIDASI_PIMPINAN");
+                        return (
+                          <div className="flex justify-end gap-1">
+                            {canValidateRetail ? <Button size="sm" variant="outline" onClick={() => { setRetailValidationTarget({ id: row.id, name: row.nama, reference: row.nomor_order || row.nomor_job, status: retailStatus }); setRetailValidationError(""); }}> <Check size={15} /> Validasi</Button> : null}
+                            <Button size="sm" variant="outline" render={<Link href={`/dashboard/proyek/${encodeURIComponent(row.id)}`} />}>Detail Proyek &amp; RO</Button>
+                          </div>
+                        );
+                      }
+                      const project = row.raw as ProyekItemDto;
+                      const rowStatus = String(project.status_proyek);
+                      const canValidateLayanan = isServiceValidator && rowStatus === "MENUNGGU_VALIDASI_LAYANAN";
+                      const canValidateUmum = isUmumValidator && rowStatus === "MENUNGGU_VALIDASI_UMUM";
+                      const canValidatePimpinan = isPimpinanValidator && rowStatus === "MENUNGGU_VALIDASI_PIMPINAN";
+                      const canUploadMinutes = isServiceValidator && rowStatus === "MENUNGGU_NOTULEN";
+                      return (
+                        <div className="flex justify-end gap-1">
+                          {canUploadMinutes && <Button size="sm" variant="outline" render={<Link href={`/dashboard/proyek/${project.id}`} />}><Upload size={15} /> Notulen</Button>}
+                          {(canValidateLayanan || canValidateUmum || canValidatePimpinan) && (
+                            <Button size="sm" variant="outline" onClick={() => { setValidationProject(project); setValidationApproved(true); setValidationRevision(false); setValidationNote(""); setValidationError(""); }}><Check size={15} /> Validasi</Button>
+                          )}
+                          {!("pilt,pilt_cs,pilt_manager_operasional".split(",").includes(activeRole)) && <>
+                            <ProjectFinalReportButton compact project={project} />
+                            <Button variant="ghost" size="sm" render={<Link href={`/dashboard/proyek/${project.id}`} />}><Eye size={15} /> Detail</Button>
+                          </>}
                         </div>
-                      ) : null}
-                    </div>
-                  ),
-                },
-                { key: "tahun", header: "Tahun", className: "w-24 whitespace-nowrap text-center tabular-nums", render: (row: ProyekItemDto) => row.tahun_fiscal },
-                {
-                  key: "periode_kontrak",
-                  header: "Periode kontrak",
-                  className: "min-w-[13rem] whitespace-nowrap",
-                  render: (row: ProyekItemDto) => {
-                    const start = row.mulai_kontrak == null ? null : String(row.mulai_kontrak);
-                    const end = row.berakhir_kontrak == null ? null : String(row.berakhir_kontrak);
-                    const days = start && end ? Math.floor((new Date(end).getTime() - new Date(start).getTime()) / 86_400_000) + 1 : null;
-                    return (
-                      <div className="text-sm">
-                        <span>
-                          {formatDate(start)} – {formatDate(end)}
-                        </span>
-                        <p className="mt-1 text-xs text-muted-foreground">{days !== null && days > 0 ? `${days} hari kontrak` : "Periode kontrak belum diatur"}</p>
-                      </div>
-                    );
+                      );
+                    },
                   },
-                },
-                {
-                  key: "pengaju",
-                  header: "Pengaju",
-                  className: "min-w-[12rem]",
-                  render: (row: ProyekItemDto) => (
-                    <div className="text-sm">
-                      {String(row.nama_pengaju ?? "—")}
-                      <p className="mt-1 text-xs text-muted-foreground">{String(row.nama_unit_pengaju ?? "—")}</p>
-                    </div>
-                  ),
-                },
-                { key: "kontrak", header: "Nilai Kontrak", className: "min-w-[10rem] whitespace-nowrap text-right tabular-nums", render: (row: ProyekItemDto) => <span>{formatRupiah(row.nilai_kontrak)}</span> },
-                {
-                  key: "ro",
-                  header: "Pagu RO / Posisi Kas",
-                  className: "min-w-[15rem] whitespace-nowrap text-right tabular-nums",
-                  render: (row: ProyekItemDto) => {
-                    const financial = row as ProyekItemDto & { total_saldo_ro?: number; total_sisa_hak_belanja_ro?: number };
-                    const cashPosition = Number(financial.total_saldo_ro) || 0;
-                    const remainingRight = Number(financial.total_sisa_hak_belanja_ro) || 0;
-                    return (
-                      <div className="space-y-1 text-sm">
-                        <span className="block">Pagu RO {formatRupiah(row.total_plafon_ro)}</span>
-                        <span className={`block text-xs ${cashPosition < 0 ? "text-rose-700" : "text-emerald-700"}`}>Posisi kas {formatRupiah(cashPosition)}</span>
-                        <span className={`block text-xs ${remainingRight < 0 ? "text-rose-700" : "text-muted-foreground"}`}>
-                          Sisa hak belanja {formatRupiah(remainingRight)} · {row.jumlah_ro ?? 0} RO
-                        </span>
-                      </div>
-                    );
-                  },
-                },
-                {
-                  key: "status",
-                  header: "Status",
-                  className: "min-w-[14rem] whitespace-nowrap",
-                  render: (row: ProyekItemDto) => {
-                    const participants = (row as Omit<ProyekItemDto, "unit_terlibat"> & { unit_terlibat?: Array<{ id: string; alokasi_dikirim_pada?: string | null }> }).unit_terlibat ?? [];
-                    const submitted = participants.filter((unit) => Boolean(unit.alokasi_dikirim_pada)).length;
-                    return <div className="space-y-1.5">
-                      <StatusBadge status={projectStatusTone(row.status_proyek)}>{projectStatusLabel(row.status_proyek)}</StatusBadge>
-                      {String(row.status_proyek) === "MENUNGGU_ALOKASI_DPM" && <p className="text-xs text-muted-foreground">Alokasi DPM {submitted}/{participants.length} unit dikirim</p>}
-                    </div>;
-                  },
-                },
-                {
-                  key: "aksi",
-                  header: "Aksi",
-                  className: "min-w-[14rem] whitespace-nowrap text-right",
-                  render: (row: ProyekItemDto) => {
-                    const rowStatus = String(row.status_proyek);
-                    const canValidateLayanan = isServiceValidator && rowStatus === "MENUNGGU_VALIDASI_LAYANAN";
-                    const canValidateUmum = isUmumValidator && rowStatus === "MENUNGGU_VALIDASI_UMUM";
-                    const canValidatePimpinan = isPimpinanValidator && rowStatus === "MENUNGGU_VALIDASI_PIMPINAN";
-                    const canUploadMinutes = isServiceValidator && rowStatus === "MENUNGGU_NOTULEN";
-                    return (
-                      <div className="flex justify-end gap-1">
-                        {canUploadMinutes && (
-                          <Button size="sm" variant="outline" render={<Link href={`/dashboard/proyek/${row.id}`} />}>
-                            <Upload size={15} /> Notulen
-                          </Button>
-                        )}
-                        {(canValidateLayanan || canValidateUmum || canValidatePimpinan) && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => {
-                              setValidationProject(row);
-                              setValidationApproved(true);
-                              setValidationRevision(false);
-                              setValidationNote("");
-                              setValidationError("");
-                            }}
-                          >
-                            <Check size={15} /> Validasi
-                          </Button>
-                        )}
-                        {!(["pilt", "pilt_cs", "pilt_manager_operasional"].includes(activeRole)) && (
-                          <>
-                            <ProjectFinalReportButton compact project={row} />
-                            <Button variant="ghost" size="sm" render={<Link href={`/dashboard/proyek/${row.id}`} />}>
-                              <Eye size={15} /> Detail
-                            </Button>
-                          </>
-                        )}
-                      </div>
-                    );
-                  },
-                },
-              ]}
-              rows={projects}
-              rowKey={(row) => row.id}
-              searchValue={search}
-              onSearchChange={(value) => {
-                setSearch(value);
-                setPage(1);
-              }}
-              remoteSearch
-              rowsPerPageOptions={[10, 25, 50]}
-              filters={[
-                { field: "tahun", label: "Tahun Fiscal", options: years.map((value) => ({ label: value, value })) },
-                { field: "koordinator", label: "Koordinator", options: unitComboboxOptions },
-                { field: "status_proyek", label: "Status Proyek", options: PROJECT_STATUS_FILTERS },
-              ]}
-              filterValues={{ tahun, koordinator, status_proyek: statusProyek }}
-              onFilterChange={(field, value) => {
-                if (field === "tahun") setTahun(value);
-                if (field === "koordinator") setKoordinator(value);
-                if (field === "status_proyek") setStatusProyek(value);
-                setPage(1);
-              }}
-              pagination={{
-                page,
-                pageSize,
-                total: pagination?.total_datas ?? projects.length,
-                totalPages: pagination?.total_pages,
-                onPageChange: setPage,
-                onPageSizeChange: (value) => {
-                  setPageSize(value);
-                  setPage(1);
-                },
-              }}
-              emptyMessage={list.isLoading ? "Memuat proyek..." : "Belum ada proyek."}
-            />
+                ]}
+                rows={tableRows}
+                rowKey={(row) => `${row.source}:${row.id}`}
+                searchValue={search}
+                onSearchChange={setSearch}
+                searchPlaceholder="Cari nomor order, Job, kontrak, klien, atau unit..."
+                rowsPerPageOptions={[10, 25, 50]}
+                filters={[
+                  { field: "source", label: "Jenis order", options: [{ value: "PROYEK", label: "Proyek" }, { value: "RETAIL", label: "Retail / KJL" }] },
+                  { field: "tahun", label: "Tahun Fiscal", options: years.map((value) => ({ label: value, value })) },
+                  { field: "koordinator", label: "DPM / Unit", options: unifiedUnitOptions },
+                  { field: "status_proyek", label: "Tahap", options: unifiedStatusOptions },
+                ]}
+                filterValues={{ source: sourceFilter, tahun, koordinator, status_proyek: statusProyek }}
+                onFilterChange={(field, value) => {
+                  if (field === "source") setSourceFilter(value);
+                  if (field === "tahun") setTahun(value);
+                  if (field === "koordinator") setKoordinator(value);
+                  if (field === "status_proyek") setStatusProyek(value);
+                }}
+                emptyMessage={list.isLoading || (currentUser.data?.canViewRetail && retailOrdersQuery.isLoading) ? "Memuat order..." : "Belum ada order Proyek atau Retail."}
+              />
+            </>
           )}
         </CardContent>
       </Card>
+      <RetailOrderIntakeModal
+        open={retailIntakeOpen}
+        onOpenChange={setRetailIntakeOpen}
+        onCreated={() => { void Promise.all([list.refetch(), retailOrdersQuery.refetch()]); }}
+      />
+      <RetailRoValidationDecisionModal
+        open={Boolean(retailValidationTarget)}
+        onClose={() => { if (!retailValidationSaving) setRetailValidationTarget(null); }}
+        target={retailValidationTarget}
+        saving={retailValidationSaving}
+        error={retailValidationError}
+        onSubmit={(decision, note) => void submitRetailRoValidation(decision, note)}
+      />
       <Modal
         open={Boolean(validationProject)}
         onClose={() => {

@@ -45,6 +45,11 @@ function listRows(value: unknown): Row[] {
   }
   return [];
 }
+function isLegacyRetailExpense(row: Row) {
+  // SLIP Retail baru adalah PengajuanBelanja yang terhubung ke RO Retail.
+  // Hanya catatan belanja langsung versi lama yang memakai modal OPS_KANTOR.
+  return row.jenis_sumber === "LAYANAN_RETAIL" && !row.ro?.id;
+}
 function objectData(value: unknown): Row {
   let current: any = value;
   for (let index = 0; index < 4 && current && typeof current === "object"; index += 1) {
@@ -86,6 +91,14 @@ const pbjStatusLabels: Record<string, string> = {
   SELESAI: "Selesai",
   DIBATALKAN: "Dibatalkan",
 };
+const excludedPbjPayoutStatuses = new Set(["DITOLAK_KARWAS", "DITOLAK_KEUANGAN", "DITOLAK_KASUBAG", "DITOLAK_KABAG", "DIBATALKAN"]);
+function pbjRemainingAmount(pbj: Row): bigint {
+  const referenceValue = BigInt(String(pbj.nilai_spk ?? pbj.nilai_estimasi ?? 0));
+  const alreadyRequested = (Array.isArray(pbj.pencairan_list) ? pbj.pencairan_list : [])
+    .filter((item: Row) => !excludedPbjPayoutStatuses.has(String(item.status)))
+    .reduce((total: bigint, item: Row) => total + BigInt(String(item.jumlah ?? 0)), 0n);
+  return referenceValue > alreadyRequested ? referenceValue - alreadyRequested : 0n;
+}
 const statusTone = (status?: string): "ok" | "warn" | "danger" | "neutral" => {
   if (["DIBAYAR", "DISETUJUI_KARWAS", "DISETUJUI_KEUANGAN", "DISETUJUI_KASUBAG", "DISETUJUI_KABAG"].includes(status ?? "")) return "ok";
   if (status === "DIAJUKAN") return "warn";
@@ -101,7 +114,7 @@ const purchaseWorkflowStages: WorkflowStage[] = [
     color: "sky",
     summary: "Kirim kebutuhan dari RO proyek atau order layanan retail.",
     result: "Pengajuan tercatat",
-    next: "Pengajuan masuk ke antrean Keuangan - Penguji. Sumber dana mengikuti jenisnya: pagu RO untuk proyek atau OPS_KANTOR untuk retail.",
+    next: "Pengajuan Retail mengambil kas dari OPS_KANTOR dan tetap dicatat pada RO untuk jejak alokasi. Pengajuan proyek mengikuti pagu RO.",
   },
   {
     title: "Review & reservasi",
@@ -110,7 +123,7 @@ const purchaseWorkflowStages: WorkflowStage[] = [
     color: "violet",
     summary: "Periksa kebutuhan, dokumen, dan kecukupan pagu atau saldo.",
     result: "Disetujui atau ditolak",
-    next: "Jika disetujui, dana direservasi dan pengajuan diteruskan ke Bendahara. Jika ditolak, proses dihentikan dengan catatan pemeriksa.",
+    next: "Jika disetujui, komitmen anggaran dan kas yang relevan direservasi sebelum diteruskan ke tahap berikutnya.",
   },
   {
     title: "Validasi Keuangan",
@@ -238,6 +251,7 @@ export default function PengajuanBelanjaPageClient() {
   const canReview = canReviewKarwas || canReviewKeuangan || canReviewKasubag || canReviewKabag;
   const canPay = isSuperadmin || role === "keu_bendahara_pengeluaran";
   const payingPanjar = paying?.jenis === "PANJAR_PERJALANAN";
+  const payingRetail = paying?.ro?.tipe_ro === "RETAIL" || paying?.jenis_sumber === "LAYANAN_RETAIL";
   // Pratinjau nomor pembayaran otomatis untuk setiap modal pembayaran.
   const paymentNomor = useNomorPembayaranPreview({ enabled: canPay && Boolean(paying) && !(payment.nomor_pembayaran ?? "").trim(), tanggal: payment.tanggal_bayar });
   const retailPaymentNomor = useNomorPembayaranPreview({ enabled: canPay && Boolean(retailPaying) && !(retailPayment.nomor_pembayaran ?? "").trim(), tanggal: retailPayment.tanggal_bayar });
@@ -253,7 +267,19 @@ export default function PengajuanBelanjaPageClient() {
     setPaymentWalletsLoading(true);
     requestHrisApi(`/api/pengajuan-belanja/${encodeURIComponent(String(paying.id))}/sumber-dana`)
       .then((response) => {
-        if (active) setPaymentWallets(listRows(response));
+        if (!active) return;
+        const wallets = listRows(response);
+        const usableWallets = payingRetail
+          ? wallets.filter((wallet) => wallet.kategori_kamar === "OPS_KANTOR")
+          : wallets;
+        setPaymentWallets(usableWallets);
+        if (payingRetail) {
+          if (usableWallets[0]?.id) {
+            setPayment((current) => ({ ...current, dana_sumber_id: String(usableWallets[0].id) }));
+          } else {
+            setError(`Wallet OPS_KANTOR TA ${String(paying.ro?.tahun_fiscal ?? "") } belum tersedia.`);
+          }
+        }
       })
       .catch((cause) => {
         if (active) {
@@ -267,7 +293,7 @@ export default function PengajuanBelanjaPageClient() {
     return () => {
       active = false;
     };
-  }, [paying?.id]);
+  }, [paying?.id, payingRetail, paying?.ro?.tahun_fiscal]);
 
   const panjarMode =
     panjarAction?.panjar?.status === "DIAJUKAN_PERTANGGUNGJAWABAN" ? "review" : panjarAction?.panjar?.status === "MENUNGGU_DANA_TAMBAHAN" ? "topup" : panjarAction?.panjar?.status === "MENUNGGU_PENGEMBALIAN" ? "refund" : "accountability";
@@ -526,6 +552,7 @@ export default function PengajuanBelanjaPageClient() {
   const reviewRequest = (reviewContext.pengajuan ?? reviewing ?? {}) as Row;
   const reviewProject = (reviewContext.proyek ?? {}) as Row;
   const reviewRoBalance = (reviewContext.ro_balance ?? {}) as Row;
+  const reviewOpsBalance = (reviewContext.ops_balance ?? {}) as Row;
   const reviewCashFlow = (reviewContext.arus_kas ?? {}) as Row;
   const reviewChecks = (reviewContext.pemeriksaan ?? {}) as Row;
   const reviewProjectRos = Array.isArray(reviewProject.ro_list) ? (reviewProject.ro_list as Row[]) : [];
@@ -600,6 +627,8 @@ export default function PengajuanBelanjaPageClient() {
   const selectedRo = ros.find((ro) => String(ro.id) === form.ro_id) ?? filterRos.find((ro) => String(ro.id) === form.ro_id);
   const selectedRetailRo = selectedRo?.tipe_ro === "RETAIL" || Boolean(selectedRo?.retail_job_alokasi);
   const selectedPbj = pbjOptions.find((item) => String(item.id) === form.permintaan_pbj_id);
+  const selectedPbjRemaining = selectedPbj ? pbjRemainingAmount(selectedPbj) : null;
+  const selectedPbjAmountExceeded = selectedPbjRemaining !== null && BigInt(form.jumlah || "0") > selectedPbjRemaining;
   const pbjComboboxOptions = useMemo(() => [
     { value: NO_PBJ_REFERENCE, label: "Tanpa referensi PBJ", badges: ["Belanja berjalan / belum dicatat di PBJ"] },
     ...pbjOptions.map((item) => ({
@@ -892,6 +921,16 @@ export default function PengajuanBelanjaPageClient() {
       setError("Jelaskan alasan pengeluaran ini diajukan tanpa referensi PBJ.");
       return;
     }
+    if (selectedPbj && selectedPbjRemaining !== null) {
+      if (selectedPbjRemaining <= 0n) {
+        setError(`Nilai PBJ ${selectedPbj.nomor_internal} sudah habis diajukan. Pilih PBJ lain atau tanpa referensi PBJ bila sesuai.`);
+        return;
+      }
+      if (selectedPbjAmountExceeded) {
+        setError(`Jumlah melebihi sisa nilai PBJ ${selectedPbj.nomor_internal}, yaitu ${formatRupiah(selectedPbjRemaining)}.`);
+        return;
+      }
+    }
     try {
       setError("");
       await createMutation.mutateAsync({
@@ -1042,7 +1081,7 @@ export default function PengajuanBelanjaPageClient() {
         description="Pilih tahap untuk memahami proses dan penanggung jawab, atau gunakan tombol untuk membuka antrean terkait."
         stages={purchaseWorkflowStages}
         actions={purchaseWorkflowActions}
-        footerNote="Proyek memakai pagu RO yang disetujui Pimpinan; Proyek Retail memakai saldo OPS_KANTOR. Persetujuan Keuangan - Penguji mereservasi sumber dana sebelum Bendahara mencatat pembayaran."
+        footerNote="Belanja proyek mengikuti pagu RO. Belanja Retail dibayar dari kas OPS_KANTOR; RO Retail tetap dipakai untuk otorisasi dan pencatatan biaya. Persetujuan Keuangan - Penguji mereservasi anggaran dan saldo sebelum Bendahara membayar."
       />
       <Card id="pengajuan-belanja-list" className="scroll-mt-6">
         <CardContent className="pt-4">
@@ -1128,7 +1167,7 @@ export default function PengajuanBelanjaPageClient() {
                       <div>
                         <p className="font-medium">{row.nomor_pengajuan ?? "—"}</p>
                         <span className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${row.jenis_sumber === "LAYANAN_RETAIL" ? "bg-violet-50 text-violet-700" : "bg-sky-50 text-sky-700"}`}>
-                          {row.jenis_sumber === "LAYANAN_RETAIL" ? "Proyek Retail" : "Proyek"}
+                          {row.jenis_sumber === "LAYANAN_RETAIL" ? "Retail · KJL" : "Proyek"}
                         </span>
                       </div>
                     ),
@@ -1177,10 +1216,20 @@ export default function PengajuanBelanjaPageClient() {
                     header: "Sumber Dana",
                     className: "min-w-[10rem]",
                     render: (row) =>
-                      row.jenis_sumber === "LAYANAN_RETAIL" ? (
+                      isLegacyRetailExpense(row) ? (
                         <div>
                           <p className="font-medium">{row.dana?.kategori_kamar ?? "OPS_KANTOR"}</p>
                           <p className="text-xs text-muted-foreground">TA {row.dana?.tahun_fiscal ?? row.retail_job?.tahun_fiscal ?? "—"}</p>
+                        </div>
+                      ) : row.jenis_sumber === "LAYANAN_RETAIL" ? (
+                        <div>
+                          <p className="font-medium">Kas OPS_KANTOR</p>
+                          <p className="text-xs text-muted-foreground">
+                            {row.saldo_ops_tersedia == null
+                              ? `Wallet TA ${row.ro?.tahun_fiscal ?? row.retail_job?.tahun_fiscal ?? "—"} belum tersedia`
+                              : `Tersedia ${formatRupiah(row.saldo_ops_tersedia)}`}
+                          </p>
+                          <p className="text-xs text-muted-foreground">Pencatatan alokasi: {row.ro?.mak?.kode_mak ?? "MAK belum terhubung"}</p>
                         </div>
                       ) : (
                         <div>
@@ -1202,7 +1251,7 @@ export default function PengajuanBelanjaPageClient() {
                           header: "Aksi",
                           render: (row: Row) => (
                             <div className="flex flex-wrap gap-2">
-                              {row.jenis_sumber === "LAYANAN_RETAIL" && (
+                              {isLegacyRetailExpense(row) && (
                                 <Button
                                   size="sm"
                                   variant="outline"
@@ -1215,13 +1264,13 @@ export default function PengajuanBelanjaPageClient() {
                                   <Eye size={15} /> Detail Pengajuan
                                 </Button>
                               )}
-                              {row.jenis_sumber !== "LAYANAN_RETAIL" && (canCreate || canReview || canPay) && (
+                              {!isLegacyRetailExpense(row) && (canCreate || canReview || canPay) && (
                                 <Button size="sm" variant="outline" onClick={() => setDetailRequest(row)}>
-                                  <Eye size={15} /> Detail
+                                  <Eye size={15} /> {row.jenis_sumber === "LAYANAN_RETAIL" ? "Detail RO Retail" : "Detail"}
                                 </Button>
                               )}
                               {((canReviewKarwas && row.status === "DIAJUKAN") || (canReviewKeuangan && row.status === "DISETUJUI_KARWAS") || (canReviewKasubag && row.status === "DISETUJUI_KEUANGAN") || (canReviewKabag && row.status === "DISETUJUI_KASUBAG")) &&
-                                row.jenis_sumber !== "LAYANAN_RETAIL" && (
+                                !isLegacyRetailExpense(row) && (
                                   <Button
                                     size="sm"
                                     variant="outline"
@@ -1234,7 +1283,7 @@ export default function PengajuanBelanjaPageClient() {
                                     Review
                                   </Button>
                                 )}
-                              {canPay && row.jenis_sumber !== "LAYANAN_RETAIL" && row.status === "DISETUJUI_KABAG" && (
+                              {canPay && !isLegacyRetailExpense(row) && row.status === "DISETUJUI_KABAG" && (
                                 <Button
                                   size="sm"
                                   onClick={() => {
@@ -1367,7 +1416,7 @@ export default function PengajuanBelanjaPageClient() {
             <Button variant="outline" onClick={() => setOpen(false)}>
               Batal
             </Button>
-            <Button disabled={createMutation.isPending} onClick={submit}>
+            <Button disabled={createMutation.isPending || Boolean(selectedPbjRemaining !== null && selectedPbjRemaining <= 0n) || selectedPbjAmountExceeded} onClick={submit}>
               {createMutation.isPending && <LoaderCircle className="animate-spin" size={16} />} Kirim Pengajuan
             </Button>
           </>
@@ -1389,7 +1438,7 @@ export default function PengajuanBelanjaPageClient() {
                 { value: "BELANJA_LANGSUNG", title: "Belanja langsung", description: "Pengajuan pencairan untuk kebutuhan barang/jasa." },
                 { value: "PANJAR_PERJALANAN", title: "Panjar perjalanan", description: "Dana perjalanan yang nanti dipertanggungjawabkan." },
               ] as const).map((option) => (
-                <button key={option.value} type="button" aria-pressed={form.jenis === option.value} onClick={() => { field("jenis", option.value); field("permintaan_pbj_id", ""); }} className={`rounded-lg border px-3 py-3 text-left transition-colors ${form.jenis === option.value ? "border-slate-900 bg-slate-900 text-white shadow-sm" : "border-border bg-background hover:bg-muted/40"}`}>
+                <button key={option.value} type="button" aria-pressed={form.jenis === option.value} onClick={() => setForm((current) => ({ ...current, jenis: option.value, permintaan_pbj_id: "", jumlah: "" }))} className={`rounded-lg border px-3 py-3 text-left transition-colors ${form.jenis === option.value ? "border-slate-900 bg-slate-900 text-white shadow-sm" : "border-border bg-background hover:bg-muted/40"}`}>
                   <span className="block text-sm font-semibold">{option.title}</span>
                   <span className={`mt-1 block text-xs leading-relaxed ${form.jenis === option.value ? "text-slate-200" : "text-muted-foreground"}`}>{option.description}</span>
                 </button>
@@ -1404,13 +1453,13 @@ export default function PengajuanBelanjaPageClient() {
             </div>
             <div className="grid min-w-0 gap-3 sm:grid-cols-2">
               <label className="grid min-w-0 gap-1 text-sm">Proyek <span className="text-xs font-normal text-muted-foreground">(tidak diperlukan untuk RO Retail)</span>
-                <FilterCombobox options={projectOptions} value={selectedProjectId} onValueChange={(value) => { setSelectedProjectId(value === "__all" ? "" : value); field("ro_id", ""); field("permintaan_pbj_id", ""); }} label="Cari nama atau nomor kontrak proyek" />
+                <FilterCombobox options={projectOptions} value={selectedProjectId} onValueChange={(value) => { setSelectedProjectId(value === "__all" ? "" : value); field("ro_id", ""); field("permintaan_pbj_id", ""); field("jumlah", ""); }} label="Cari nama atau nomor kontrak proyek" />
               </label>
               <label className="grid min-w-0 gap-1 text-sm">RO *
                 <FilterCombobox options={roOptions} value={form.ro_id} onValueChange={(value) => {
                   const source = [...ros, ...retailRoRows].find((ro) => String(ro.id) === value);
                   if (source?.tipe_ro === "RETAIL" || source?.retail_job_alokasi) setSelectedProjectId("");
-                  field("ro_id", value); field("permintaan_pbj_id", "");
+                  field("ro_id", value); field("permintaan_pbj_id", ""); field("jumlah", "");
                   if (source?.tipe_ro === "RETAIL" || source?.retail_job_alokasi) setForm((current) => ({ ...current, jenis: "BELANJA_LANGSUNG", nama_kegiatan: current.nama_kegiatan || String(source.retail_job_alokasi?.retail_job?.nama_pekerjaan ?? "") }));
                 }} label={selectedProjectId ? "Cari RO, Job, atau MAK" : "Pilih RO Retail dari Job yang sudah disetujui"} />
               </label>
@@ -1436,15 +1485,20 @@ export default function PengajuanBelanjaPageClient() {
               onValueChange={(value) => {
                 const nextPbjId = value;
                 if (nextPbjId === NO_PBJ_REFERENCE) {
-                  field("permintaan_pbj_id", NO_PBJ_REFERENCE);
+                  setForm((current) => ({ ...current, permintaan_pbj_id: NO_PBJ_REFERENCE, jumlah: "" }));
                   return;
                 }
                 const nextPbj = pbjOptions.find((item) => String(item.id) === nextPbjId);
-                setForm((current) => ({ ...current, permintaan_pbj_id: nextPbjId, nama_kegiatan: current.nama_kegiatan || nextPbj?.nama_kebutuhan || "" }));
+                setForm((current) => ({
+                  ...current,
+                  permintaan_pbj_id: nextPbjId,
+                  nama_kegiatan: current.nama_kegiatan || nextPbj?.nama_kebutuhan || "",
+                  jumlah: nextPbj ? pbjRemainingAmount(nextPbj).toString() : "",
+                }));
               }}
               label={pbjOptionsLoading ? "Memuat PBJ pada RO…" : "Pilih referensi PBJ"}
             />
-            {selectedPbj ? <div className="rounded-lg border border-violet-200 bg-white px-3 py-2.5"><p className="text-xs font-medium text-violet-800">PBJ tertaut</p><p className="mt-0.5 text-sm font-semibold">{selectedPbj.nomor_internal} · {selectedPbj.nama_kebutuhan}</p><p className="mt-0.5 text-xs text-muted-foreground">{pbjStatusLabels[String(selectedPbj.status)] ?? selectedPbj.status ?? "Status belum dicatat"}{selectedPbj.nomor_spk ? ` · SPK ${selectedPbj.nomor_spk}` : " · SPK belum dicatat"}{selectedPbj.nilai_estimasi != null ? ` · Estimasi ${formatRupiah(selectedPbj.nilai_estimasi)}` : ""}</p><p className="mt-1 text-xs text-muted-foreground">Tautan ini hanya menghubungkan catatan PBJ dengan SLIP; tidak membuat reservasi anggaran kedua.</p></div> : form.permintaan_pbj_id === NO_PBJ_REFERENCE ? <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-900">Tanpa referensi PBJ dipilih. Gunakan hanya untuk pengeluaran berjalan atau kebutuhan yang memang tidak melalui proses PBJ.</p> : !pbjOptionsLoading && pbjOptions.length === 0 ? <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs leading-relaxed text-muted-foreground">Belum ada PBJ pada RO ini. Jika kebutuhan baru, catat PBJ terlebih dahulu. Pilihan tanpa referensi tetap tersedia untuk pengeluaran berjalan.</p> : null}
+            {selectedPbj ? <div className="rounded-lg border border-violet-200 bg-white px-3 py-2.5"><p className="text-xs font-medium text-violet-800">PBJ tertaut</p><p className="mt-0.5 text-sm font-semibold">{selectedPbj.nomor_internal} · {selectedPbj.nama_kebutuhan}</p><p className="mt-0.5 text-xs text-muted-foreground">{pbjStatusLabels[String(selectedPbj.status)] ?? selectedPbj.status ?? "Status belum dicatat"}{selectedPbj.nomor_spk ? ` · SPK ${selectedPbj.nomor_spk}` : " · SPK belum dicatat"}</p><p className="mt-1 text-xs text-muted-foreground">Nilai acuan {selectedPbj.nilai_spk != null ? "SPK" : "estimasi"}: {formatRupiah(selectedPbj.nilai_spk ?? selectedPbj.nilai_estimasi ?? 0)}</p><p className="mt-1 text-xs font-medium text-violet-900">Sisa nilai PBJ untuk diajukan: {formatRupiah(selectedPbjRemaining)}</p><p className="mt-1 text-xs text-muted-foreground">Jumlah terisi otomatis dari sisa nilai PBJ. Nilai boleh dikurangi untuk pencairan bertahap; total pengajuan tidak boleh melebihi nilai acuan.</p></div> : form.permintaan_pbj_id === NO_PBJ_REFERENCE ? <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-900">Tanpa referensi PBJ dipilih. Gunakan hanya untuk pengeluaran berjalan atau kebutuhan yang memang tidak melalui proses PBJ.</p> : !pbjOptionsLoading && pbjOptions.length === 0 ? <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs leading-relaxed text-muted-foreground">Belum ada PBJ pada RO ini. Jika kebutuhan baru, catat PBJ terlebih dahulu. Pilihan tanpa referensi tetap tersedia untuk pengeluaran berjalan.</p> : null}
           </section>}
 
           <section className="space-y-3 rounded-xl border bg-card p-4">
@@ -1455,7 +1509,7 @@ export default function PengajuanBelanjaPageClient() {
             <div className="grid min-w-0 gap-3 sm:grid-cols-2">
               <label className="grid min-w-0 gap-1 text-sm sm:col-span-2">Nama kegiatan *<Input maxLength={200} value={form.nama_kegiatan} onChange={(event) => field("nama_kegiatan", event.target.value)} placeholder="Ringkasan tujuan pencairan" /></label>
               <label className="grid min-w-0 gap-1 text-sm">Tanggal *<Input type="date" value={form.tanggal} onChange={(event) => field("tanggal", event.target.value)} /></label>
-              <label className="grid min-w-0 gap-1 text-sm">Jumlah *<MoneyInput value={form.jumlah} onValueChange={(value) => field("jumlah", value)} /></label>
+              <label className="grid min-w-0 gap-1 text-sm">Jumlah *<MoneyInput aria-invalid={selectedPbjAmountExceeded || selectedPbjRemaining === 0n} value={form.jumlah} onValueChange={(value) => field("jumlah", value)} />{selectedPbj ? <span className={`text-xs ${selectedPbjAmountExceeded || selectedPbjRemaining === 0n ? "text-destructive" : "text-muted-foreground"}`}>{selectedPbjRemaining === 0n ? "Sisa nilai PBJ sudah habis diajukan." : selectedPbjAmountExceeded ? `Jumlah melebihi sisa nilai PBJ ${formatRupiah(selectedPbjRemaining)}.` : `Terisi otomatis dari sisa nilai PBJ ${formatRupiah(selectedPbjRemaining)}. Bisa dikurangi untuk pencairan bertahap.`}</span> : null}</label>
               {form.jenis === "BELANJA_LANGSUNG" && <label className="grid min-w-0 gap-1 text-sm sm:col-span-2">Nomor kuitansi <Input maxLength={100} value={form.no_kuitansi} onChange={(event) => field("no_kuitansi", event.target.value)} placeholder="Isi bila kuitansi sudah tersedia" /></label>}
               <label className="grid min-w-0 gap-1 text-sm sm:col-span-2">Keterangan{form.permintaan_pbj_id === NO_PBJ_REFERENCE ? " *" : ""}<textarea className="min-h-20 rounded-md border border-input bg-background px-3 py-2 text-sm" maxLength={500} value={form.keterangan} onChange={(event) => field("keterangan", event.target.value)} placeholder={form.permintaan_pbj_id === NO_PBJ_REFERENCE ? "Jelaskan alasan pengeluaran tidak melalui PBJ" : "Catatan pendukung (opsional)"} />{form.permintaan_pbj_id === NO_PBJ_REFERENCE && <span className="text-xs text-muted-foreground">Alasan tanpa PBJ akan ikut tersimpan di catatan SLIP.</span>}</label>
             </div>
@@ -1470,6 +1524,7 @@ export default function PengajuanBelanjaPageClient() {
         reviewRequest={reviewRequest}
         reviewProject={reviewProject}
         reviewRoBalance={reviewRoBalance}
+        reviewOpsBalance={reviewOpsBalance}
         reviewCashFlow={reviewCashFlow}
         reviewChecks={reviewChecks}
         reviewProjectRos={reviewProjectRos}
@@ -1529,18 +1584,31 @@ export default function PengajuanBelanjaPageClient() {
             <p className={`mt-1 text-sm ${payingPanjar ? "text-sky-800" : "text-emerald-800"}`}>
               {payingPanjar
                 ? "Pilih kamar yang benar-benar digunakan untuk membayar panjar. Pengembalian sisa panjar dicatat ke kamar tujuan yang dipilih Bendahara."
-                : "Pilih kamar yang benar-benar digunakan untuk membayar pengajuan ini. Jika tercatat sebagai talangan proyek, penerimaan invoice akan memulihkan dana ke kamar sumber yang sama."}
+                : payingRetail
+                  ? "Pembayaran belanja Retail selalu menggunakan kas OPS_KANTOR. Sistem mencatat realisasi biaya ini pada RO Retail terkait."
+                  : "Pilih kamar yang benar-benar digunakan untuk membayar pengajuan ini. Jika tercatat sebagai talangan proyek, penerimaan invoice akan memulihkan dana ke kamar sumber yang sama."}
             </p>
           </div>
-          <FilterCombobox
-            label="Kamar sumber dana"
-            value={payment.dana_sumber_id ?? ""}
-            onValueChange={(value) => setPayment((current) => ({ ...current, dana_sumber_id: value }))}
-            options={paymentWallets.map((wallet) => ({
-              value: String(wallet.id),
-              label: `${String(wallet.kategori_kamar ?? "Kamar").replaceAll("_", " ")} · ${String(wallet.unit_koordinator?.nama_unit ?? "Unit")} · tersedia ${formatRupiah(wallet.saldo_tersedia)}`,
-            }))}
-          />
+          {payingRetail ? (
+            <div className="rounded-md border bg-white px-3 py-2.5 text-sm">
+              <p className="font-medium">OPS_KANTOR · TA {paying?.ro?.tahun_fiscal ?? "—"}</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {paymentWallets[0]
+                  ? `${paymentWallets[0].unit_koordinator?.nama_unit ?? "Wallet operasional"} · saldo tersedia ${formatRupiah(paymentWallets[0].saldo_tersedia)}`
+                  : "Wallet OPS_KANTOR belum tersedia untuk tahun fiskal ini."}
+              </p>
+            </div>
+          ) : (
+            <FilterCombobox
+              label="Kamar sumber dana"
+              value={payment.dana_sumber_id ?? ""}
+              onValueChange={(value) => setPayment((current) => ({ ...current, dana_sumber_id: value }))}
+              options={paymentWallets.map((wallet) => ({
+                value: String(wallet.id),
+                label: `${String(wallet.kategori_kamar ?? "Kamar").replaceAll("_", " ")} · ${String(wallet.unit_koordinator?.nama_unit ?? "Unit")} · tersedia ${formatRupiah(wallet.saldo_tersedia)}`,
+              }))}
+            />
+          )}
           {paymentWalletsLoading && <p className="text-xs text-muted-foreground">Memuat kamar dana…</p>}
           {!paymentWalletsLoading && paymentWallets.length === 0 && <p className="text-xs text-amber-800">Belum ada kamar dana untuk tahun fiskal proyek ini.</p>}
         </section>

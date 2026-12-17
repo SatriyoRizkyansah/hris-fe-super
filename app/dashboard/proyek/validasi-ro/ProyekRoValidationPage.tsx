@@ -1,7 +1,7 @@
-"use client";
+﻿"use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Check, ClipboardCheck, Eye, LoaderCircle, RefreshCw, Search, ShieldCheck, Undo2 } from "lucide-react";
+import { Check, ClipboardCheck, Eye, LoaderCircle, RefreshCw, Search, ShieldCheck } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,6 +10,7 @@ import { DataTable } from "@/components/table";
 import { EmptyData } from "@/components/loading/EmptyData";
 import { Modal, ModalDetailGrid, ModalDetailItem, ModalSection } from "@/components/modal/Modal";
 import { StatusBadge } from "@/components/common/StatusBadge";
+import { RetailRoValidationDecisionModal, type RoValidationDecision } from "@/components/retail/RetailRoValidationDecisionModal";
 import { useCurrentUser } from "@/lib/api/hooks";
 import { apiErrorMessage, requestHrisApi } from "@/lib/hris/api";
 import { formatRupiah } from "@/lib/hris/format";
@@ -45,7 +46,7 @@ function displayDate(value: unknown) {
 
 function roleLabel(role: string) {
   return ({
-    superadmin: "Superadmin · semua tahap",
+    superadmin: "Superadmin Â· semua tahap",
     ro_verifikator_teknis: "Verifikator RO Teknis",
     kepala_bagian_umum: "Kepala Bagian Umum",
     pimpinan: "Pimpinan",
@@ -67,7 +68,6 @@ export default function ProyekRoValidationPage() {
   const [notice, setNotice] = useState("");
   const [detail, setDetail] = useState<Row | null>(null);
   const [validationTarget, setValidationTarget] = useState<Row | null>(null);
-  const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -100,22 +100,18 @@ export default function ProyekRoValidationPage() {
     return () => window.clearTimeout(timer);
   }, [load]);
 
-  async function decide(approved: boolean) {
+  async function decide(decision: RoValidationDecision, note: string) {
     if (!validationTarget) return;
-    if (!approved && !note.trim()) {
-      setError("Catatan wajib diisi saat meminta perbaikan.");
-      return;
-    }
+    const approved = decision === "SETUJUI";
     setSaving(true);
     setError("");
     try {
       await requestHrisApi(`/api/proyek-ro/${validationTarget.sumber}/${validationTarget.id}/validasi/${stageName(String(validationTarget.status)).replaceAll(" ", "")}`, {
         method: "POST",
-        body: JSON.stringify({ disetujui: approved, minta_revisi: !approved, catatan: note.trim() || undefined }),
+        body: JSON.stringify({ disetujui: approved, minta_revisi: decision === "REVISI", catatan: note || undefined }),
       });
-      setNotice(approved ? "Rencana RO disetujui. Proses berlanjut ke tahap berikutnya." : "Rencana RO dikembalikan untuk diperbaiki oleh DPM.");
+      setNotice(approved ? "Rencana RO disetujui. Proses berlanjut ke tahap berikutnya." : decision === "REVISI" ? "Rencana RO dikembalikan kepada DPM untuk diperbaiki." : "Rencana RO ditolak.");
       setValidationTarget(null);
-      setNote("");
       await load();
     } catch (cause) {
       setError(apiErrorMessage(cause, "Keputusan validasi belum berhasil disimpan."));
@@ -131,19 +127,19 @@ export default function ProyekRoValidationPage() {
       className: "min-w-[18rem]",
       render: (row: Row) => <div>
         <div className="flex flex-wrap items-center gap-2">
-          <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${row.sumber === "RETAIL" ? "bg-cyan-50 text-cyan-800" : "bg-violet-50 text-violet-800"}`}>{row.sumber === "RETAIL" ? "Retail · KJL" : "Proyek"}</span>
-          <span className="text-xs text-muted-foreground">Order · {row.nomor_referensi}</span>
+          <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${row.sumber === "RETAIL" ? "bg-cyan-50 text-cyan-800" : "bg-violet-50 text-violet-800"}`}>{row.sumber === "RETAIL" ? "Retail Â· KJL" : "Proyek"}</span>
+          <span className="text-xs text-muted-foreground">Order Â· {row.nomor_referensi}</span>
         </div>
         <p className="mt-1 font-semibold">{row.nama}</p>
-        {row.sumber === "RETAIL" && row.nomor_job_order ? <p className="mt-1 text-xs text-muted-foreground">Nomor Job Retail · {row.nomor_job_order}</p> : null}
-        <p className="mt-1 text-xs text-muted-foreground">{row.klien ?? "Klien belum dicatat"} · Kontrak {row.kontrak?.nomor_kontrak ?? row.kontrak?.id_kontrak ?? "belum dicatat"}</p>
+        {row.sumber === "RETAIL" && row.nomor_job_order ? <p className="mt-1 text-xs text-muted-foreground">Nomor Job Retail Â· {row.nomor_job_order}</p> : null}
+        <p className="mt-1 text-xs text-muted-foreground">{row.klien ?? "Klien belum dicatat"} Â· Kontrak {row.kontrak?.nomor_kontrak ?? row.kontrak?.id_kontrak ?? "belum dicatat"}</p>
       </div>,
     },
     {
       key: "allocation",
       header: "JOB, DPM, DAN RO",
       className: "min-w-[12rem]",
-      render: (row: Row) => <div><p className="font-medium">{row.jumlah_job} Job · {row.jumlah_dpm} DPM</p><p className="mt-1 text-xs text-muted-foreground">{row.jumlah_ro} RO direncanakan</p><p className="mt-1 text-xs font-medium tabular-nums">Pagu RO {formatRupiah(row.total_pagu_ro)}</p></div>,
+      render: (row: Row) => <div><p className="font-medium">{row.jumlah_job} Job Â· {row.jumlah_dpm} DPM</p><p className="mt-1 text-xs text-muted-foreground">{row.jumlah_ro} RO direncanakan</p><p className="mt-1 text-xs font-medium tabular-nums">Pagu RO {formatRupiah(row.total_pagu_ro)}</p></div>,
     },
     {
       key: "margin",
@@ -161,7 +157,7 @@ export default function ProyekRoValidationPage() {
       key: "actions",
       header: "AKSI",
       className: "min-w-[12rem] text-right",
-      render: (row: Row) => <div className="flex justify-end gap-2"><Button size="sm" variant="outline" onClick={() => setDetail(row)}><Eye size={14} /> Detail</Button><Button size="sm" onClick={() => { setValidationTarget(row); setNote(""); setError(""); }}><ClipboardCheck size={14} /> Validasi</Button></div>,
+      render: (row: Row) => <div className="flex justify-end gap-2"><Button size="sm" variant="outline" onClick={() => setDetail(row)}><Eye size={14} /> Detail</Button><Button size="sm" onClick={() => { setValidationTarget(row); setError(""); }}><ClipboardCheck size={14} /> Validasi</Button></div>,
     },
   ];
 
@@ -169,14 +165,14 @@ export default function ProyekRoValidationPage() {
     <header className="rounded-2xl border bg-gradient-to-r from-white via-white to-sky-50 p-5 shadow-sm sm:p-7">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="max-w-3xl">
-          <div className="flex items-center gap-2 text-sm font-semibold text-sky-800"><ShieldCheck size={17} /> Operasional · Proyek &amp; RO</div>
+          <div className="flex items-center gap-2 text-sm font-semibold text-sky-800"><ShieldCheck size={17} /> Operasional Â· Proyek &amp; RO</div>
           <h1 className="mt-2 text-2xl font-semibold tracking-tight">Validasi rencana RO</h1>
           <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Antrean gabungan Proyek dan Retail. Periksa alokasi Job, DPM, MAK, dan pagu RO; tahap yang menunggu selalu ditampilkan sesuai role Anda.</p>
         </div>
         <Button type="button" variant="outline" onClick={() => void load()} disabled={loading}>{loading ? <LoaderCircle className="animate-spin" /> : <RefreshCw />} Muat ulang</Button>
       </div>
       <div className="mt-5 grid gap-3 sm:grid-cols-3">
-        <div className="rounded-xl border bg-background/80 p-4"><p className="text-xs font-medium text-muted-foreground">Pengajuan sesuai filter</p><p className="mt-1 text-2xl font-semibold tabular-nums">{loading ? "—" : queue.total}</p><p className="mt-1 text-xs text-muted-foreground">Paket RO menunggu keputusan</p></div>
+        <div className="rounded-xl border bg-background/80 p-4"><p className="text-xs font-medium text-muted-foreground">Pengajuan sesuai filter</p><p className="mt-1 text-2xl font-semibold tabular-nums">{loading ? "â€”" : queue.total}</p><p className="mt-1 text-xs text-muted-foreground">Paket RO menunggu keputusan</p></div>
         <div className="rounded-xl border bg-background/80 p-4"><p className="text-xs font-medium text-muted-foreground">Role Anda</p><p className="mt-1 text-base font-semibold">{roleLabel(role)}</p><p className="mt-1 text-xs text-muted-foreground">Validasi berjalan berurutan</p></div>
         <div className="rounded-xl border bg-background/80 p-4"><p className="text-xs font-medium text-muted-foreground">Setelah disetujui Pimpinan</p><p className="mt-1 text-base font-semibold">RO aktif untuk SLIP</p><p className="mt-1 text-xs text-muted-foreground">Retail tidak memerlukan tahap notulen.</p></div>
       </div>
@@ -195,7 +191,7 @@ export default function ProyekRoValidationPage() {
         </div>
       </CardHeader>
       <CardContent className="space-y-4 p-5">
-        {loading ? <div className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" /> Memuat antrean gabungan…</div> : null}
+        {loading ? <div className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" /> Memuat antrean gabunganâ€¦</div> : null}
         {!loading && error ? <EmptyData label="Antrean validasi belum tersedia." action={<Button variant="outline" size="sm" onClick={() => void load()}>Coba lagi</Button>} /> : null}
         {!loading && !error && canReview ? <DataTable<Row>
           rows={queue.rows}
@@ -211,7 +207,7 @@ export default function ProyekRoValidationPage() {
       </CardContent>
     </Card>
 
-    <Modal open={Boolean(detail)} onClose={() => setDetail(null)} title={`Rincian rencana RO · ${detail?.nomor_referensi ?? ""}`} description="Ringkasan kontrak, pembagian Job, DPM, MAK, dan pagu RO." size="xl" bodyClassName="space-y-4">
+    <Modal open={Boolean(detail)} onClose={() => setDetail(null)} title={`Rincian rencana RO Â· ${detail?.nomor_referensi ?? ""}`} description="Ringkasan kontrak, pembagian Job, DPM, MAK, dan pagu RO." size="xl" bodyClassName="space-y-4">
       {detail ? <>
         <ModalSection title={detail.sumber === "RETAIL" ? "Permohonan/KJL dan kontrak Retail" : "Proyek dan kontrak"}>
           <ModalDetailGrid>
@@ -228,31 +224,22 @@ export default function ProyekRoValidationPage() {
         </ModalSection>
         <ModalSection title="Pembagian Job, DPM, MAK, dan RO">
           {detail.jobs?.length ? <div className="space-y-3">{detail.jobs.map((job: Row) => <article key={job.id} className="rounded-xl border p-4">
-            <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="font-semibold">{job.nomor_job} · {job.nama_job}</p><p className="mt-1 text-sm text-muted-foreground">{job.unit?.kode_dpm ?? "DPM"} · {job.unit?.nama_unit ?? "Unit belum dipetakan"} · Nilai Job {formatRupiah(job.nilai_alokasi)}</p></div><span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium">{job.ro_list?.length ?? 0} RO</span></div>
+            <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="font-semibold">{job.nomor_job} Â· {job.nama_job}</p><p className="mt-1 text-sm text-muted-foreground">{job.unit?.kode_dpm ?? "DPM"} Â· {job.unit?.nama_unit ?? "Unit belum dipetakan"} Â· Nilai Job {formatRupiah(job.nilai_alokasi)}</p></div><span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium">{job.ro_list?.length ?? 0} RO</span></div>
             {job.rincian_layanan?.length ? <p className="mt-2 text-xs text-muted-foreground">Lingkup: {job.rincian_layanan.map((item: Row) => item.nama_layanan).join(", ")}</p> : null}
-            {job.ro_list?.length ? <div className="mt-3 divide-y rounded-lg border">{job.ro_list.map((ro: Row) => <div key={ro.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm"><span>{ro.kode_ro} · {ro.mak?.kode_mak ?? "MAK belum dipilih"} {ro.mak?.nama_mak ? `· ${ro.mak.nama_mak}` : ""}</span><strong className="tabular-nums">{formatRupiah(ro.total_plafon ?? ro.nilai_rencana)}</strong></div>)}</div> : <p className="mt-3 text-sm text-amber-700">Belum ada RO yang tercatat pada Job ini.</p>}
+            {job.ro_list?.length ? <div className="mt-3 divide-y rounded-lg border">{job.ro_list.map((ro: Row) => <div key={ro.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm"><span>{ro.kode_ro} Â· {ro.mak?.kode_mak ?? "MAK belum dipilih"} {ro.mak?.nama_mak ? `Â· ${ro.mak.nama_mak}` : ""}</span><strong className="tabular-nums">{formatRupiah(ro.total_plafon ?? ro.nilai_rencana)}</strong></div>)}</div> : <p className="mt-3 text-sm text-amber-700">Belum ada RO yang tercatat pada Job ini.</p>}
           </article>)}</div> : <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">Rincian Job belum tersedia.</p>}
         </ModalSection>
-        <div className="flex justify-end"><Button onClick={() => { setValidationTarget(detail); setNote(""); setDetail(null); }}><ClipboardCheck size={15} /> Lanjutkan ke validasi</Button></div>
+        <div className="flex justify-end"><Button onClick={() => { setValidationTarget(detail); setDetail(null); }}><ClipboardCheck size={15} /> Validasi</Button></div>
       </> : null}
     </Modal>
 
-    <Modal open={Boolean(validationTarget)} onClose={() => !saving && setValidationTarget(null)} title={`Validasi RO · ${validationTarget?.nomor_referensi ?? ""}`} description={`Keputusan akan dicatat sebagai ${roleLabel(role)}. Jika meminta perbaikan, DPM harus mengirim ulang rencananya.`} size="lg" bodyClassName="space-y-4" footer={<><Button variant="outline" onClick={() => setValidationTarget(null)} disabled={saving}>Batal</Button><Button variant="outline" onClick={() => void decide(false)} disabled={saving} className="border-amber-300 text-amber-900 hover:bg-amber-50"><Undo2 size={15} /> Minta perbaikan</Button><Button onClick={() => void decide(true)} disabled={saving}>{saving ? <LoaderCircle className="animate-spin" size={15} /> : <Check size={15} />} Setujui rencana RO</Button></>}>
-      {validationTarget ? <>
-        <ModalSection title="Ringkasan untuk diperiksa">
-          <ModalDetailGrid>
-            <ModalDetailItem label="Sumber" value={validationTarget.sumber === "RETAIL" ? "Retail · Permohonan/KJL" : "Proyek"} />
-            <ModalDetailItem label="Nomor order PILT" value={validationTarget.nomor_referensi} />
-            {validationTarget.sumber === "RETAIL" && <ModalDetailItem label="Nomor Job Retail" value={validationTarget.nomor_job_order} />}
-            <ModalDetailItem label="Nama" value={validationTarget.nama} />
-            <ModalDetailItem label="Klien" value={validationTarget.klien} />
-            <ModalDetailItem label="Tahap saat ini" value={stageLabels[String(validationTarget.status)]} />
-            <ModalDetailItem label="Job / DPM / RO" value={`${validationTarget.jumlah_job} Job · ${validationTarget.jumlah_dpm} DPM · ${validationTarget.jumlah_ro} RO`} />
-            <ModalDetailItem label="Pagu RO / margin indikatif" value={`${formatRupiah(validationTarget.total_pagu_ro)} / ${formatRupiah(validationTarget.margin_indikatif)}`} />
-          </ModalDetailGrid>
-        </ModalSection>
-        <label className="block space-y-1.5 text-sm font-medium">Catatan pemeriksaan <span className="font-normal text-muted-foreground">(wajib jika meminta perbaikan)</span><textarea value={note} onChange={(event) => setNote(event.target.value)} maxLength={1000} rows={4} placeholder="Tuliskan bagian yang perlu diperbaiki atau catatan persetujuan" className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring" /></label>
-      </> : null}
-    </Modal>
+    <RetailRoValidationDecisionModal
+      open={Boolean(validationTarget)}
+      onClose={() => !saving && setValidationTarget(null)}
+      target={validationTarget ? { id: String(validationTarget.id), name: String(validationTarget.nama ?? "Proyek / KJL"), reference: String(validationTarget.nomor_referensi ?? "Order PILT"), status: String(validationTarget.status ?? "") } : null}
+      saving={saving}
+      error={error}
+      onSubmit={(decision, note) => void decide(decision, note)}
+    />
   </main>;
 }

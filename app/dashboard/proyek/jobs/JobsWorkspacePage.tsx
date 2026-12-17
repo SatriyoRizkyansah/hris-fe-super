@@ -4,9 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
-  ArrowLeft,
-  ArrowRight,
-  Beaker,
+  ArrowUpRight,
   BriefcaseBusiness,
   Eye,
   FileText,
@@ -21,7 +19,7 @@ import { Button } from "@/components/ui/Button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { DataTable } from "@/components/table";
 
 type Job = {
   id: string;
@@ -115,65 +113,6 @@ function StatusPill({ value, tone = "neutral" }: { value?: string | null; tone?:
     amber: "border-amber-200 bg-amber-50 text-amber-800",
   };
   return <span className={`inline-flex max-w-full items-center rounded-full border px-2.5 py-1 text-xs font-medium ${palette[tone]}`}>{niceStatus(value)}</span>;
-}
-
-function JobRow({ job, canOpenProject, canOpenRetail, canManageRetail, onDetails }: { job: Job; canOpenProject: boolean; canOpenRetail: boolean; canManageRetail: boolean; onDetails: (job: Job) => void }) {
-  const contractName = job.kontrak?.nomor_kontrak || job.kontrak?.id_kontrak || job.kontrak?.nama_kontrak;
-  const sourceLabel = job.sumber === "PROYEK" ? "Proyek" : "Retail";
-  const sourceStyle = job.sumber === "PROYEK" ? "bg-violet-50 text-violet-800" : "bg-cyan-50 text-cyan-800";
-
-  return (
-    <TableRow className="align-top transition-colors hover:bg-muted/50">
-      <TableCell className="min-w-[220px] px-4 py-4">
-        <div className="flex items-start gap-3">
-          <span className={`mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-xl ${job.sumber === "PROYEK" ? "bg-violet-100 text-violet-700" : "bg-cyan-100 text-cyan-700"}`}>
-            {job.sumber === "PROYEK" ? <BriefcaseBusiness className="h-4 w-4" /> : <ShoppingBag className="h-4 w-4" />}
-          </span>
-          <div className="min-w-0">
-            <button type="button" onClick={() => onDetails(job)} className="text-left font-semibold text-slate-900 hover:text-primary hover:underline">{job.nomor_job}</button>
-            <p className="mt-1 max-w-[260px] truncate text-sm text-slate-600" title={job.nama_job ?? "Nama Job belum diisi"}>{job.nama_job || "Nama Job belum diisi"}</p>
-            <span className={`mt-2 inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ${sourceStyle}`}>{sourceLabel} · {job.tahun_fiscal ?? "-"}</span>
-          </div>
-        </div>
-      </TableCell>
-      <TableCell className="min-w-[210px] px-4 py-4">
-        <p className="font-medium text-slate-800">{job.sumber === "PROYEK" ? job.parent_nama || "Proyek belum dicatat" : job.client || "Klien belum dicatat"}</p>
-        {job.sumber === "PROYEK" && <p className="mt-1 text-xs text-slate-500">Klien: {job.client || "Belum dicatat"}</p>}
-        {job.sumber === "RETAIL" && <p className="mt-1 text-xs text-slate-500">Permohonan &amp; KJL · {job.nomor_kjl || job.retail_job_id || "KJL belum tercatat"}</p>}
-        {job.nomor_order_pilt && <p className="mt-1 text-xs text-slate-500">Order PILT · {job.nomor_order_pilt}</p>}
-        <p className="mt-2 text-xs text-slate-600">{contractName ? `Kontrak · ${contractName}` : "Belum ada kontrak tertaut"}</p>
-      </TableCell>
-      <TableCell className="min-w-[190px] px-4 py-4">
-        {job.ro_list?.length ? <div className="space-y-2">
-          {job.ro_list.slice(0, 2).map((ro) => <div key={ro.id}>
-            <p className="text-sm font-medium text-slate-800">{ro.kode_ro}</p>
-            <p className="mt-0.5 text-xs text-slate-500">{ro.mak?.kode_mak ?? "MAK belum dipetakan"}{ro.mak?.nama_mak ? ` · ${ro.mak.nama_mak}` : ""}</p>
-          </div>)}
-          {job.ro_list.length > 2 && <p className="text-xs text-slate-500">+{job.ro_list.length - 2} RO lainnya</p>}
-        </div> : <span className="text-sm text-slate-400">Belum tertaut ke RO</span>}
-      </TableCell>
-      <TableCell className="min-w-[180px] px-4 py-4">
-        <p className="font-medium text-slate-800">{job.unit?.nama_unit || "Unit belum ditentukan"}</p>
-        <p className="mt-1 text-xs text-slate-500">{job.unit?.kode_unit || ""}</p>
-      </TableCell>
-      <TableCell className="min-w-[185px] px-4 py-4">
-        <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-slate-500">Job</p>
-        <StatusPill value={job.status_teknis} tone={job.status_teknis === "SELESAI_TEKNIS" ? "green" : "blue"} />
-        <p className="mb-1 mt-3 text-[11px] font-medium uppercase tracking-wide text-slate-500">Tagihan</p>
-        <StatusPill value={job.tagihan?.status} tone={job.tagihan?.status === "LUNAS" ? "green" : "amber"} />
-      </TableCell>
-      <TableCell className="min-w-[175px] px-4 py-4 text-right">
-        <p className="text-sm font-semibold text-slate-900">{money(job.nilai_alokasi)}</p>
-        <p className="mt-1 text-xs text-slate-500">{job.sumber === "PROYEK" ? "Alokasi Job" : "Nilai layanan"}</p>
-        <div className="mt-3 flex flex-wrap justify-end gap-2">
-          <Button size="sm" onClick={() => onDetails(job)} className="gap-1.5"><Eye className="h-3.5 w-3.5" /> Detail</Button>
-          {job.sumber === "PROYEK" && canOpenProject && job.parent_id && <Link href={`/dashboard/proyek/${job.parent_id}`} className="inline-flex h-9 items-center rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50">Buka proyek</Link>}
-          {job.sumber === "RETAIL" && canOpenRetail && <Link href={`/dashboard/retail/${job.retail_job_id || job.parent_id || job.id}`} className="inline-flex h-9 items-center rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50">Buka permohonan</Link>}
-          {job.sumber === "RETAIL" && canManageRetail && job.kontrak?.id && <Link href={`/dashboard/retail/pembagian-pekerjaan/${encodeURIComponent(job.kontrak.id)}`} className="inline-flex h-9 items-center rounded-lg border border-sky-200 bg-sky-50 px-3 text-xs font-medium text-sky-800 hover:bg-sky-100">Kelola Job &amp; RO</Link>}
-        </div>
-      </TableCell>
-    </TableRow>
-  );
 }
 
 function JobOverview({ job }: { job: Job }) {
@@ -272,6 +211,7 @@ export default function JobsWorkspacePage() {
   const [source, setSource] = useState("SEMUA");
   const [sourceReady, setSourceReady] = useState(false);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
   const [selectedJob, setSelectedJob] = useState<Job | null>(null);
   useEffect(() => {
     const requestedSource = new URLSearchParams(window.location.search).get("sumber")?.toUpperCase();
@@ -279,10 +219,10 @@ export default function JobsWorkspacePage() {
     setSourceReady(true);
   }, []);
   const jobsQuery = useQuery({
-    queryKey: ["jobs-workspace", search, source, page],
+    queryKey: ["jobs-workspace", search, source, page, pageSize],
     enabled: sourceReady,
     queryFn: async () => {
-      const params = new URLSearchParams({ page: String(page), limit: "25" });
+      const params = new URLSearchParams({ page: String(page), limit: String(pageSize) });
       if (search.trim()) params.set("query", search.trim());
       if (source !== "SEMUA") params.set("sumber", source);
       return requestHrisApi<PageResponse>(`/api/pengujian/workspace-jobs?${params.toString()}`);
@@ -290,14 +230,88 @@ export default function JobsWorkspacePage() {
     placeholderData: (previous) => previous,
   });
   const jobs = jobsQuery.data?.data ?? [];
-  const pagination = jobsQuery.data?.pagination ?? { page, limit: 25, total_datas: 0, total_pages: 1 };
+  const pagination = jobsQuery.data?.pagination ?? { page, limit: pageSize, total_datas: 0, total_pages: 1 };
+  const columns = [
+    {
+      key: "nomor_job",
+      header: "JOB",
+      className: "min-w-[13rem] px-4 py-3",
+      render: (job: Job) => <div className="flex min-w-0 items-start gap-3">
+        <span className={`mt-0.5 grid size-9 shrink-0 place-items-center rounded-xl ${job.sumber === "PROYEK" ? "bg-violet-100 text-violet-700" : "bg-cyan-100 text-cyan-700"}`}>
+          {job.sumber === "PROYEK" ? <BriefcaseBusiness className="size-4" /> : <ShoppingBag className="size-4" />}
+        </span>
+        <div className="min-w-0">
+          <button type="button" onClick={() => setSelectedJob(job)} className="text-left font-semibold text-foreground hover:text-primary hover:underline">{job.nomor_job}</button>
+          <p className="mt-0.5 max-w-[15rem] truncate text-sm text-muted-foreground" title={job.nama_job ?? "Nama Job belum diisi"}>{job.nama_job || "Nama Job belum diisi"}</p>
+          <span className={`mt-1.5 inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ${job.sumber === "PROYEK" ? "bg-violet-50 text-violet-800" : "bg-cyan-50 text-cyan-800"}`}>{job.sumber === "PROYEK" ? "Proyek" : "Retail"} · {job.tahun_fiscal ?? "-"}</span>
+        </div>
+      </div>,
+    },
+    {
+      key: "sumber_kontrak",
+      header: "PROYEK / KLIEN / KONTRAK",
+      className: "min-w-[15rem] px-4 py-3",
+      render: (job: Job) => {
+        const contractName = job.kontrak?.nomor_kontrak || job.kontrak?.id_kontrak || job.kontrak?.nama_kontrak;
+        return <div className="min-w-0">
+          <p className="max-w-[17rem] truncate font-medium text-foreground" title={job.sumber === "PROYEK" ? job.parent_nama ?? "" : job.client ?? ""}>{job.sumber === "PROYEK" ? job.parent_nama || "Proyek belum dicatat" : job.client || "Klien belum dicatat"}</p>
+          {job.sumber === "PROYEK" && <p className="mt-0.5 truncate text-xs text-muted-foreground">Klien · {job.client || "Belum dicatat"}</p>}
+          {job.sumber === "RETAIL" && <p className="mt-0.5 truncate text-xs text-muted-foreground">KJL · {job.nomor_kjl || job.retail_job_id || "Belum tercatat"}</p>}
+          <p className="mt-1 truncate text-xs text-muted-foreground" title={contractName ?? "Kontrak belum tertaut"}>Kontrak · {contractName || "Belum tertaut"}</p>
+          {job.nomor_order_pilt && <p className="mt-0.5 truncate text-xs text-muted-foreground">Order PILT · {job.nomor_order_pilt}</p>}
+        </div>;
+      },
+    },
+    {
+      key: "ro_list",
+      header: "RO / MAK",
+      className: "min-w-[11rem] px-4 py-3",
+      render: (job: Job) => job.ro_list?.length ? <div className="space-y-1.5">
+        {job.ro_list.slice(0, 2).map((ro) => <div key={ro.id} className="min-w-0">
+          <p className="font-medium text-foreground">{ro.kode_ro}</p>
+          <p className="max-w-[11rem] truncate text-xs text-muted-foreground" title={ro.mak?.nama_mak ?? "MAK belum dipetakan"}>{ro.mak?.kode_mak ?? "MAK belum dipetakan"}{ro.mak?.nama_mak ? ` · ${ro.mak.nama_mak}` : ""}</p>
+        </div>)}
+        {job.ro_list.length > 2 && <p className="text-xs text-muted-foreground">+{job.ro_list.length - 2} RO lainnya</p>}
+      </div> : <span className="text-sm text-muted-foreground">Belum tertaut ke RO</span>,
+    },
+    {
+      key: "unit",
+      header: "UNIT PELAKSANA",
+      className: "min-w-[11rem] px-4 py-3",
+      render: (job: Job) => <div className="min-w-0"><p className="max-w-[12rem] font-medium text-foreground">{job.unit?.nama_unit || "Unit belum ditentukan"}</p><p className="mt-0.5 text-xs text-muted-foreground">{job.unit?.kode_unit || "Kode unit belum ada"}</p></div>,
+    },
+    {
+      key: "status_teknis",
+      header: "STATUS",
+      className: "min-w-[12rem] px-4 py-3",
+      render: (job: Job) => <div className="space-y-1.5">
+        <div className="flex flex-wrap items-center gap-1.5"><span className="w-12 text-[11px] text-muted-foreground">Job</span><StatusPill value={job.status_teknis} tone={job.status_teknis === "SELESAI_TEKNIS" ? "green" : "blue"} /></div>
+        <div className="flex flex-wrap items-center gap-1.5"><span className="w-12 text-[11px] text-muted-foreground">Tagihan</span><StatusPill value={job.tagihan?.status ?? "BELUM_DIAJUKAN"} tone={job.tagihan?.status === "LUNAS" ? "green" : "amber"} /></div>
+      </div>,
+    },
+    {
+      key: "nilai_alokasi",
+      header: "NILAI / AKSI",
+      className: "min-w-[13rem] px-4 py-3 text-right",
+      render: (job: Job) => <div>
+        <p className="font-semibold tabular-nums text-foreground">{money(job.nilai_alokasi)}</p>
+        <p className="mt-0.5 text-xs text-muted-foreground">{job.sumber === "PROYEK" ? "Alokasi Job" : "Nilai layanan"}</p>
+        <div className="mt-2 flex justify-end gap-1">
+          <Button type="button" variant="outline" size="icon-sm" title="Lihat detail Job" aria-label="Lihat detail Job" onClick={() => setSelectedJob(job)}><Eye /></Button>
+          {job.sumber === "PROYEK" && projectRoles.includes(role) && job.parent_id && <Link href={`/dashboard/proyek/${job.parent_id}`} className="inline-flex size-8 items-center justify-center rounded-md border border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground" title="Buka proyek" aria-label="Buka proyek"><ArrowUpRight className="size-4" /></Link>}
+          {job.sumber === "RETAIL" && retailRoles.includes(role) && <Link href={`/dashboard/retail/${job.retail_job_id || job.parent_id || job.id}`} className="inline-flex size-8 items-center justify-center rounded-md border border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground" title="Buka permohonan Retail" aria-label="Buka permohonan Retail"><ArrowUpRight className="size-4" /></Link>}
+          {job.sumber === "RETAIL" && retailManagementRoles.includes(role) && (job.retail_job_id || job.parent_id || job.id) && <Link href={`/dashboard/proyek/${encodeURIComponent(job.retail_job_id || job.parent_id || job.id)}`} className="inline-flex size-8 items-center justify-center rounded-md border border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-100" title="Buka detail Proyek & RO" aria-label="Buka detail Proyek & RO"><BriefcaseBusiness className="size-4" /></Link>}
+        </div>
+      </div>,
+    },
+  ];
   return (
     <main className="mx-auto w-full max-w-[1720px] space-y-6 px-4 py-6 md:px-7">
       <header className="flex flex-col gap-4 rounded-2xl border bg-gradient-to-r from-white via-white to-amber-50 p-5 shadow-sm sm:flex-row sm:items-end sm:justify-between sm:p-7">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Operasional <span className="px-1 text-slate-300">/</span> Proyek &amp; RO</p>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-900">Job &amp; RO</h1>
-          <p className="mt-1 max-w-3xl text-sm text-slate-600">Satu daftar untuk Job Proyek dan Job hasil pembagian KJL Retail. Buka detail untuk melihat RO, atau lanjutkan pengelolaan RO dari sumbernya.</p>
+          <p className="mt-1 max-w-3xl text-sm text-slate-600">Pantau RO/MAK, unit pelaksana, progres teknis, dan tagihan dari Job Proyek maupun Retail.</p>
         </div>
         <Button variant="outline" onClick={() => jobsQuery.refetch()} disabled={jobsQuery.isFetching} className="gap-2 self-start sm:self-auto">
           <RefreshCw className={`h-4 w-4 ${jobsQuery.isFetching ? "animate-spin" : ""}`} /> Muat ulang
@@ -305,60 +319,38 @@ export default function JobsWorkspacePage() {
       </header>
 
       <Card>
-        <CardHeader className="border-b px-5 py-4">
-          <CardTitle>Daftar Job</CardTitle>
-          <CardDescription className="mt-1">Job Proyek dan Retail dalam satu daftar. Gunakan filter sumber dan pencarian untuk menemukan Job, lalu buka detail keterkaitannya.</CardDescription>
-        </CardHeader>
-        <CardContent className="p-0">
-        <div className="flex flex-col gap-3 border-b bg-muted/20 px-5 py-4 md:flex-row md:items-center md:px-6">
-          <label className="relative min-w-0 flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <Input
-              value={search}
-              onChange={(event) => { setSearch(event.target.value); setPage(1); }}
-              placeholder="Cari nomor/nama Job, proyek, klien, order, kontrak, atau unit"
-              className="h-10 w-full pl-10"
-              aria-label="Cari Job"
-            />
-          </label>
-          <label className="flex h-10 items-center gap-2 rounded-md border border-input bg-background px-3 text-sm text-muted-foreground">
-            <span className="sr-only">Sumber Job</span><FileText className="h-4 w-4" aria-hidden="true" />
-            <select value={source} onChange={(event) => { setSource(event.target.value); setPage(1); }} className="min-w-[130px] bg-transparent text-sm text-foreground outline-none">
-              <option value="SEMUA">Semua sumber</option><option value="PROYEK">Job Proyek</option><option value="RETAIL">Job Retail</option>
-            </select>
-          </label>
-        </div>
-
-        {jobsQuery.isPending ? <div className="grid min-h-64 place-items-center px-5 py-12 text-sm text-slate-500"><div className="flex items-center gap-3"><RefreshCw className="h-5 w-5 animate-spin text-primary" /> Memuat daftar Job dan hubungan datanya…</div></div>
-          : jobsQuery.isError ? <div className="m-5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-4 text-sm text-rose-800">{apiErrorMessage(jobsQuery.error, "Daftar Job tidak dapat dimuat.")}</div>
-          : jobs.length === 0 ? <div className="grid min-h-64 place-items-center px-5 py-12 text-center">
-            <div><span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-slate-100 text-slate-500"><Beaker className="h-6 w-6" /></span><h3 className="mt-4 font-semibold text-slate-900">Job tidak ditemukan</h3><p className="mt-1 max-w-md text-sm text-slate-500">Coba ubah kata pencarian atau pilih sumber Job yang lain.</p></div>
+        <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-4 border-b px-5 py-4 sm:px-6">
+          <div className="min-w-[15rem] flex-1">
+            <CardTitle className="text-lg">Daftar Job</CardTitle>
+            <CardDescription className="mt-1">Cari nomor Job, proyek, klien, atau kontrak. Gunakan filter sumber untuk mempersempit daftar.</CardDescription>
           </div>
-          : <>
-            <Table className="min-w-[1260px] text-left text-sm">
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="min-w-[220px]">Job</TableHead>
-                    <TableHead className="min-w-[210px]">Sumber / klien / kontrak</TableHead>
-                    <TableHead className="min-w-[190px]">RO dan MAK</TableHead>
-                    <TableHead className="min-w-[180px]">Unit pelaksana</TableHead>
-                    <TableHead className="min-w-[185px]">Status Job / tagihan</TableHead>
-                    <TableHead className="min-w-[175px] text-right">Nilai dan tautan</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {jobs.map((job) => <JobRow key={`${job.sumber}:${job.id}`} job={job} canOpenProject={projectRoles.includes(role)} canOpenRetail={retailRoles.includes(role)} canManageRetail={retailManagementRoles.includes(role)} onDetails={setSelectedJob} />)}
-                </TableBody>
-              </Table>
-            <div className="flex flex-col gap-3 border-t px-5 py-4 sm:flex-row sm:items-center sm:justify-between md:px-6">
-              <p className="text-sm text-slate-500">Menampilkan {jobs.length ? ((pagination.page - 1) * pagination.limit) + 1 : 0}–{Math.min(pagination.page * pagination.limit, pagination.total_datas)} dari {pagination.total_datas} Job</p>
-              <div className="flex items-center gap-2">
-                <Button variant="outline" size="sm" disabled={pagination.page <= 1 || jobsQuery.isFetching} onClick={() => setPage((value) => Math.max(1, value - 1))} className="gap-1"><ArrowLeft className="h-4 w-4" /> Sebelumnya</Button>
-                <span className="min-w-20 text-center text-xs text-slate-500">Halaman {pagination.page} / {Math.max(1, pagination.total_pages)}</span>
-                <Button variant="outline" size="sm" disabled={pagination.page >= pagination.total_pages || jobsQuery.isFetching} onClick={() => setPage((value) => value + 1)} className="gap-1">Berikutnya <ArrowRight className="h-4 w-4" /></Button>
-              </div>
-            </div>
-          </>}
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+            <label className="relative w-full sm:w-[22rem]">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+              <Input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Cari nomor Job, proyek, klien, atau kontrak" className="h-10 pl-9" aria-label="Cari Job" />
+            </label>
+            <label className="flex h-10 items-center gap-2 rounded-md border border-input bg-background px-3 text-sm text-muted-foreground">
+              <span className="sr-only">Sumber Job</span><FileText className="size-4" aria-hidden="true" />
+              <select value={source} onChange={(event) => { setSource(event.target.value); setPage(1); }} className="min-w-[130px] bg-transparent text-sm text-foreground outline-none">
+                <option value="SEMUA">Semua sumber</option><option value="PROYEK">Job Proyek</option><option value="RETAIL">Job Retail</option>
+              </select>
+            </label>
+          </div>
+        </CardHeader>
+        <CardContent className="p-5 sm:p-6">
+          {jobsQuery.isPending ? <div role="status" className="flex min-h-56 items-center justify-center gap-2 text-sm text-muted-foreground"><RefreshCw className="size-4 animate-spin text-primary" /> Memuat daftar Job…</div>
+            : jobsQuery.isError ? <div className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-4 text-sm text-destructive">{apiErrorMessage(jobsQuery.error, "Daftar Job tidak dapat dimuat.")}</div>
+            : <DataTable<Job>
+              rows={jobs}
+              rowKey={(job) => `${job.sumber}:${job.id}`}
+              columns={columns}
+              remoteSearch
+              searchValue={search}
+              hideSearch
+              emptyMessage="Job tidak ditemukan. Coba ubah pencarian atau pilih sumber yang lain."
+              tableClassName="min-w-[74rem]"
+              pagination={{ page, pageSize, total: pagination.total_datas, totalPages: pagination.total_pages, onPageChange: setPage, onPageSizeChange: (size) => { setPageSize(size); setPage(1); } }}
+            />}
         </CardContent>
       </Card>
 

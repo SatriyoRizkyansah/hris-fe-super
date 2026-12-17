@@ -125,7 +125,7 @@ export default function RetailContractWorkPage() {
       key: "actions",
       header: "AKSI",
       className: "min-w-[10rem]",
-      render: (row: Row) => <Button size="sm" variant="outline" disabled={!row.retail_job?.id} render={<Link href={`/dashboard/retail/pembagian-pekerjaan/${encodeURIComponent(String(row.id))}`} />}><Split size={14} /> {row.status_pembagian === "HABIS_DIBAGI" || !["superadmin", "koordinator", "subkoor"].includes(role) ? "Lihat Job" : "Bagi Job"}</Button>,
+      render: (row: Row) => <Button size="sm" variant="outline" disabled={!row.retail_job?.id} render={<Link href={`/dashboard/proyek/${encodeURIComponent(String(row.retail_job?.id ?? ""))}`} />}><Split size={14} /> Buka Proyek &amp; RO</Button>,
     },
   ];
 

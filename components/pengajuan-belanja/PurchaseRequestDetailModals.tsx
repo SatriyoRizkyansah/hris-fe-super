@@ -4,6 +4,7 @@ import type { Dispatch, SetStateAction } from "react";
 import Link from "next/link";
 import { ArrowUpRight, Circle, CircleCheck, CircleDollarSign, CircleX, Clock3, LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Modal, ModalDetailGrid, ModalDetailItem, ModalSection } from "@/components/modal/Modal";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { DocumentLinks } from "@/components/common/DocumentLinks";
@@ -99,6 +100,13 @@ export function PurchaseRequestDetailModals(props: Props) {
       >
         {detailRequest && (
           <>
+          {detailRequest.ro?.tipe_ro === "RETAIL" && (
+            <Alert className="border-violet-200 bg-violet-50 text-violet-950">
+              <AlertDescription>
+                Belanja Retail menggunakan kas <strong>OPS_KANTOR</strong>. RO dan MAK tetap menjadi catatan alokasi serta otorisasi pekerjaannya.
+              </AlertDescription>
+            </Alert>
+          )}
             <ModalSection title="Rincian pengajuan">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
                 <p className="text-sm text-muted-foreground">Status saat ini</p>
@@ -111,6 +119,13 @@ export function PurchaseRequestDetailModals(props: Props) {
                   ["Tanggal pengajuan", formatDateTime(detailRequest.diajukan_pada ?? detailRequest.created_at)],
                   ["Nama kegiatan", detailRequest.nama_kegiatan ?? "—"],
                   ["Nominal", formatRupiah(detailRequest.jumlah)],
+                  ...(detailRequest.ro?.tipe_ro === "RETAIL"
+                    ? [
+                        ["Order / Job Retail", `${detailRequest.retail_job?.nomor_job ?? detailRequest.ro?.retail_job?.nomor_job ?? "Nomor Job belum tersedia"} · ${detailRequest.retail_job?.nama_pekerjaan ?? detailRequest.ro?.retail_job?.nama_pekerjaan ?? detailRequest.nama_kegiatan ?? "Retail"}`],
+                        ["Sumber kas", `OPS_KANTOR · TA ${detailRequest.ro?.tahun_fiscal ?? "—"}`],
+                        ["Saldo OPS_KANTOR tersedia", detailRequest.saldo_ops_tersedia == null ? "Wallet OPS_KANTOR belum tersedia" : formatRupiah(detailRequest.saldo_ops_tersedia)],
+                      ]
+                    : []),
                   ["Proyek", `${detailRequest.ro?.proyek?.no_kontrak ?? "—"} · ${detailRequest.ro?.proyek?.nama_proyek ?? "—"}`],
                   ["RO", `${detailRequest.ro?.kode_ro ?? "—"} · ${detailRequest.ro?.nama_ro ?? "—"}`],
                   ["Koordinator", detailRequest.ro?.unit_koordinator?.nama_unit ?? "—"],

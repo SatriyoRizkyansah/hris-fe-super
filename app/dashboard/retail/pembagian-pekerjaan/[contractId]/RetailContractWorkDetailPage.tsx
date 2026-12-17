@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ArrowLeft, ArrowUpRight, BriefcaseBusiness, FlaskConical, LoaderCircle, RefreshCw, Wallet } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/Button";
@@ -37,6 +38,7 @@ const distributionLabels: Record<string, string> = {
 };
 
 export default function RetailContractWorkDetailPage({ contractId }: { contractId: string }) {
+  const router = useRouter();
   const user = useCurrentUser();
   const role = String(user.data?.role ?? "").toLocaleLowerCase("id-ID");
   const [contract, setContract] = useState<Row | null>(null);
@@ -48,14 +50,17 @@ export default function RetailContractWorkDetailPage({ contractId }: { contractI
     setError("");
     try {
       const response = await requestHrisApi(`/api/retail/pembagian-pekerjaan/${encodeURIComponent(contractId)}`);
-      setContract(unwrap(response));
+      const nextContract = unwrap(response);
+      setContract(nextContract);
+      const retailJobId = nextContract?.retail_job?.id;
+      if (retailJobId) router.replace(`/dashboard/proyek/${encodeURIComponent(String(retailJobId))}`);
     } catch (cause) {
       setContract(null);
       setError(apiErrorMessage(cause, "Rincian pembagian kontrak Retail belum dapat dimuat."));
     } finally {
       setLoading(false);
     }
-  }, [contractId]);
+  }, [contractId, router]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -73,7 +78,7 @@ export default function RetailContractWorkDetailPage({ contractId }: { contractI
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" onClick={() => void load()} disabled={loading}><RefreshCw size={15} className={loading ? "animate-spin" : ""} /> Muat ulang</Button>
         <Link href="/dashboard/pengujian/distribusi"><Button variant="outline"><FlaskConical size={15} /> Alur pelaksanaan teknis</Button></Link>
-        {job?.id && <Link href={`/dashboard/retail/${job.id}`}><Button variant="outline">Buka order Retail <ArrowUpRight size={15} /></Button></Link>}
+        {job?.id && <Link href={`/dashboard/retail/${job.id}`}><Button variant="outline">Lihat proses KJL <ArrowUpRight size={15} /></Button></Link>}
       </div>
     </div>
 

@@ -30,7 +30,7 @@ export default function OrderInitiationPage() {
             <div className="rounded-xl border border-cyan-100 bg-cyan-50/60 p-4 text-sm leading-relaxed text-cyan-950">
               Retail mengikuti jenis layanan/KJL, bukan hanya nilai kontrak. Umumnya nilainya di bawah Rp50 juta, dibayar lunas di muka, dan tidak memakai termin. Aturan pembayaran mengikuti nilai dan ketentuan kontraknya.
             </div>
-            <Button className="mt-auto w-full" render={<Link href="/dashboard/retail?inisiasi=retail" />}>
+            <Button className="mt-auto w-full" render={<Link href="/dashboard/proyek?inisiasi=retail" />}>
               Lanjutkan permohonan Retail <ArrowRight size={16} />
             </Button>
           </CardContent>

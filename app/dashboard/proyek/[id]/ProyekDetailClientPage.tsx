@@ -19,13 +19,14 @@ import { ProjectMarginSection } from "@/components/proyek/project-detail/Project
 import { ProjectInvoiceRequestSection } from "@/components/proyek/project-detail/ProjectInvoiceRequestSection";
 import { ProjectJobEvidenceSection } from "@/components/proyek/project-detail/ProjectJobEvidenceSection";
 import { ProjectDetailActionDialogs, type ProjectWorkflowAction } from "@/components/proyek/project-detail/ProjectDetailActionDialogs";
+import { RetailProjectDetailWorkspace } from "@/components/proyek/project-detail/RetailProjectDetailWorkspace";
 import type { ProjectDetail, ProjectDetailRow as Row } from "@/components/proyek/project-detail/types";
 import { browserApi } from "@/lib/api/browser-client";
 import { setBrowserToken } from "@/lib/api/hooks";
 import { apiQueryKeys } from "@/lib/api/query-keys";
 import { use_mutation } from "@/lib/api/use_mutation";
 import { use_query } from "@/lib/api/use_query";
-import { apiErrorMessage, envelopeData, envelopeRows, requestHrisApi, unwrapEnvelope, uploadHrisFile } from "@/lib/hris/api";
+import { apiErrorMessage, bodyData, envelopeData, envelopeRows, requestHrisApi, unwrapEnvelope, uploadHrisFile } from "@/lib/hris/api";
 import { browserIdentity } from "@/lib/hris/identity";
 import { createClientId } from "@/lib/utils/client-id";
 import { inferJobOutput, jobNeedsSampleAnswer, jobWorkflowIsComplete, sampleForJobOutput } from "@/lib/pengujian/job-workflow";
@@ -47,6 +48,24 @@ function responseRows<T>(response: unknown): T[] {
     value = record.data;
   }
   return Array.isArray(value) ? (value as T[]) : [];
+}
+
+function errorStatus(error: unknown): number | null {
+  if (!error || typeof error !== "object") return null;
+  const status = Number((error as { status?: unknown }).status);
+  return Number.isFinite(status) && status > 0 ? status : null;
+}
+
+function detailErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof Error && error.message) return error.message;
+  if (!error || typeof error !== "object") return fallback;
+  const response = error as { message?: unknown; error?: unknown; data?: unknown };
+  for (const candidate of [response.error, response.data]) {
+    if (candidate && typeof candidate === "object" && typeof (candidate as { message?: unknown }).message === "string") {
+      return String((candidate as { message: string }).message);
+    }
+  }
+  return typeof response.message === "string" ? response.message : fallback;
 }
 
 const blankProjectForm = (): ProjectForm => ({
@@ -116,10 +135,24 @@ export default function ProyekDetailClientPage({ id }: { id: string }) {
       return browserApi.masterProyek.proyekGetDetailControllerGetDetail(id);
     },
   });
+  const project = envelopeData<ProjectDetail>(detail.data);
+  const projectNotFound = detail.isError && errorStatus(detail.error) === 404;
+  const retailDetail = use_query({
+    tag: "retail",
+    method: "projectDetailFallback",
+    params: { id },
+    enabled: !detail.isLoading && !project && Boolean(identity.token) && (!detail.isError || projectNotFound),
+    retry: false,
+    queryFn: async () => {
+      setBrowserToken();
+      return requestHrisApi(`/api/retail/jobs/${encodeURIComponent(id)}`);
+    },
+  });
   const ros = use_query({
     tag: "masterRo",
     method: "byProject",
     params: { id },
+    enabled: Boolean(project),
     queryFn: async () => {
       setBrowserToken();
       return browserApi.masterRo.roGetDataControllerGetData({ id_proyek: id, limit: 100, page: 1 });
@@ -129,6 +162,7 @@ export default function ProyekDetailClientPage({ id }: { id: string }) {
     tag: "masterProyek",
     method: "termin",
     params: { id },
+    enabled: Boolean(project),
     queryFn: async () => {
       setBrowserToken();
       return browserApi.masterProyek.proyekGetTerminControllerGetTermin(id, { format: "json" });
@@ -138,6 +172,7 @@ export default function ProyekDetailClientPage({ id }: { id: string }) {
     tag: "masterPengaturanMargin",
     method: "list",
     params: undefined,
+    enabled: Boolean(project),
     queryFn: async () => {
       setBrowserToken();
       return browserApi.masterPengaturanMargin.pengaturanMarginGetDataControllerGetData({ format: "json" });
@@ -147,6 +182,7 @@ export default function ProyekDetailClientPage({ id }: { id: string }) {
     tag: "masterProyek",
     method: "distribusi",
     params: { id },
+    enabled: Boolean(project),
     queryFn: async () => {
       setBrowserToken();
       return browserApi.masterProyek.proyekGetDistribusiControllerGetDistribusi(id, { format: "json" });
@@ -156,6 +192,7 @@ export default function ProyekDetailClientPage({ id }: { id: string }) {
     tag: "masterUnitKerja",
     method: "list",
     params: { purpose: "project-collaborators" },
+    enabled: Boolean(project),
     queryFn: async () => {
       setBrowserToken();
       return requestHrisApi("/api/unit-kerja/kolaborator-proyek?limit=200", { method: "GET" });
@@ -165,11 +202,14 @@ export default function ProyekDetailClientPage({ id }: { id: string }) {
     tag: "masterMak",
     method: "list",
     params: undefined,
+    enabled: Boolean(project),
     queryFn: async () => {
       return requestHrisApi("/api/master-mak", { method: "GET" });
     },
   });
-  const project = envelopeData<ProjectDetail>(detail.data);
+  // `requestHrisApi` returns the raw `{ status, message, data }` envelope.
+  // `envelopeData` is for generated-client responses, which have an extra wrapper.
+  const retailOrder = bodyData<Row>(retailDetail.data);
   const roRows = envelopeRows<Row>(ros.data);
   const hasRestrictedRos = roRows.some((row) => row.can_access_detail === false);
   const termRows = envelopeRows<Row>(terms.data);
@@ -533,18 +573,29 @@ export default function ProyekDetailClientPage({ id }: { id: string }) {
       setActionError(apiErrorMessage(error));
     }
   }
-  if (detail.isLoading) return <div className="p-6 text-sm text-muted-foreground">Memuat proyek...</div>;
+  if (detail.isLoading) return <div className="p-6 text-sm text-muted-foreground">Memuat detail Proyek &amp; RO...</div>;
+  if (!project && retailDetail.isLoading) return <div className="p-6 text-sm text-muted-foreground">Memuat order Retail ke ruang Proyek &amp; RO...</div>;
+  if (!project && retailOrder) return <RetailProjectDetailWorkspace job={retailOrder} role={String(identity.role ?? "")} onChanged={() => retailDetail.refetch()} />;
   if (!project)
     return (
       <div className="space-y-4 p-6">
         <EmptyData
-          label="Detail proyek belum dapat dimuat."
+          label="Detail Proyek atau order Retail belum dapat dimuat."
           action={
-            <Button type="button" variant="outline" size="sm" onClick={() => void detail.refetch()}>
+            <Button type="button" variant="outline" size="sm" onClick={() => { void detail.refetch(); if (!detail.isError || projectNotFound) void retailDetail.refetch(); }}>
               Coba lagi
             </Button>
           }
         />
+        {(detail.isError || retailDetail.isError) && (
+          <p role="alert" className="mx-auto max-w-2xl text-center text-sm text-destructive">
+            {detail.isError && !projectNotFound
+              ? detailErrorMessage(detail.error, "Layanan detail Proyek sedang bermasalah.")
+              : detail.isError && retailDetail.isError
+                ? detailErrorMessage(retailDetail.error, "Proyek maupun order Retail tidak ditemukan.")
+                : detailErrorMessage(retailDetail.error, "Order Retail tidak dapat dimuat.")}
+          </p>
+        )}
         <Button variant="outline" render={<Link href="/dashboard/proyek" />}>
           <ArrowLeft size={16} /> Kembali
         </Button>

@@ -18,6 +18,7 @@ type Props = {
   reviewRequest: Row;
   reviewProject: Row;
   reviewRoBalance: Row;
+  reviewOpsBalance: Row;
   reviewCashFlow: Row;
   reviewChecks: Row;
   reviewProjectRos: Row[];
@@ -38,6 +39,7 @@ export function PurchaseRequestReviewModal({
   reviewRequest,
   reviewProject,
   reviewRoBalance,
+  reviewOpsBalance,
   reviewCashFlow,
   reviewChecks,
   reviewProjectRos,
@@ -51,6 +53,10 @@ export function PurchaseRequestReviewModal({
   setNote,
   error,
 }: Props) {
+  const retailSource = reviewRequest.ro?.tipe_ro === "RETAIL";
+  const approvalRequirementsMet = retailSource
+    ? Boolean(reviewChecks.ro_aktif && reviewChecks.sumber_disetujui && reviewChecks.pagu_mencukupi && reviewChecks.ops_mencukupi)
+    : Boolean(reviewChecks.ro_reguler && reviewChecks.proyek_disetujui && reviewChecks.pagu_mencukupi);
   return (
     <Modal
       open={Boolean(reviewing)}
@@ -72,11 +78,11 @@ export function PurchaseRequestReviewModal({
             <X size={16} /> Tolak
           </Button>
           <Button
-            disabled={reviewMutation.isPending || reviewContextQuery.isLoading || reviewContextQuery.isError || (reviewStage === "karwas" && (!reviewChecks.ro_reguler || !reviewChecks.proyek_disetujui || !reviewChecks.pagu_mencukupi))}
+            disabled={reviewMutation.isPending || reviewContextQuery.isLoading || reviewContextQuery.isError || (reviewStage === "karwas" && !approvalRequirementsMet)}
             onClick={() => review(true)}
           >
             {reviewMutation.isPending ? <LoaderCircle className="animate-spin" size={16} /> : <Check size={16} />}{" "}
-            {reviewStage === "karwas" ? "Setujui & Reservasi Pagu" : reviewStage === "keuangan" ? "Setujui Validasi Keuangan" : reviewStage === "kasubag" ? "Setujui sebagai Kasubag" : "Setujui sebagai Kepala Bagian Umum"}
+            {reviewStage === "karwas" ? "Setujui & Reservasi Anggaran" : reviewStage === "keuangan" ? "Setujui Validasi Keuangan" : reviewStage === "kasubag" ? "Setujui sebagai Kasubag" : "Setujui sebagai Kepala Bagian Umum"}
           </Button>
         </>
       }
@@ -187,7 +193,7 @@ export function PurchaseRequestReviewModal({
             </div>
           </ModalSection>
 
-          <ModalSection title="Anggaran RO untuk pengajuan ini" description="Pagu adalah batas belanja. Realisasi mengurangi hak belanja; bagian ini menunjukkan dampak jika pengajuan disetujui.">
+          <ModalSection title={retailSource ? "Batas alokasi RO" : "Anggaran RO untuk pengajuan ini"} description={retailSource ? "Pagu RO menjadi batas otorisasi pekerjaan. Kas untuk belanja Retail dibayar dari OPS_KANTOR dan ditampilkan terpisah di bawah." : "Pagu adalah batas belanja. Realisasi mengurangi hak belanja; bagian ini menunjukkan dampak jika pengajuan disetujui."}>
             <div className="space-y-3">
               <MoneyFlow
                 items={[
@@ -205,21 +211,67 @@ export function PurchaseRequestReviewModal({
               />
             </div>
             <div className="mt-3 flex flex-wrap gap-2 text-xs">
-              <span className={`rounded-full px-2.5 py-1 font-medium ${reviewChecks.ro_reguler ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}`}>{reviewChecks.ro_reguler ? "RO reguler" : "Bukan RO reguler"}</span>
-              <span className={`rounded-full px-2.5 py-1 font-medium ${reviewChecks.proyek_disetujui ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}`}>
-                {reviewChecks.proyek_disetujui ? "Proyek disetujui Pimpinan" : "Proyek belum disetujui Pimpinan"}
-              </span>
+              {retailSource ? (
+                <>
+                  <span className={`rounded-full px-2.5 py-1 font-medium ${reviewChecks.ro_aktif ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}`}>{reviewChecks.ro_aktif ? "RO aktif" : "RO belum aktif"}</span>
+                  <span className={`rounded-full px-2.5 py-1 font-medium ${reviewChecks.sumber_disetujui ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}`}>{reviewChecks.sumber_disetujui ? "Rencana RO Retail disetujui" : "Rencana RO Retail belum disetujui"}</span>
+                </>
+              ) : (
+                <>
+                  <span className={`rounded-full px-2.5 py-1 font-medium ${reviewChecks.ro_reguler ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}`}>{reviewChecks.ro_reguler ? "RO reguler" : "Bukan RO reguler"}</span>
+                  <span className={`rounded-full px-2.5 py-1 font-medium ${reviewChecks.proyek_disetujui ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}`}>
+                    {reviewChecks.proyek_disetujui ? "Proyek disetujui Pimpinan" : "Proyek belum disetujui Pimpinan"}
+                  </span>
+                </>
+              )}
               <span className={`rounded-full px-2.5 py-1 font-medium ${reviewChecks.pagu_mencukupi ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}`}>
                 {reviewChecks.pagu_mencukupi ? "Pagu cukup" : "Pagu tidak mencukupi"}
               </span>
+              {retailSource && (
+                <span className={`rounded-full px-2.5 py-1 font-medium ${reviewChecks.ops_mencukupi ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}`}>
+                  {reviewChecks.ops_mencukupi ? "Saldo OPS_KANTOR cukup" : "Saldo OPS_KANTOR tidak cukup"}
+                </span>
+              )}
             </div>
-            {(!reviewChecks.ro_reguler || !reviewChecks.proyek_disetujui || !reviewChecks.pagu_mencukupi) && (
+            {reviewStage === "karwas" && !approvalRequirementsMet && (
               <Alert variant="destructive" className="mt-3">
                 <CircleAlert size={16} />
-                <AlertDescription>Pengajuan belum memenuhi syarat reservasi pagu. Persetujuan dinonaktifkan; pengajuan tetap dapat ditolak dengan catatan.</AlertDescription>
+                <AlertDescription>{retailSource ? "Pengajuan Retail belum memenuhi syarat: RO harus aktif, rencana RO harus disetujui, serta saldo OPS_KANTOR dan pagu RO harus cukup. Persetujuan dinonaktifkan; penolakan tetap dapat dicatat." : "Pengajuan belum memenuhi syarat reservasi pagu. Persetujuan dinonaktifkan; pengajuan tetap dapat ditolak dengan catatan."}</AlertDescription>
               </Alert>
             )}
           </ModalSection>
+
+          {retailSource && (
+            <ModalSection title={`Kas OPS_KANTOR · TA ${String(reviewOpsBalance.tahun_fiscal ?? reviewRequest.ro?.tahun_fiscal ?? "—")}`} description="Saldo ini menjadi sumber pembayaran belanja Retail. Reservasi aktif ikut mengurangi saldo tersedia agar dana yang sama tidak dipakai dua kali.">
+              {reviewOpsBalance.wallet ? (
+                <>
+                  <MoneyFlow
+                    items={[
+                      { label: "Saldo sumber", amount: Math.max(Number(reviewOpsBalance.total_plafon ?? 0), Number(reviewOpsBalance.trx_debit ?? 0)) },
+                      { label: "Belanja tercatat", amount: reviewOpsBalance.total_terpakai, operator: "−", tone: "text-rose-700" },
+                      { label: "Komitmen Retail", amount: reviewOpsBalance.komitmen_retail, operator: "−", tone: "text-amber-700" },
+                      { label: "Saldo tersedia", amount: reviewOpsBalance.sisa_saldo, operator: "=", tone: "text-emerald-700" },
+                    ]}
+                  />
+                  <div className="mt-3">
+                    <MoneyFlow
+                      items={[
+                        { label: "Saldo tersedia", amount: reviewOpsBalance.sisa_saldo },
+                        { label: "Pengajuan ini", amount: reviewRequest.jumlah, operator: "−", tone: "text-amber-700" },
+                        { label: "Sisa setelah reservasi", amount: reviewChecks.ops_sisa_setelah_reservasi, operator: "=", tone: Number(reviewChecks.ops_sisa_setelah_reservasi) < 0 ? "text-rose-700" : "text-emerald-700" },
+                      ]}
+                    />
+                  </div>
+                  <p className="mt-2 text-xs text-muted-foreground">Wallet: {String(reviewOpsBalance.wallet.unit_koordinator?.nama_unit ?? "Unit OPS_KANTOR")} · {String(reviewOpsBalance.wallet.kategori_kamar ?? "OPS_KANTOR")}</p>
+                </>
+              ) : (
+                <Alert variant="destructive">
+                  <CircleAlert size={16} />
+                  <AlertDescription>Wallet OPS_KANTOR untuk tahun fiskal Retail ini belum tersedia. Periksa Pengaturan Margin dan data kas Retail.</AlertDescription>
+                </Alert>
+              )}
+            </ModalSection>
+          )}
 
           {reviewProject.id && (
             <ModalSection

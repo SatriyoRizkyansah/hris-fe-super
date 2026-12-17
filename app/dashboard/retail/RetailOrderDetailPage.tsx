@@ -22,7 +22,6 @@ import { formatRupiah } from "@/lib/hris/format";
 import { RetailJobEvidenceWorkflow } from "@/components/retail/RetailJobEvidenceWorkflow";
 import { RetailCommercialWorkflow } from "@/components/retail/RetailCommercialWorkflow";
 import { RetailInvoiceRequestWorkflow } from "@/components/retail/RetailInvoiceRequestWorkflow";
-import { RetailRoPlanWorkflow } from "@/components/retail/RetailRoPlanWorkflow";
 import { inferJobOutput, jobNeedsSampleAnswer, jobOutputLabel } from "@/lib/pengujian/job-workflow";
 
 type Row = Record<string, any>;
@@ -480,7 +479,15 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
       {isJltFlow && <div hidden={activeTab !== "commercial"} style={{ display: activeTab === "commercial" ? undefined : "none" }}><RetailCommercialWorkflow job={job} role={role} onChanged={() => detail.refetch()} /></div>}
       <div hidden={activeTab !== "pekerjaan"} style={{ display: activeTab === "pekerjaan" ? undefined : "none" }}><RetailJobEvidenceWorkflow job={job} onChanged={() => detail.refetch()} /></div>
       {isJltFlow && <div hidden={activeTab !== "keuangan"} style={{ display: activeTab === "keuangan" ? undefined : "none" }} className="space-y-5">
-        <RetailRoPlanWorkflow jobId={id} jobStatus={technicalStatus} contractId={job.kontrak?.id} role={role} onChanged={() => { void detail.refetch(); }} />
+        <Card className="border-sky-200 bg-sky-50/40">
+          <CardContent className="flex flex-wrap items-center justify-between gap-4 !p-4 sm:!p-5">
+            <div className="min-w-0">
+              <h2 className="font-semibold">Pembagian Job dan RO</h2>
+              <p className="mt-1 max-w-3xl text-sm text-muted-foreground">Setelah KJL disetujui dan kontrak dicatat, kelola pembagian analisis KJL ke Job, alokasi nilai, dan RO DPM di ruang kerja Proyek &amp; RO. Validasi RO juga diproses dari antrean bersama di sana.</p>
+            </div>
+            {job.id ? <Button variant="outline" render={<Link href={`/dashboard/proyek/${encodeURIComponent(String(job.id))}`} />}>Buka detail Proyek &amp; RO</Button> : <p className="max-w-sm text-sm text-amber-800">Detail Proyek &amp; RO belum tersedia.</p>}
+          </CardContent>
+        </Card>
         <RetailInvoiceRequestWorkflow job={job} role={role} onChanged={async () => { await detail.refetch(); }} />
       </div>}
 
