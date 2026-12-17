@@ -124,7 +124,11 @@ const sections: SidebarSection[] = [
       {
         title: "Pendapatan & Penagihan",
         items: [
-          { href: "/dashboard/termin", label: "Penagihan Termin", icon: ClipboardCheck, roles: billing },
+          { href: "/dashboard/proforma", label: "Proforma & Tagihan", icon: FileText, roles: billing },
+          { href: "/dashboard/proforma/penguji", label: "Draft & Penerbitan Penguji", icon: ClipboardCheck, roles: ["superadmin", "keu_penguji"] },
+          { href: "/dashboard/proforma/penyewaan", label: "Tagihan Penyewaan", icon: Building2, roles: [...billing, "keu_penguji"] },
+          { href: "/dashboard/proforma/validasi", label: "Validasi Proforma & Invoice", icon: ClipboardCheck, roles: ["superadmin", "keu_billing", "keu_subkoor", "kepala_bagian_umum", "keu_bendahara_pendapatan", "pju_admin", "pilt_manager_operasional"] },
+          { href: "/dashboard/termin", label: "Jadwal Termin", icon: FileClock, roles: billing },
           { href: "/dashboard/invoice", label: "Invoice & Penerimaan", icon: FileText, roles: [...billing, "keu_penguji", "keu_bendahara_pendapatan", "keu_bendahara_pengeluaran", "keu_subkoor", "kepala_bagian_umum", "pju_admin", "pilt_manager_operasional", "pimpinan", "spi"] },
           { href: "/dashboard/piutang", label: "Piutang & Surat Penagihan", icon: ReceiptText, roles: ["superadmin", "keu_bendahara_pendapatan"] },
         ],
@@ -233,6 +237,10 @@ const allowedPath: Record<string, string[]> = {
   "/dashboard/master-pengujian": ["superadmin"],
   "/dashboard/katalog-analisis": ["superadmin"],
   "/dashboard/termin": ["superadmin", "keu_billing"],
+  "/dashboard/proforma/penguji": ["superadmin", "keu_penguji"],
+  "/dashboard/proforma/penyewaan": ["superadmin", "keu_billing", "keu_penguji"],
+  "/dashboard/proforma/validasi": ["superadmin", "keu_billing", "keu_subkoor", "kepala_bagian_umum", "keu_bendahara_pendapatan", "pju_admin", "pilt_manager_operasional"],
+  "/dashboard/proforma": ["superadmin", "keu_billing"],
   "/dashboard/invoice": ["superadmin", "keu_penguji", "keu_billing", "keu_bendahara_pendapatan", "keu_bendahara_pengeluaran", "keu_subkoor", "kepala_bagian_umum", "pju_admin", "pilt_manager_operasional", "pimpinan", "spi"],
   "/dashboard/faktur-pajak": ["superadmin", "keu_billing"],
   "/dashboard/piutang": ["superadmin", "keu_bendahara_pendapatan"],
@@ -264,9 +272,9 @@ const homeForRole = (value: string) =>
   value === "pimpinan"
     ? "/dashboard/proyek"
     : value === "keu_penguji"
-      ? "/dashboard/karwas"
+      ? "/dashboard/proforma/penguji"
       : value === "keu_billing"
-        ? "/dashboard/termin"
+        ? "/dashboard/proforma"
         : value === "keu_bendahara_pengeluaran"
           ? "/dashboard/buku-kas"
           : value === "keu_bendahara_pendapatan"

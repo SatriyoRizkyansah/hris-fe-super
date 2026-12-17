@@ -18,6 +18,7 @@ import { formatRupiah } from "@/lib/hris/format";
 
 type Row = Record<string, any>;
 type PageData = { page?: number; limit?: number; total?: number; total_pages?: number; total_datas?: number };
+type QueueMode = "billing" | "penguji";
 
 const today = () => {
   const date = new Date();
@@ -67,7 +68,7 @@ function statusTone(value: string): "ok" | "warn" | "danger" | "neutral" {
   return "neutral";
 }
 
-export function RentalInvoiceRequestBillingQueue({ onOpenInvoiceList }: { onOpenInvoiceList: () => void }) {
+export function RentalInvoiceRequestBillingQueue({ mode = "billing", onOpenInvoiceList }: { mode?: QueueMode; onOpenInvoiceList?: () => void }) {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState("__all");
@@ -79,20 +80,27 @@ export function RentalInvoiceRequestBillingQueue({ onOpenInvoiceList }: { onOpen
   const [billingNote, setBillingNote] = useState("");
   const [tanggalTerbit, setTanggalTerbit] = useState(today());
   const [tanggalJatuhTempo, setTanggalJatuhTempo] = useState("");
+  const [paymentScheme, setPaymentScheme] = useState<"LUNAS" | "TERMIN">("TERMIN");
+  const pageSize = mode === "penguji" ? 100 : 10;
 
   const queueQuery = use_query({
     tag: "penyewaan",
     method: "finance-invoice-queue",
-    params: { query: search || undefined, status: status === "__all" ? undefined : status, page, limit: 10 },
+    params: { query: search || undefined, status: mode === "penguji" ? "PROFORMA_TERBIT" : status === "__all" ? undefined : status, page, limit: pageSize },
     queryFn: (params) => {
       const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== undefined).map(([key, value]) => [key, String(value)])).toString();
       return requestHrisApi(`/api/penyewaan/pengajuan-invoice?${query}`);
     },
   });
-  const rows = rowsOf(queueQuery.data);
+  const rows = rowsOf(queueQuery.data).filter((row) => mode !== "penguji" || (
+    row.status === "PROFORMA_TERBIT"
+    && row.proforma_customer_approved === true
+    && ["TERBIT", "TIDAK_DIPERLUKAN"].includes(String(row.status_faktur_pajak))
+    && row.proforma_checkpoint_list?.some((item: Row) => item.tahap === "DOKUMEN_PNBP" && item.status === "DISETUJUI")
+  ));
   const meta = (queueQuery.data as any)?.pagination as PageData | undefined;
   const total = Number(meta?.total_datas ?? meta?.total ?? rows.length);
-  const totalPages = Math.max(1, Number(meta?.total_pages ?? Math.ceil(total / 10)));
+  const totalPages = Math.max(1, Number(meta?.total_pages ?? Math.ceil(total / pageSize)));
 
   const proformaMutation = use_mutation<unknown, Error, { id: string }>({
     tag: "penyewaan",
@@ -114,7 +122,7 @@ export function RentalInvoiceRequestBillingQueue({ onOpenInvoiceList }: { onOpen
     successMessage: "Invoice penyewaan diterbitkan. Pantau pembayaran dan verifikasinya dari Daftar Invoice.",
     mutationFn: ({ id }) => requestHrisApi(`/api/penyewaan/pengajuan-invoice/${id}/terbitkan`, {
       method: "POST",
-      body: JSON.stringify({ tanggal_terbit: tanggalTerbit, tanggal_jatuh_tempo: tanggalJatuhTempo || undefined }),
+      body: JSON.stringify({ tanggal_terbit: tanggalTerbit, tanggal_jatuh_tempo: tanggalJatuhTempo || undefined, skema_pembayaran: paymentScheme }),
     }),
     onSuccess: () => { setIssueTarget(null); setError(""); },
     onError: (cause) => setError(apiErrorMessage(cause, "Invoice penyewaan gagal diterbitkan.")),
@@ -163,15 +171,17 @@ export function RentalInvoiceRequestBillingQueue({ onOpenInvoiceList }: { onOpen
         const currentStatus = requestStatus(row);
         const pendingCustomer = currentStatus === "PROFORMA_TERBIT" && row.proforma_customer_approved !== true;
         const taxReady = ["TERBIT", "TIDAK_DIPERLUKAN"].includes(String(row.status_faktur_pajak));
+        const billingDocumentsApproved = row.proforma_checkpoint_list?.some((item: Row) => item.tahap === "DOKUMEN_PNBP" && item.status === "DISETUJUI");
         const pendingReview = row.proforma_draft_ready === true && row.proforma_review_ready !== true;
         return <div className="flex min-w-44 flex-wrap gap-2">
           <Button size="sm" variant="outline" onClick={() => setDetailTarget(row)}>Detail</Button>
-          {!row.invoice && currentStatus === "DIAJUKAN" && row.proforma_draft_ready !== true && <Button size="sm" disabled={proformaMutation.isPending} onClick={() => { setProformaTarget(row); setTaxRate("12"); setBillingNote(""); setError(""); }}><FileText size={14} /> Siapkan draft</Button>}
+          {mode === "billing" && !row.invoice && currentStatus === "DIAJUKAN" && row.proforma_draft_ready !== true && <Button size="sm" disabled={proformaMutation.isPending} onClick={() => { setProformaTarget(row); setTaxRate("12"); setBillingNote(""); setError(""); }}><FileText size={14} /> Siapkan draft</Button>}
           {!row.invoice && pendingReview && <span className="self-center text-xs text-amber-700">Menunggu validasi</span>}
           {!row.invoice && pendingCustomer && <span className="self-center text-xs text-amber-700">Menunggu konfirmasi PJU Admin</span>}
-          {!row.invoice && currentStatus === "PROFORMA_TERBIT" && row.proforma_customer_approved === true && !taxReady && <a className="self-center text-xs font-medium text-amber-800 underline" href="/dashboard/faktur-pajak">Catat Faktur Pajak</a>}
-          {!row.invoice && currentStatus === "PROFORMA_TERBIT" && row.proforma_customer_approved === true && taxReady && <Button size="sm" disabled={issueMutation.isPending} onClick={() => { setIssueTarget(row); setTanggalTerbit(today()); setTanggalJatuhTempo(""); setError(""); }}><FileText size={14} /> Terbitkan invoice</Button>}
-          {row.invoice && <Button size="sm" variant="outline" onClick={onOpenInvoiceList}><ArrowRight size={14} /> Invoice & Penerimaan</Button>}
+          {!row.invoice && currentStatus === "PROFORMA_TERBIT" && row.proforma_customer_approved === true && !billingDocumentsApproved && <span className="self-center text-xs text-amber-700">Menunggu pemeriksaan Billing</span>}
+          {!row.invoice && currentStatus === "PROFORMA_TERBIT" && row.proforma_customer_approved === true && billingDocumentsApproved && !taxReady && <a className="self-center text-xs font-medium text-amber-800 underline" href="/dashboard/faktur-pajak">Catat Faktur Pajak</a>}
+          {mode === "penguji" && !row.invoice && currentStatus === "PROFORMA_TERBIT" && row.proforma_customer_approved === true && taxReady && billingDocumentsApproved && <Button size="sm" disabled={issueMutation.isPending} onClick={() => { setIssueTarget(row); setTanggalTerbit(today()); setTanggalJatuhTempo(""); setPaymentScheme(Number(row.kontrak?.nilai_kontrak ?? 0) <= 50_000_000 ? "LUNAS" : "TERMIN"); setError(""); }}><FileText size={14} /> Terbitkan invoice</Button>}
+          {row.invoice && onOpenInvoiceList && <Button size="sm" variant="outline" onClick={onOpenInvoiceList}><ArrowRight size={14} /> Invoice & Penerimaan</Button>}
         </div>;
       },
     },
@@ -182,19 +192,19 @@ export function RentalInvoiceRequestBillingQueue({ onOpenInvoiceList }: { onOpen
     <Card>
       <CardContent className="space-y-4 px-4 pb-5 pt-5 sm:px-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <div className="max-w-3xl"><h2 className="font-semibold">Pengajuan tagihan penyewaan</h2><p className="mt-1 text-sm text-muted-foreground">Billing menyiapkan draft di sini. Validasi proforma, pencatatan pajak, invoice resmi, dan penerimaan tetap terhubung ke alur Pendapatan & Penagihan.</p></div>
+          <div className="max-w-3xl"><h2 className="font-semibold">{mode === "billing" ? "Antrean draft proforma penyewaan" : "Penerbitan invoice penyewaan · Penguji"}</h2><p className="mt-1 text-sm text-muted-foreground">{mode === "billing" ? "Billing menyiapkan draft. Penguji, Subkoordinator Keuangan, lalu Kepala Bagian Umum/VIP memvalidasi berurutan." : "Terbitkan invoice setelah konfirmasi pelanggan, pemeriksaan Billing, dan pencatatan Faktur Pajak selesai."}</p></div>
           <Button variant="outline" size="sm" onClick={() => void queueQuery.refetch()} disabled={queueQuery.isLoading}><RefreshCw size={14} className={queueQuery.isLoading ? "animate-spin" : ""} /> Muat ulang</Button>
         </div>
-        <div className="grid gap-3 sm:grid-cols-[minmax(16rem,1fr)_12rem]">
+        <div className={`grid gap-3 ${mode === "billing" ? "sm:grid-cols-[minmax(16rem,1fr)_12rem]" : "sm:grid-cols-1"}`}>
           <div className="relative"><Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" /><Input className="pl-9" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Cari kontrak, nomor, atau pelanggan" /></div>
-          <select className="h-10 rounded-md border border-input bg-background px-3 text-sm" value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }} aria-label="Filter status tagihan">
+          {mode === "billing" && <select className="h-10 rounded-md border border-input bg-background px-3 text-sm" value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }} aria-label="Filter status tagihan">
             <option value="__all">Semua status</option><option value="DIAJUKAN">Menunggu Billing</option><option value="PERLU_PERBAIKAN">Perlu perbaikan</option><option value="PROFORMA_TERBIT">Proforma terbit</option><option value="INVOICE_TERBIT">Invoice terbit</option><option value="DITERBITKAN">Menunggu pembayaran</option><option value="SEBAGIAN_DIBAYAR">Dibayar sebagian</option><option value="MENUNGGU_VERIFIKASI_OPERASIONAL">Menunggu verifikasi operasional</option><option value="LUNAS">Lunas</option>
-          </select>
+          </select>}
         </div>
         {queueQuery.isLoading ? <p className="py-10 text-center text-sm text-muted-foreground">Memuat pengajuan penyewaan…</p> : queueQuery.isError ? <EmptyData label="Pengajuan penyewaan belum dapat dimuat." action={<Button variant="outline" size="sm" onClick={() => void queueQuery.refetch()}>Coba lagi</Button>} /> : <>
           <DataTable hideSearch hidePagination tableClassName="table-fixed" rows={rows} rowKey={(row) => String(row.id)} columns={columns} emptyMessage="Belum ada pengajuan tagihan penyewaan." />
           <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3 text-xs text-muted-foreground">
-            <span>{total ? `Menampilkan ${(page - 1) * 10 + 1}–${Math.min(page * 10, total)} dari ${total} pengajuan` : "Belum ada pengajuan"}</span>
+            <span>{total ? `Menampilkan ${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, total)} dari ${total} pengajuan` : "Belum ada pengajuan"}</span>
             <div className="flex items-center gap-2"><Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((value) => value - 1)}>Sebelumnya</Button><span>{page} / {totalPages}</span><Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => setPage((value) => value + 1)}>Berikutnya</Button></div>
           </div>
         </>}
@@ -224,6 +234,10 @@ export function RentalInvoiceRequestBillingQueue({ onOpenInvoiceList }: { onOpen
           </ModalDetailGrid>
         </ModalSection>
         {detailTarget.invoice?.nomor_invoice && <Alert className="border-emerald-200 bg-emerald-50 text-emerald-900"><AlertDescription>Invoice {detailTarget.invoice.nomor_invoice} sudah terbit. Pembayaran dan validasi lanjutannya tersedia pada tab Daftar Invoice.</AlertDescription></Alert>}
+        {!detailTarget.invoice && requestStatus(detailTarget) === "PROFORMA_TERBIT" && detailTarget.proforma_customer_approved !== true && <Alert className="border-amber-200 bg-amber-50 text-amber-950"><AlertDescription>Menunggu PJU Admin mencatat persetujuan pelanggan atas proforma.</AlertDescription></Alert>}
+        {!detailTarget.invoice && requestStatus(detailTarget) === "PROFORMA_TERBIT" && detailTarget.proforma_customer_approved === true && !detailTarget.proforma_checkpoint_list?.some((item: Row) => item.tahap === "DOKUMEN_PNBP" && item.status === "DISETUJUI") && <Alert className="border-amber-200 bg-amber-50 text-amber-950"><AlertDescription>Proforma disetujui pelanggan. Berikutnya Keu Billing memeriksa dokumen pendukung sebelum Faktur Pajak dicatat.</AlertDescription></Alert>}
+        {!detailTarget.invoice && requestStatus(detailTarget) === "PROFORMA_TERBIT" && detailTarget.proforma_customer_approved === true && detailTarget.proforma_checkpoint_list?.some((item: Row) => item.tahap === "DOKUMEN_PNBP" && item.status === "DISETUJUI") && !["TERBIT", "TIDAK_DIPERLUKAN"].includes(String(detailTarget.status_faktur_pajak)) && <Alert className="border-amber-200 bg-amber-50 text-amber-950"><AlertDescription>Pemeriksaan dokumen Billing selesai. Catat status Faktur Pajak sebelum Penguji menerbitkan invoice.</AlertDescription></Alert>}
+        {!detailTarget.invoice && requestStatus(detailTarget) === "PROFORMA_TERBIT" && detailTarget.proforma_customer_approved === true && detailTarget.proforma_checkpoint_list?.some((item: Row) => item.tahap === "DOKUMEN_PNBP" && item.status === "DISETUJUI") && ["TERBIT", "TIDAK_DIPERLUKAN"].includes(String(detailTarget.status_faktur_pajak)) && <Alert className="border-sky-200 bg-sky-50 text-sky-950"><AlertDescription>Dokumen Billing dan status Faktur Pajak sudah lengkap. Penguji dapat menerbitkan invoice.</AlertDescription></Alert>}
       </>}
     </Modal>
 
@@ -235,12 +249,13 @@ export function RentalInvoiceRequestBillingQueue({ onOpenInvoiceList }: { onOpen
       </ModalSection>}
     </Modal>
 
-    <Modal open={Boolean(issueTarget)} onClose={() => setIssueTarget(null)} title="Terbitkan invoice penyewaan" description="Invoice resmi diterbitkan setelah proforma disetujui pelanggan dan status Faktur Pajak dicatat." bodyClassName="space-y-4" footer={<><Button variant="outline" onClick={() => setIssueTarget(null)}>Batal</Button><Button disabled={issueMutation.isPending} onClick={() => issueTarget && issueMutation.mutate({ id: String(issueTarget.id) })}>{issueMutation.isPending ? "Menerbitkan…" : "Terbitkan invoice"}</Button></>}>
+    <Modal open={Boolean(issueTarget)} onClose={() => setIssueTarget(null)} title="Terbitkan invoice penyewaan" description="Penguji menerbitkan invoice setelah proforma disetujui pelanggan, pemeriksaan Billing selesai, dan Faktur Pajak dicatat." bodyClassName="space-y-4" footer={<><Button variant="outline" onClick={() => setIssueTarget(null)}>Batal</Button><Button disabled={issueMutation.isPending} onClick={() => issueTarget && issueMutation.mutate({ id: String(issueTarget.id) })}>{issueMutation.isPending ? "Menerbitkan…" : "Terbitkan invoice"}</Button></>}>
       {error && issueTarget && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
       {issueTarget && <ModalSection title="Tanggal invoice" description={`${issueTarget.kontrak?.nama_kontrak ?? "Kontrak sewa"} · ${issueTarget.kontrak?.nama_pelanggan_snapshot ?? "Pelanggan"}`}>
         <ModalDetailGrid><ModalDetailItem label="Nilai netto" value={formatRupiah(Number(issueTarget.nilai_netto_idr ?? 0))} /><ModalDetailItem label="Bruto termasuk PPN" value={formatRupiah(Number(issueTarget.bruto_idr ?? 0))} /><ModalDetailItem label="Faktur Pajak" value={String(issueTarget.status_faktur_pajak ?? "BELUM_DICATAT").replaceAll("_", " ")} /><ModalDetailItem label="Konfirmasi pelanggan" value="Sudah dicatat PJU Admin" /></ModalDetailGrid>
         <div className="mt-4 grid gap-3 sm:grid-cols-2"><label className="grid gap-1.5 text-sm font-medium"><span>Tanggal terbit *</span><Input type="date" value={tanggalTerbit} onChange={(event) => setTanggalTerbit(event.target.value)} /></label><label className="grid gap-1.5 text-sm font-medium"><span>Jatuh tempo</span><Input type="date" value={tanggalJatuhTempo} onChange={(event) => setTanggalJatuhTempo(event.target.value)} /></label></div>
-        {Number(issueTarget.kontrak?.nilai_kontrak ?? 0) <= 50_000_000 && <Alert className="mt-4 border-sky-200 bg-sky-50 text-sky-950"><AlertDescription>Uang muka penuh akan dicocokkan otomatis ke invoice. Setelah terbit, invoice masuk antrean verifikasi PJU Admin lalu Manager Operasional PILT.</AlertDescription></Alert>}
+        <label className="grid gap-1.5 text-sm font-medium"><span>Skema pembayaran *</span><select className="h-10 rounded-md border border-input bg-background px-3 text-sm" value={Number(issueTarget.kontrak?.nilai_kontrak ?? 0) <= 50_000_000 ? "LUNAS" : paymentScheme} onChange={(event) => setPaymentScheme(event.target.value as "LUNAS" | "TERMIN")} disabled={Number(issueTarget.kontrak?.nilai_kontrak ?? 0) <= 50_000_000}><option value="LUNAS">Lunas / dibayar di muka</option><option value="TERMIN">Termin</option></select></label>
+        {Number(issueTarget.kontrak?.nilai_kontrak ?? 0) <= 50_000_000 ? <Alert className="border-sky-200 bg-sky-50 text-sky-950"><AlertDescription>Nilai kontrak sampai dengan Rp50 juta menggunakan skema lunas di muka. Sistem mencocokkan penerimaan uang muka dengan invoice.</AlertDescription></Alert> : <Alert className="border-slate-200 bg-slate-50 text-slate-800"><AlertDescription>Setelah invoice diterbitkan, pemeriksaan berjalan ke Subkoordinator Keuangan, Kepala Bagian Umum/VIP, lalu Bendahara Penerimaan. Pembayaran dicatat setelah invoice lolos validasi.</AlertDescription></Alert>}
       </ModalSection>}
     </Modal>
   </div>;

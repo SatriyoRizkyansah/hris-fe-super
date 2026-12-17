@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { Eye, FilePlus2, LockKeyhole } from "lucide-react";
+import { Eye, LockKeyhole } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/modal/Modal";
@@ -13,7 +13,7 @@ import { EmptyData } from "@/components/loading/EmptyData";
 import { browserApi } from "@/lib/api/browser-client";
 import { setBrowserToken, useCurrentUser } from "@/lib/api/hooks";
 import { use_query } from "@/lib/api/use_query";
-import { envelopeRows, requestHrisApi, unwrapEnvelope } from "@/lib/hris/api";
+import { envelopeRows, unwrapEnvelope } from "@/lib/hris/api";
 import { formatDate, formatRupiah, humanizeStatus, projectStatusLabel, projectStatusTone } from "@/lib/hris/format";
 
 type TerminRow = {
@@ -70,26 +70,8 @@ type InvoiceRequestSummary = {
   created_at?: string;
   job_list?: { nilai_netto_idr?: number; nilai_netto_valas?: number; job?: { nomor_job?: string; nama_job?: string | null; unit_pemilik?: { nama_unit?: string } | null } }[];
 };
-type RetailBillingRow = {
-  id: string;
-  nomor_job: string;
-  nama_pelanggan: string;
-  mengikuti_flow_jlt?: boolean;
-  ada_sampel?: boolean;
-  nomor_lhu?: string | null;
-  tanggal_lhu?: string | null;
-  bukti_hasil_list?: { jenis_laporan?: string; nomor_laporan?: string; tanggal_laporan?: string }[];
-  tanggal_perconto_diterima?: string | null;
-  nilai_layanan?: number | string;
-  tahun_fiscal?: number;
-  unit_pelaksana_id?: string;
-  unit_pelaksana?: { nama_unit?: string } | null;
-  pengajuan_invoice_list?: InvoiceRequestSummary[];
-};
-type RetailUnitRow = { id: string; kode_unit: string; nama_unit: string };
 type TerminQueueQuery = { query?: string; status?: string; tahun_fiscal?: number; page: number; limit: number };
 const ALL = "__all";
-const SOURCES = { PROJECT: "project", RETAIL: "retail" } as const;
 const statusLabels: Record<string, string> = {
   MENUNGGU_INVOICE: "Menunggu pengajuan DPM",
   MENUNGGU_BILLING: "Menunggu pemeriksaan Billing",
@@ -101,35 +83,12 @@ const statusLabels: Record<string, string> = {
 };
 const statusOptions = Object.keys(statusLabels);
 
-function listRows<T>(value: unknown): T[] {
-  let current: any = value;
-  for (let index = 0; index < 5 && current && typeof current === "object"; index += 1) {
-    if (Array.isArray(current)) return current as T[];
-    if (Array.isArray(current.list)) return current.list as T[];
-    current = current.data;
-  }
-  return [];
-}
-
-function responseEnvelope(value: unknown) {
-  let current: any = value;
-  for (let index = 0; index < 5 && current && typeof current === "object"; index += 1) {
-    if (Array.isArray(current.data) || current.pagination) return current;
-    current = current.data;
-  }
-  return {};
-}
-
 export default function TerminQueuePage() {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState(ALL);
   const [year, setYear] = useState(ALL);
-  const [source, setSource] = useState<string>(SOURCES.PROJECT);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
-  const [retailPage, setRetailPage] = useState(1);
-  const [retailPageSize, setRetailPageSize] = useState(10);
-  const [retailUnit, setRetailUnit] = useState(ALL);
   const [detail, setDetail] = useState<TerminRow | null>(null);
   const currentUser = useCurrentUser();
   const role = currentUser.data?.role?.toLowerCase() ?? "";
@@ -176,72 +135,22 @@ export default function TerminQueuePage() {
       return (left.proyek?.nama_proyek ?? "").localeCompare(right.proyek?.nama_proyek ?? "", "id");
     });
   }, [rows]);
-  const unitsQuery = use_query({
-    tag: "retail",
-    method: "retailBillingUnits",
-    params: {},
-    queryFn: async () => requestHrisApi("/api/retail/units"),
-  });
-  const retailUnits = listRows<RetailUnitRow>(unitsQuery.data);
-  const retailUnitOptions = useMemo(() => retailUnits.map((unit) => ({
-    value: unit.id,
-    label: [unit.kode_unit, unit.nama_unit].filter(Boolean).join(" · "),
-  })), [retailUnits]);
-  const retailQuery = use_query({
-    tag: "retail",
-    method: "retailBillingQueue",
-    params: { search, year, page: retailPage, pageSize: retailPageSize, retailUnit },
-    queryFn: async () => {
-      const query = new URLSearchParams({ status: "SIAP_DITAGIH", page: String(retailPage), limit: String(retailPageSize) });
-      if (search.trim()) query.set("query", search.trim());
-      if (year !== ALL) query.set("tahun_fiscal", year);
-      if (retailUnit !== ALL) query.set("unit_pelaksana_id", retailUnit);
-      return requestHrisApi(`/api/retail/jobs?${query.toString()}`);
-    },
-  });
-  const retailRows = listRows<RetailBillingRow>(retailQuery.data);
-  const retailPagination = responseEnvelope(retailQuery.data).pagination;
-  const retailTotal = Number(retailPagination?.total_datas ?? retailRows.length);
-  const retailTotalPages = Number(retailPagination?.total_pages ?? Math.max(1, Math.ceil(retailTotal / retailPageSize)));
   const years = useMemo(() => Array.from({ length: 6 }, (_, i) => String(new Date().getFullYear() - i)), []);
   const priorUnpaid = (row: TerminRow) => row.proyek?.termin_list?.find((term) => term.nomor_termin < row.nomor_termin && term.status !== "CAIR");
   return (
     <section className="hris-page space-y-5">
       <header>
-        <h1 className="text-2xl font-bold">Penagihan</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Termin proyek menjadi kuota penagihan kontrak. DPM mengajukan tagihan untuk tiap Job; Billing menyiapkan draft pajak, validasi berjenjang mengesahkannya sebagai proforma, lalu Billing menerbitkan invoice resmi. Tagihan Retail dikelola terpisah.</p>
+        <h1 className="text-2xl font-bold">Jadwal Termin Proyek</h1>
+        <p className="mt-1 text-sm text-muted-foreground">Halaman ini merangkum kuota termin kontrak proyek. Pengajuan proforma, validasi, faktur pajak, dan penerbitan invoice dikelola pada halaman Pendapatan & Penagihan.</p>
       </header>
       <section className="overflow-hidden rounded-xl border border-border bg-background shadow-sm">
         <div className="space-y-5 p-4 sm:p-5">
-          <div role="tablist" aria-label="Sumber penagihan" className="inline-flex rounded-lg border bg-muted/40 p-1">
-            <button
-              id="tab-termin-proyek"
-              type="button"
-              role="tab"
-              aria-selected={source === SOURCES.PROJECT}
-              aria-controls="panel-termin-proyek"
-              onClick={() => setSource(SOURCES.PROJECT)}
-              className={`inline-flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition ${source === SOURCES.PROJECT ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
-            >
-              Termin Proyek
-              <span className="rounded-full bg-muted px-2 py-0.5 text-xs">{request.isFetching ? "…" : total}</span>
-            </button>
-            <button
-              id="tab-tagihan-retail"
-              type="button"
-              role="tab"
-              aria-selected={source === SOURCES.RETAIL}
-              aria-controls="panel-tagihan-retail"
-              onClick={() => setSource(SOURCES.RETAIL)}
-              className={`inline-flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition ${source === SOURCES.RETAIL ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
-            >
-              Tagihan Retail
-              <span className="rounded-full bg-muted px-2 py-0.5 text-xs">{retailQuery.isFetching ? "…" : retailTotal}</span>
-            </button>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm font-medium">Termin proyek <span className="ml-1 rounded-full bg-muted px-2 py-0.5 text-xs">{request.isFetching ? "…" : total}</span></p>
+            <Button size="sm" variant="outline" render={<Link href="/dashboard/proforma" />}>Buka Proforma & Penagihan</Button>
           </div>
 
-          {source === SOURCES.PROJECT ? (
-            <div id="panel-termin-proyek" role="tabpanel" aria-labelledby="tab-termin-proyek">
+          <div id="panel-termin-proyek">
               {request.isError ? <EmptyData label="Daftar termin proyek belum dapat dimuat." action={<Button type="button" variant="outline" size="sm" onClick={() => void request.refetch()}>Coba lagi</Button>} /> : <DataTable<TerminRow>
                 rows={projectRows}
                 rowKey={(row) => row.id}
@@ -272,7 +181,6 @@ export default function TerminQueuePage() {
                 onSearchChange={(value) => {
                   setSearch(value);
                   setPage(1);
-                  setRetailPage(1);
                 }}
                 rowsPerPageOptions={[10, 20, 50]}
                 filters={[
@@ -284,7 +192,6 @@ export default function TerminQueuePage() {
                   if (field === "status") setStatus(value);
                   if (field === "tahun_fiscal") {
                     setYear(value);
-                    setRetailPage(1);
                   }
                   setPage(1);
                 }}
@@ -329,12 +236,12 @@ export default function TerminQueuePage() {
                       const activeRequests = (row.pengajuan_invoice_list ?? []).filter((request) => ["DIAJUKAN", "PROFORMA_TERBIT"].includes(request.status));
                       const needsCorrection = (row.pengajuan_invoice_list ?? []).some((request) => request.status === "PERLU_PERBAIKAN");
                       return (
-                        <div className="flex justify-end gap-2">
+                      <div className="flex justify-end gap-2">
                           <Button size="sm" variant="outline" onClick={() => setDetail(row)}>
                             <Eye size={14} /> Rincian
                           </Button>
                           {activeRequests.length > 0 ? (
-                            <span className="max-w-40 whitespace-normal text-left text-xs text-muted-foreground">{activeRequests.length} pengajuan Job sedang diproses Billing</span>
+                            <span className="max-w-40 whitespace-normal text-left text-xs text-muted-foreground">{activeRequests.length} pengajuan Job diproses di alur Proforma & Penagihan</span>
                           ) : needsCorrection ? (
                             <span className="max-w-40 whitespace-normal text-left text-xs text-amber-700">Ada pengajuan yang perlu diperbaiki DPM</span>
                           ) : blocked && Number(row.sisa_kuota ?? 0) > 0 ? (
@@ -353,119 +260,7 @@ export default function TerminQueuePage() {
                   },
                 ]}
               />}
-            </div>
-          ) : (
-            <div id="panel-tagihan-retail" role="tabpanel" aria-labelledby="tab-tagihan-retail">
-              {unitsQuery.isError && <EmptyData className="mb-3 min-h-0 border-0 p-3 [&_.empty-pyramid]:hidden" label="Daftar unit pelaksana belum dapat dimuat." action={<Button type="button" variant="outline" size="sm" onClick={() => void unitsQuery.refetch()}>Coba lagi</Button>} />}
-              <p className="mb-3 text-sm text-muted-foreground">Order retail tampil setelah LHU/LHS melewati checkpoint dan review teknis final yang aktif, lalu Job siap ditagih.</p>
-              {retailQuery.isError ? <EmptyData label="Daftar tagihan retail belum dapat dimuat." action={<Button type="button" variant="outline" size="sm" onClick={() => void retailQuery.refetch()}>Coba lagi</Button>} /> : <DataTable<RetailBillingRow>
-                title="Tagihan layanan retail"
-                rows={retailRows}
-                rowKey={(row) => row.id}
-                remoteSearch
-                searchValue={search}
-                searchPlaceholder="Cari nomor job, klien, atau nomor hasil…"
-                onSearchChange={(value) => {
-                  setSearch(value);
-                  setRetailPage(1);
-                  setPage(1);
-                }}
-                rowsPerPageOptions={[10, 20, 50]}
-                filters={[
-                  { field: "tahun_fiscal", label: "Tahun fiskal", options: years.map((value) => ({ value, label: value })) },
-                  { field: "unit_pelaksana_id", label: "Unit pelaksana", options: retailUnitOptions },
-                ]}
-                filterValues={{ tahun_fiscal: year, unit_pelaksana_id: retailUnit }}
-                onFilterChange={(field, value) => {
-                  if (field === "tahun_fiscal") {
-                    setYear(value);
-                    setPage(1);
-                  }
-                  if (field === "unit_pelaksana_id") setRetailUnit(value);
-                  setRetailPage(1);
-                }}
-                pagination={{
-                  page: retailPage,
-                  pageSize: retailPageSize,
-                  total: retailTotal,
-                  totalPages: retailTotalPages,
-                  onPageChange: setRetailPage,
-                  onPageSizeChange: (value) => {
-                    setRetailPageSize(value);
-                    setRetailPage(1);
-                  },
-                }}
-                emptyMessage={retailQuery.isLoading ? "Memuat order retail…" : "Tidak ada order retail yang siap ditagih."}
-                columns={[
-                  {
-                    key: "order",
-                    header: "Order / Klien",
-                    className: "min-w-[14rem]",
-                    render: (job) => (
-                      <div>
-                        <p className="font-medium">{job.nomor_job}</p>
-                        <p className="mt-1 text-xs text-muted-foreground">{job.nama_pelanggan}</p>
-                      </div>
-                    ),
-                  },
-                  {
-                    key: "lhu",
-                    header: "LHU / LHS · Unit",
-                    className: "min-w-[14rem]",
-                    render: (job) => (
-                      <div>
-                        <p>{job.ada_sampel === false ? "LHS" : "LHU"} {job.bukti_hasil_list?.[0]?.nomor_laporan || job.nomor_lhu || "—"}</p>
-                        <p className="mt-1 text-xs text-muted-foreground">{job.unit_pelaksana?.nama_unit ?? "Unit belum tersedia"}</p>
-                      </div>
-                    ),
-                  },
-                  { key: "nominal", header: "Nilai tagihan", className: "min-w-[10rem] whitespace-nowrap tabular-nums", render: (job) => formatRupiah(job.nilai_layanan ?? 0) },
-                  {
-                    key: "siap_ditagih",
-                    header: "Siap ditagih",
-                    className: "min-w-[10rem]",
-                    render: (job) => (
-                      <div>
-                        <StatusBadge status="warn">Siap ditagih</StatusBadge>
-                        <p className="mt-1 text-xs text-muted-foreground">{formatDate(job.bukti_hasil_list?.[0]?.tanggal_laporan ?? job.tanggal_lhu ?? job.tanggal_perconto_diterima)}</p>
-                      </div>
-                    ),
-                  },
-                  {
-                    key: "aksi",
-                    header: "Aksi",
-                    className: "min-w-[15rem] whitespace-nowrap text-right",
-                    render: (job) => (
-                      <div className="flex justify-end gap-2">
-                        <Button size="sm" variant="outline" render={<Link href={`/dashboard/retail/${encodeURIComponent(job.id)}`} />}>
-                          <Eye size={14} /> Rincian
-                        </Button>
-                        {job.mengikuti_flow_jlt ? (
-                          (() => {
-                            const request = Array.isArray(job.pengajuan_invoice_list) ? job.pengajuan_invoice_list[0] : null;
-                            const canReview = request && ["DIAJUKAN", "PROFORMA_TERBIT"].includes(String(request.status));
-                            return canReview ? (
-                              <Button size="sm" render={<Link href={`/dashboard/invoice?reviewRetailRequestId=${encodeURIComponent(String(request.id))}`} />}>
-                                <FilePlus2 size={14} /> Tinjau proforma
-                              </Button>
-                            ) : (
-                              <span className="self-center text-xs text-muted-foreground">
-                                {request?.status === "PERLU_PERBAIKAN" ? "Menunggu perbaikan PJU Admin" : "Menunggu pengajuan PJU Admin"}
-                              </span>
-                            );
-                          })()
-                        ) : (
-                          <Button size="sm" render={<Link href={`/dashboard/invoice?createRetail=1&retailJobId=${encodeURIComponent(job.id)}`} />}>
-                            <FilePlus2 size={14} /> Terbitkan Invoice
-                          </Button>
-                        )}
-                      </div>
-                    ),
-                  },
-                ]}
-              />}
-            </div>
-          )}
+          </div>
         </div>
       </section>
       <Modal open={Boolean(detail)} onClose={() => setDetail(null)} title="Rincian termin" size="lg">
@@ -555,9 +350,9 @@ export default function TerminQueuePage() {
                                       <Button
                                         size="sm"
                                         variant="outline"
-                                        render={<Link href={`/dashboard/invoice?reviewRequestId=${encodeURIComponent(request.id)}`} />}
+                                        render={<Link href="/dashboard/proforma" />}
                                       >
-                                        <Eye size={14} /> Tinjau di Billing
+                                        <Eye size={14} /> Buka antrean Proforma
                                       </Button>
                                     )}
                                   </div>

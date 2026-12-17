@@ -351,9 +351,9 @@ export default function InvoicePageClient() {
   const canCreate = mounted && ["superadmin", "keu_billing"].includes(role);
   const canBill = mounted && ["superadmin", "keu_billing"].includes(role);
   const canSettle = mounted && ["superadmin", "keu_bendahara_pendapatan"].includes(role);
-  const canPosting = mounted && ["superadmin", "keu_bendahara_pendapatan"].includes(role);
-  const canReviewInvoice = mounted && ["superadmin", "keu_penguji", "keu_karwas", "keu_subkoor", "kepala_bagian_umum", "keu_billing", "pju_admin", "pilt_manager_operasional"].includes(role);
-  const canReadInvoices = mounted && ["superadmin", "keu_penguji", "keu_karwas", "keu_billing", "keu_bendahara_pendapatan", "keu_bendahara_pengeluaran", "pimpinan", "spi"].includes(role);
+  const canPosting = mounted && ["superadmin", "pilt_manager_operasional"].includes(role);
+  const canReviewInvoice = mounted && ["superadmin", "keu_penguji", "keu_subkoor", "kepala_bagian_umum", "keu_billing", "pju_admin", "pilt_manager_operasional"].includes(role);
+  const canReadInvoices = mounted && ["superadmin", "keu_penguji", "keu_billing", "keu_bendahara_pendapatan", "keu_bendahara_pengeluaran", "pilt_manager_operasional", "pimpinan", "spi"].includes(role);
   useEffect(() => {
     if (canReviewInvoice && !canReadInvoices) setView("verifikasi");
   }, [canReadInvoices, canReviewInvoice]);

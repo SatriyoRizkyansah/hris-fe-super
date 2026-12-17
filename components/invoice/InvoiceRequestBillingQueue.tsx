@@ -17,6 +17,7 @@ import { jobOutputLabel } from "@/lib/pengujian/job-workflow";
 
 type Row = Record<string, any>;
 type Action = "correction" | "proforma" | "issue";
+type QueueMode = "billing" | "penguji";
 const today = () => new Date().toISOString().slice(0, 10);
 
 function uploadedDocumentUrl(path: string, inline = false) {
@@ -78,7 +79,7 @@ function TaxPreviewItem({ label, value, note, emphasized = false }: { label: str
   </div>;
 }
 
-export function InvoiceRequestBillingQueue({ initialRequestId = "" }: { initialRequestId?: string }) {
+export function InvoiceRequestBillingQueue({ initialRequestId = "", mode = "billing" }: { initialRequestId?: string; mode?: QueueMode }) {
   const [selectedId, setSelectedId] = useState("");
   const [action, setAction] = useState<Action | null>(null);
   const [note, setNote] = useState("");
@@ -87,6 +88,7 @@ export function InvoiceRequestBillingQueue({ initialRequestId = "" }: { initialR
   const [taxFxDate, setTaxFxDate] = useState(today());
   const [issueDate, setIssueDate] = useState(today());
   const [dueDate, setDueDate] = useState("");
+  const [paymentScheme, setPaymentScheme] = useState<"LUNAS" | "TERMIN">("TERMIN");
   const [formError, setFormError] = useState("");
 
   useEffect(() => {
@@ -106,7 +108,12 @@ export function InvoiceRequestBillingQueue({ initialRequestId = "" }: { initialR
     enabled: Boolean(selectedId),
     queryFn: ({ id }) => requestHrisApi(`/api/keuangan/pengajuan-invoice/${encodeURIComponent(id)}`),
   });
-  const rows = useMemo(() => rowsOf(listQuery.data), [listQuery.data]);
+  const rows = useMemo(() => {
+    const items = rowsOf(listQuery.data);
+    if (mode !== "penguji") return items;
+    return items.filter((row) => row.status === "PROFORMA_TERBIT"
+      && row.proforma_customer_approved === true);
+  }, [listQuery.data, mode]);
   const detail = unwrap(detailQuery.data);
   const currency = String(detail.mata_uang ?? "IDR");
   const nettoForTax = Number(currency === "USD"
@@ -131,6 +138,9 @@ export function InvoiceRequestBillingQueue({ initialRequestId = "" }: { initialR
   const proformaCheckpoints = Array.isArray(detail.proforma_checkpoint_list) ? detail.proforma_checkpoint_list as InvoiceCheckpointItem[] : [];
   const invoiceCheckpoints = Array.isArray(detail.invoice_checkpoint_list) ? detail.invoice_checkpoint_list as InvoiceCheckpointItem[] : [];
   const waitingProformaRole = pendingCheckpointRole(proformaCheckpoints);
+  const billingDocumentsApproved = proformaCheckpoints.some((item) => item.tahap === "DOKUMEN_PNBP" && item.status === "DISETUJUI");
+  const taxReady = ["TERBIT", "TIDAK_DIPERLUKAN"].includes(String(detail.status_faktur_pajak));
+  const canIssueInvoice = detail.status === "PROFORMA_TERBIT" && detail.proforma_customer_approved === true && billingDocumentsApproved && taxReady;
   const proformaDraftReady = detail.proforma_draft_ready === true;
   const hasInvoice = Boolean(detail.invoice?.id);
   // Database legacy rows can contain empty strings instead of NULL. Treat both as
@@ -168,7 +178,7 @@ export function InvoiceRequestBillingQueue({ initialRequestId = "" }: { initialR
         return requestHrisApi(`/api/keuangan/pengajuan-invoice/${id}/draft-proforma`, { method: "POST", body: JSON.stringify(body) });
       }
       if (!issueDate) throw new Error("Tanggal terbit invoice wajib diisi.");
-      return requestHrisApi(`/api/keuangan/pengajuan-invoice/${id}/terbitkan`, { method: "POST", body: JSON.stringify({ tanggal_terbit: issueDate, tanggal_jatuh_tempo: dueDate || undefined }) });
+      return requestHrisApi(`/api/keuangan/pengajuan-invoice/${id}/terbitkan`, { method: "POST", body: JSON.stringify({ tanggal_terbit: issueDate, tanggal_jatuh_tempo: dueDate || undefined, skema_pembayaran: paymentScheme }) });
     },
     onSuccess: () => { setAction(null); setNote(""); setFormError(""); void detailQuery.refetch(); },
   });
@@ -182,6 +192,7 @@ export function InvoiceRequestBillingQueue({ initialRequestId = "" }: { initialR
     setTaxFxDate(String(detail.tanggal_kurs_pajak ?? today()).slice(0, 10));
     setIssueDate(today());
     setDueDate("");
+    setPaymentScheme("TERMIN");
   };
 
   const startMutation = () => {
@@ -194,7 +205,12 @@ export function InvoiceRequestBillingQueue({ initialRequestId = "" }: { initialR
     { key: "proyek", header: "Proyek / Kontrak", render: (row: Row) => <span className="font-medium">{row.proyek?.nama_proyek ?? row.proyek?.no_kontrak ?? "Proyek"}</span> },
     { key: "jobs", header: "Job", render: (row: Row) => <span>{(row.job_list ?? []).map((line: Row) => line.job?.nomor_job).filter(Boolean).join(", ") || "—"}</span> },
     { key: "total", header: "Netto", render: (row: Row) => <span className="whitespace-nowrap font-medium tabular-nums">{amount(row.total_netto_valas ?? row.nilai_netto_idr, String(row.mata_uang ?? "IDR"))}</span> },
-    { key: "status", header: "Status", render: (row: Row) => <InvoiceWorkflowBadge status={String(row.status)} /> },
+    { key: "status", header: "Tahap", render: (row: Row) => {
+      const docsApproved = row.proforma_checkpoint_list?.some((item: Row) => item.tahap === "DOKUMEN_PNBP" && item.status === "DISETUJUI");
+      const taxReady = ["TERBIT", "TIDAK_DIPERLUKAN"].includes(String(row.status_faktur_pajak));
+      const label = mode === "penguji" && row.status === "PROFORMA_TERBIT" ? !docsApproved ? "Menunggu pemeriksaan Billing" : !taxReady ? "Menunggu Faktur Pajak" : "Siap diterbitkan Penguji" : undefined;
+      return <InvoiceWorkflowBadge status={String(row.status)}>{label}</InvoiceWorkflowBadge>;
+    } },
     { key: "aksi", header: "Aksi", render: (row: Row) => <Button size="sm" variant="outline" onClick={() => setSelectedId(String(row.id))}><Eye size={14} /> Tinjau</Button> },
   ];
 
@@ -202,7 +218,7 @@ export function InvoiceRequestBillingQueue({ initialRequestId = "" }: { initialR
     <>
       <section className="rounded-xl border bg-card p-4 sm:p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div><h2 className="font-semibold">Antrean proforma Job</h2><p className="mt-1 text-sm text-muted-foreground">Billing menyiapkan satu draft. Subkoordinator Keuangan lalu Kepala Bagian Umum / VIP memvalidasi; draft yang sama otomatis menjadi proforma siap invoice.</p></div>
+          <div><h2 className="font-semibold">{mode === "billing" ? "Antrean draft proforma Proyek" : "Penerbitan invoice Proyek oleh Penguji"}</h2><p className="mt-1 text-sm text-muted-foreground">{mode === "billing" ? "Billing menyiapkan draft. Penguji, Subkoordinator Keuangan, lalu Kepala Bagian Umum/VIP memvalidasi secara berurutan." : "Tinjau tagihan yang pelanggan sudah setujui. Detail menunjukkan apakah dokumen Billing dan Faktur Pajak masih ditunggu atau invoice sudah siap diterbitkan."}</p></div>
           <Button variant="outline" size="sm" onClick={() => void listQuery.refetch()} disabled={listQuery.isFetching}><RotateCcw size={14} className={listQuery.isFetching ? "animate-spin" : ""} /> Muat ulang</Button>
         </div>
         {listQuery.isError ? <div className="rounded-md border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">Antrean Billing belum dapat dimuat. <button className="ml-2 underline" onClick={() => void listQuery.refetch()}>Coba lagi</button></div> : listQuery.isLoading ? <p className="py-8 text-center text-sm text-muted-foreground">Memuat antrean…</p> : <DataTable rows={rows} rowKey={(row: Row) => String(row.id)} columns={columns} searchPlaceholder="Cari proyek, nomor kontrak, proforma, atau Job…" />}
@@ -212,28 +228,32 @@ export function InvoiceRequestBillingQueue({ initialRequestId = "" }: { initialR
         open={Boolean(selectedId)}
         onClose={() => { if (!mutation.isPending) { setSelectedId(""); setAction(null); } }}
         title="Tinjau pengajuan invoice Job"
-        description="Pastikan identitas kontrak, Job, termin, mata uang, dan nilai tagihan sesuai sebelum menerbitkan dokumen."
+        description={mode === "billing" ? "Periksa identitas kontrak, Job, termin, nilai, dan dasar pajak untuk menyiapkan draft proforma." : "Periksa proforma yang disetujui pelanggan, dokumen PNBP, Faktur Pajak, dan skema pembayaran sebelum menerbitkan invoice."}
         size="xl"
         bodyClassName="space-y-4"
         footer={<>
           {!detailQuery.isLoading && !detailQuery.isError && detail.status === "DIAJUKAN" && proformaDraftReady && detail.proforma_review_ready === false && <div className="mr-auto flex w-full min-w-0 flex-1 items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-left text-xs text-amber-950 sm:w-auto sm:flex-none sm:max-w-[52%]">
             <Clock3 size={15} className="mt-0.5 shrink-0" />
-            <span><strong>Menunggu {waitingProformaRole ?? "verifikasi berjenjang"}.</strong> Proforma aktif setelah Subkoordinator Keuangan dan Kepala Bagian Umum / VIP menyetujui berurutan.</span>
+            <span><strong>Menunggu {waitingProformaRole ?? "verifikasi berjenjang"}.</strong> Draft menjadi proforma setelah Penguji, Subkoordinator Keuangan, lalu Kepala Bagian Umum/VIP menyetujui berurutan.</span>
           </div>}
           {!detailQuery.isLoading && !detailQuery.isError && detail.status === "DIAJUKAN" && <>
-            <Button variant="outline" onClick={() => openAction("correction")} disabled={mutation.isPending}><RotateCcw size={15} /> Minta perbaikan</Button>
-            {!proformaDraftReady && <Button onClick={() => openAction("proforma")} disabled={mutation.isPending}><Calculator size={15} /> Siapkan draft proforma</Button>}
+              {mode === "billing" && <>
+                <Button variant="outline" onClick={() => openAction("correction")} disabled={mutation.isPending}><RotateCcw size={15} /> Minta perbaikan</Button>
+                {!proformaDraftReady && <Button onClick={() => openAction("proforma")} disabled={mutation.isPending}><Calculator size={15} /> Siapkan draft proforma</Button>}
+              </>}
           </>}
-          {!detailQuery.isLoading && !detailQuery.isError && detail.status === "PROFORMA_TERBIT" && detail.proforma_customer_approved === true && <Button onClick={() => openAction("issue")} disabled={mutation.isPending || !["TERBIT", "TIDAK_DIPERLUKAN"].includes(String(detail.status_faktur_pajak))}><FileText size={15} /> Terbitkan invoice resmi</Button>}
+          {mode === "penguji" && !detailQuery.isLoading && !detailQuery.isError && detail.status === "PROFORMA_TERBIT" && detail.proforma_customer_approved === true && <Button onClick={() => openAction("issue")} disabled={mutation.isPending || !canIssueInvoice}><FileText size={15} /> Terbitkan invoice resmi</Button>}
           <Button variant="outline" onClick={() => { setSelectedId(""); setAction(null); }} disabled={mutation.isPending}>Tutup</Button>
         </>}
       >
         {detailQuery.isLoading ? <p className="py-8 text-center text-sm text-muted-foreground">Memuat detail pengajuan…</p> : detailQuery.isError ? <p className="rounded-md bg-destructive/5 p-3 text-sm text-destructive">Detail pengajuan tidak dapat dimuat.</p> : <>
-          {detail.status === "DIAJUKAN" && !proformaDraftReady && <div className="rounded-xl border border-sky-200 bg-sky-50 p-4 text-sm text-sky-950"><div className="flex items-start gap-3"><Calculator className="mt-0.5 shrink-0" size={18} /><div><p className="font-semibold">Menunggu Billing menyiapkan draft proforma</p><p className="mt-1">Billing mengisi dasar pajak dan menyimpan pratinjau tagihan. Setelah draft disiapkan, pengajuan otomatis masuk ke Subkoordinator Keuangan → Kepala Bagian Umum / VIP.</p></div></div></div>}
-          {detail.status === "DIAJUKAN" && proformaDraftReady && detail.proforma_review_ready === false && <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950"><div className="flex items-start gap-3"><Clock3 className="mt-0.5 shrink-0" size={18} /><div><p className="font-semibold">Draft proforma sedang divalidasi</p><p className="mt-1">Tahap aktif: <strong>{waitingProformaRole ?? "validasi berjenjang"}</strong>. Setelah Kepala Bagian Umum menyetujui, sistem otomatis mengesahkan draft ini sebagai proforma. Billing tidak perlu menerbitkannya lagi.</p></div></div></div>}
+          {detail.status === "DIAJUKAN" && !proformaDraftReady && <div className="rounded-xl border border-sky-200 bg-sky-50 p-4 text-sm text-sky-950"><div className="flex items-start gap-3"><Calculator className="mt-0.5 shrink-0" size={18} /><div><p className="font-semibold">Menunggu Billing menyiapkan draft proforma</p><p className="mt-1">Billing mengisi dasar pajak dan menyimpan pratinjau tagihan. Setelah draft disiapkan, Penguji → Subkoordinator Keuangan → Kepala Bagian Umum/VIP memvalidasi berurutan.</p></div></div></div>}
+          {detail.status === "DIAJUKAN" && proformaDraftReady && detail.proforma_review_ready === false && <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950"><div className="flex items-start gap-3"><Clock3 className="mt-0.5 shrink-0" size={18} /><div><p className="font-semibold">Draft proforma sedang divalidasi</p><p className="mt-1">Tahap aktif: <strong>{waitingProformaRole ?? "validasi berjenjang"}</strong>. Setelah Penguji, Subkoordinator Keuangan, dan Kepala Bagian Umum menyetujui, draft yang sama otomatis disahkan sebagai proforma.</p></div></div></div>}
           {detail.status === "PROFORMA_TERBIT" && detail.proforma_customer_approved !== true && <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950"><p className="font-semibold">Menunggu konfirmasi pelanggan oleh PJU Admin</p><p className="mt-1">Proforma {detail.nomor_proforma ? <strong>{detail.nomor_proforma}</strong> : "resmi"} sudah terbit. PJU Admin mencatat persetujuan pelanggan melalui menu <strong>Verifikasi Pendapatan</strong>. Setelah itu, Keu Billing mencatat Faktur Pajak sebelum menerbitkan invoice resmi. Bukti/BA konfirmasi bersifat opsional.</p></div>}
           {detail.status === "PROFORMA_TERBIT" && detail.proforma_customer_approved === true && <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-950"><p className="font-semibold">Konfirmasi pelanggan sudah dicatat</p><p className="mt-1">Proforma {detail.nomor_proforma ? <strong>{detail.nomor_proforma}</strong> : "resmi"} disetujui pelanggan oleh PJU Admin.</p></div>}
-          {detail.status === "PROFORMA_TERBIT" && detail.proforma_customer_approved === true && !["TERBIT", "TIDAK_DIPERLUKAN"].includes(String(detail.status_faktur_pajak)) && <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950"><p className="font-semibold">Catat Faktur Pajak sebelum menerbitkan invoice</p><p className="mt-1">Rekam NSFP, tanggal, dan PDF Faktur Pajak, atau catat alasan jika faktur tidak diperlukan. Setelah status tersimpan, invoice resmi dapat diterbitkan.</p><a className="mt-2 inline-flex font-semibold underline" href="/dashboard/faktur-pajak">Buka antrean Faktur Pajak</a></div>}
+          {detail.status === "PROFORMA_TERBIT" && detail.proforma_customer_approved === true && !billingDocumentsApproved && <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950"><p className="font-semibold">Menunggu pemeriksaan dokumen oleh Keu Billing</p><p className="mt-1">Billing perlu menyetujui kelengkapan dokumen PNBP terlebih dahulu. Setelah itu, status Faktur Pajak dapat dicatat.</p><a className="mt-2 inline-flex font-semibold underline" href="/dashboard/proforma/validasi">Buka antrean validasi Billing</a></div>}
+          {detail.status === "PROFORMA_TERBIT" && detail.proforma_customer_approved === true && billingDocumentsApproved && !taxReady && <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950"><p className="font-semibold">Pemeriksaan Billing selesai; Faktur Pajak belum dicatat</p><p className="mt-1">Rekam NSFP, tanggal, dan PDF Faktur Pajak, atau catat alasan jika faktur tidak diperlukan. Setelah status tersimpan, Penguji dapat menerbitkan invoice.</p><a className="mt-2 inline-flex font-semibold underline" href="/dashboard/faktur-pajak">Buka antrean Faktur Pajak</a></div>}
+          {mode === "penguji" && canIssueInvoice && <div className="rounded-xl border border-sky-200 bg-sky-50 p-4 text-sm text-sky-950"><p className="font-semibold">Tagihan siap diterbitkan</p><p className="mt-1">Pelanggan sudah menyetujui proforma, dokumen sudah diperiksa Billing, dan status Faktur Pajak sudah dicatat. Penguji dapat menerbitkan invoice serta memilih skema pembayaran.</p></div>}
           <section className="rounded-xl border bg-card p-4">
             <div className="mb-3 flex flex-wrap items-start justify-between gap-2 border-b pb-3">
               <div><h3 className="font-semibold">Identitas proyek dan tagihan</h3><p className="mt-0.5 text-xs text-muted-foreground">Cocokkan order PILT, kontrak, klien, dan termin sebelum menerbitkan dokumen.</p></div>
@@ -286,12 +306,15 @@ export function InvoiceRequestBillingQueue({ initialRequestId = "" }: { initialR
           {proformaDraftReady && <InvoiceReviewTimeline title="Validasi proforma dan konfirmasi pelanggan" stages={PROFORMA_REVIEW_STAGES} checkpoints={proformaCheckpoints} />}
           {(detail.status === "PROFORMA_TERBIT" || hasInvoice) && <>
             <section className="rounded-xl border bg-card p-4">
-              <div className="mb-3 border-b pb-3"><h3 className="font-semibold">Tahap setelah proforma terbit</h3><p className="mt-0.5 text-xs text-muted-foreground">Persetujuan pelanggan dicatat PJU Admin. Berikutnya Keu Billing mencatat Faktur Pajak, menerbitkan invoice resmi, lalu Bendahara Penerimaan mencatat uang masuk.</p></div>
-              <ol className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-                <li className={`rounded-lg border p-3 ${detail.proforma_customer_approved === true ? "border-emerald-200 bg-emerald-50" : "border-amber-200 bg-amber-50"}`}><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">1 - PJU Admin</p><p className="mt-1 text-sm font-medium">Konfirmasi pelanggan</p><p className="mt-1 text-xs text-muted-foreground">Mencatat bahwa pelanggan menyetujui proforma yang sudah terbit.</p><p className="mt-2 text-[11px] font-semibold">{detail.proforma_customer_approved === true ? "SELESAI" : "MENUNGGU"}</p></li>
-                <li className={`rounded-lg border p-3 ${["TERBIT", "TIDAK_DIPERLUKAN"].includes(String(detail.status_faktur_pajak)) ? "border-emerald-200 bg-emerald-50" : detail.proforma_customer_approved === true ? "border-sky-200 bg-sky-50" : "bg-muted/20"}`}><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">2 - Keu Billing</p><p className="mt-1 text-sm font-medium">Catat Faktur Pajak</p><p className="mt-1 text-xs text-muted-foreground">Simpan NSFP, tanggal, dan PDF; atau catat alasan jika tidak diperlukan.</p><p className="mt-2 text-[11px] font-semibold">{["TERBIT", "TIDAK_DIPERLUKAN"].includes(String(detail.status_faktur_pajak)) ? "SELESAI" : detail.proforma_customer_approved === true ? "TAHAP BERIKUTNYA" : "MENUNGGU"}</p></li>
-                <li className={`rounded-lg border p-3 ${hasInvoice ? "border-emerald-200 bg-emerald-50" : ["TERBIT", "TIDAK_DIPERLUKAN"].includes(String(detail.status_faktur_pajak)) ? "border-sky-200 bg-sky-50" : "bg-muted/20"}`}><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">3 - Keu Billing</p><p className="mt-1 text-sm font-medium">Terbitkan invoice resmi</p><p className="mt-1 text-xs text-muted-foreground">Invoice memakai proforma yang disetujui dan data Faktur Pajak yang sudah dicatat.</p><p className="mt-2 text-[11px] font-semibold">{hasInvoice ? "SELESAI" : ["TERBIT", "TIDAK_DIPERLUKAN"].includes(String(detail.status_faktur_pajak)) ? "TAHAP BERIKUTNYA" : "MENUNGGU"}</p></li>
-                <li className={`rounded-lg border p-3 ${hasInvoice ? "border-sky-200 bg-sky-50" : "bg-muted/20"}`}><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">4 - Bendahara Penerimaan</p><p className="mt-1 text-sm font-medium">Catat uang masuk</p><p className="mt-1 text-xs text-muted-foreground">Setelah invoice terbit, tautkan mutasi bank dan bukti penerimaan.</p><p className="mt-2 text-[11px] font-semibold">{hasInvoice ? "TAHAP BERIKUTNYA" : "MENUNGGU"}</p></li>
+              <div className="mb-3 border-b pb-3"><h3 className="font-semibold">Tahap setelah proforma terbit</h3><p className="mt-0.5 text-xs text-muted-foreground">PJU Admin mengonfirmasi pelanggan, Billing memeriksa dokumen dan mencatat Faktur Pajak, lalu Penguji menerbitkan invoice. Invoice divalidasi Subkoordinator, Kabag/VIP, dan Bendahara Penerimaan.</p></div>
+              <ol className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                <li className={`rounded-lg border p-3 ${detail.proforma_customer_approved === true ? "border-emerald-200 bg-emerald-50" : "border-amber-200 bg-amber-50"}`}><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">1 - PJU Admin</p><p className="mt-1 text-sm font-medium">Konfirmasi pelanggan</p><p className="mt-1 text-xs text-muted-foreground">Mencatat persetujuan atas proforma yang sudah terbit.</p><p className="mt-2 text-[11px] font-semibold">{detail.proforma_customer_approved === true ? "SELESAI" : "MENUNGGU"}</p></li>
+                <li className={`rounded-lg border p-3 ${["TERBIT", "TIDAK_DIPERLUKAN"].includes(String(detail.status_faktur_pajak)) ? "border-emerald-200 bg-emerald-50" : detail.proforma_customer_approved === true ? "border-sky-200 bg-sky-50" : "bg-muted/20"}`}><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">2 - Keu Billing</p><p className="mt-1 text-sm font-medium">Periksa dokumen & catat Faktur Pajak</p><p className="mt-1 text-xs text-muted-foreground">Memvalidasi kelengkapan PNBP dan mencatat pajak sebelum invoice.</p><p className="mt-2 text-[11px] font-semibold">{["TERBIT", "TIDAK_DIPERLUKAN"].includes(String(detail.status_faktur_pajak)) ? "SELESAI" : detail.proforma_customer_approved === true ? "TAHAP BERIKUTNYA" : "MENUNGGU"}</p></li>
+                <li className={`rounded-lg border p-3 ${hasInvoice ? "border-emerald-200 bg-emerald-50" : ["TERBIT", "TIDAK_DIPERLUKAN"].includes(String(detail.status_faktur_pajak)) ? "border-sky-200 bg-sky-50" : "bg-muted/20"}`}><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">3 - Penguji</p><p className="mt-1 text-sm font-medium">Terbitkan invoice</p><p className="mt-1 text-xs text-muted-foreground">Memilih skema pembayaran Lunas atau Termin.</p><p className="mt-2 text-[11px] font-semibold">{hasInvoice ? "SELESAI" : ["TERBIT", "TIDAK_DIPERLUKAN"].includes(String(detail.status_faktur_pajak)) ? "TAHAP BERIKUTNYA" : "MENUNGGU"}</p></li>
+                <li className={`rounded-lg border p-3 ${hasInvoice ? "border-sky-200 bg-sky-50" : "bg-muted/20"}`}><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">4 - Subkoordinator Keuangan</p><p className="mt-1 text-sm font-medium">Validasi invoice</p><p className="mt-1 text-xs text-muted-foreground">Memeriksa nilai, skema pembayaran, dan dokumen.</p><p className="mt-2 text-[11px] font-semibold">{hasInvoice ? "TAHAP BERIKUTNYA" : "MENUNGGU"}</p></li>
+                <li className="rounded-lg border bg-muted/20 p-3"><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">5 - Kabag Umum / VIP</p><p className="mt-1 text-sm font-medium">Persetujuan invoice</p><p className="mt-1 text-xs text-muted-foreground">Tahap setelah persetujuan Subkoordinator.</p><p className="mt-2 text-[11px] font-semibold">MENUNGGU</p></li>
+                <li className="rounded-lg border bg-muted/20 p-3"><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">6 - Bendahara Penerimaan</p><p className="mt-1 text-sm font-medium">Validasi invoice & catat penerimaan</p><p className="mt-1 text-xs text-muted-foreground">Memeriksa invoice, lalu mencatat uang masuk beserta bukti bank.</p><p className="mt-2 text-[11px] font-semibold">MENUNGGU</p></li>
+                <li className="rounded-lg border bg-muted/20 p-3"><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">7 - PJU Admin & Manager Operasional</p><p className="mt-1 text-sm font-medium">Verifikasi pembayaran dan posting lunas</p><p className="mt-1 text-xs text-muted-foreground">PJU Admin memverifikasi pembayaran; Manager Operasional memposting status lunas.</p><p className="mt-2 text-[11px] font-semibold">MENUNGGU</p></li>
               </ol>
             </section>
             {hasInvoice && <InvoiceReviewTimeline title="Verifikasi penerimaan pembayaran" stages={PAYMENT_REVIEW_STAGES} checkpoints={invoiceCheckpoints} />}
@@ -335,7 +358,7 @@ export function InvoiceRequestBillingQueue({ initialRequestId = "" }: { initialR
         </>}
       </Modal>
 
-      <Modal open={Boolean(action)} onClose={() => !mutation.isPending && setAction(null)} title={action === "correction" ? "Minta perbaikan pengajuan" : action === "proforma" ? "Siapkan draft proforma" : "Terbitkan invoice resmi"} description={action === "correction" ? "Tuliskan hal yang perlu diperbaiki oleh DPM/PJU Admin." : action === "proforma" ? "Tetapkan hitungan pajak dan simpan pratinjau. Draft akan diperiksa berjenjang; setelah disetujui, draft yang sama otomatis menjadi proforma." : "Lengkapi tanggal terbit invoice dan data faktur sebelum menerbitkannya."} size={action === "proforma" ? "lg" : "md"} bodyClassName={action === "proforma" ? "space-y-5 bg-slate-50/40" : "space-y-4"} footer={<><Button variant="outline" onClick={() => setAction(null)}>Batal</Button><Button disabled={mutation.isPending} onClick={startMutation}>{mutation.isPending ? <LoaderCircle size={15} className="animate-spin" /> : action === "correction" ? <RotateCcw size={15} /> : action === "issue" ? <FileText size={15} /> : <FileCheck2 size={15} />} {action === "correction" ? "Kirim catatan" : action === "proforma" ? "Simpan draft & ajukan validasi" : "Terbitkan invoice"}</Button></>}>
+      <Modal open={Boolean(action)} onClose={() => !mutation.isPending && setAction(null)} title={action === "correction" ? "Minta perbaikan pengajuan" : action === "proforma" ? "Siapkan draft proforma" : "Terbitkan invoice resmi"} description={action === "correction" ? "Tuliskan hal yang perlu diperbaiki oleh DPM/PJU Admin." : action === "proforma" ? "Tetapkan hitungan pajak dan simpan pratinjau. Draft akan diperiksa berjenjang; setelah disetujui, draft yang sama otomatis menjadi proforma." : "Konfirmasi tanggal dan skema pembayaran. Dokumen dan Faktur Pajak sudah dicatat pada tahap sebelumnya."} size={action === "proforma" ? "lg" : "md"} bodyClassName={action === "proforma" ? "space-y-5 bg-slate-50/40" : "space-y-4"} footer={<><Button variant="outline" onClick={() => setAction(null)}>Batal</Button><Button disabled={mutation.isPending} onClick={startMutation}>{mutation.isPending ? <LoaderCircle size={15} className="animate-spin" /> : action === "correction" ? <RotateCcw size={15} /> : action === "issue" ? <FileText size={15} /> : <FileCheck2 size={15} />} {action === "correction" ? "Kirim catatan" : action === "proforma" ? "Simpan draft & ajukan validasi" : "Terbitkan invoice"}</Button></>}>
         {action === "correction" && <label className="grid gap-1.5 text-sm">Catatan perbaikan *<textarea className="min-h-28 rounded-md border border-input bg-background px-3 py-2" maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Jelaskan data yang harus diperbaiki oleh DPM" /></label>}
         {action === "proforma" && <>
           <section className="overflow-hidden rounded-xl border border-sky-200 bg-white shadow-sm">
@@ -372,6 +395,7 @@ export function InvoiceRequestBillingQueue({ initialRequestId = "" }: { initialR
         </>}
         {action === "issue" && <>
           <div className="grid gap-3 sm:grid-cols-2"><label className="grid gap-1.5 text-sm">Tanggal terbit *<Input type="date" value={issueDate} onChange={(event) => setIssueDate(event.target.value)} /></label><label className="grid gap-1.5 text-sm">Jatuh tempo<Input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></label></div>
+          <label className="grid max-w-sm gap-1.5 text-sm">Skema pembayaran<select className="h-10 rounded-md border border-input bg-background px-3" value={paymentScheme} onChange={(event) => setPaymentScheme(event.target.value as "LUNAS" | "TERMIN")}><option value="LUNAS">Lunas · satu kali pembayaran</option><option value="TERMIN">Termin · sesuai jadwal kontrak</option></select><span className="text-xs text-muted-foreground">Skema ini mengatur cara penagihan. Pembayaran tetap dicatat Bendahara Penerimaan.</span></label>
         </>}
         {(formError || mutation.isError) && <p className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{formError || mutation.error?.message || "Aksi gagal."}</p>}
       </Modal>

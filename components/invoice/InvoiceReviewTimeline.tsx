@@ -11,13 +11,22 @@ export type InvoiceCheckpointItem = {
 
 const STAGES = {
   proforma: [
+    { key: "PROFORMA_PENGUJI", role: "Penguji Keuangan", action: "Memeriksa isi dan hitungan draft proforma" },
     { key: "PROFORMA_SUBKOOR", role: "Subkoordinator Keuangan", action: "Memverifikasi draft proforma" },
     { key: "PROFORMA_VIP", role: "Kepala Bagian Umum / VIP", action: "Menyetujui; draft yang sama otomatis menjadi proforma" },
     { key: "PROFORMA_PJU", role: "PJU Admin", action: "Mencatat konfirmasi pelanggan atas proforma terbit" },
   ],
+  billing: [
+    { key: "DOKUMEN_PNBP", role: "Keuangan Billing", action: "Memeriksa kelengkapan sebelum Faktur Pajak dicatat" },
+  ],
+  invoice: [
+    { key: "INVOICE_SUBKOOR", role: "Subkoordinator Keuangan", action: "Memverifikasi invoice dan dokumen pendukung" },
+    { key: "INVOICE_VIP", role: "Kepala Bagian Umum / VIP", action: "Menyetujui penerbitan invoice" },
+    { key: "INVOICE_BENDAHARA", role: "Bendahara Penerimaan", action: "Memvalidasi invoice sebelum penerimaan dicatat" },
+  ],
   payment: [
     { key: "PEMBAYARAN_PJU", role: "PJU Admin", action: "Memeriksa kecocokan pembayaran" },
-    { key: "PEMBAYARAN_MO", role: "PILT / Manager Operasional", action: "Memverifikasi penerimaan dan menyelesaikan status lunas" },
+    { key: "PEMBAYARAN_MO", role: "Manager Operasional PILT", action: "Memverifikasi pembayaran dan memposting status lunas" },
   ],
 } as const;
 
@@ -36,7 +45,7 @@ function uploadedFileUrl(path: string) {
 export function pendingCheckpointRole(checkpoints: InvoiceCheckpointItem[] = []) {
   const current = checkpoints.find((checkpoint) => checkpoint.status === "MENUNGGU");
   if (!current) return null;
-  return [...STAGES.proforma, ...STAGES.payment].find((stage) => stage.key === current.tahap)?.role ?? current.tahap;
+  return [...STAGES.proforma, ...STAGES.billing, ...STAGES.invoice, ...STAGES.payment].find((stage) => stage.key === current.tahap)?.role ?? current.tahap;
 }
 
 export function InvoiceReviewTimeline({
@@ -99,4 +108,6 @@ export function InvoiceReviewTimeline({
 }
 
 export const PROFORMA_REVIEW_STAGES = STAGES.proforma;
+export const BILLING_REVIEW_STAGES = STAGES.billing;
+export const INVOICE_REVIEW_STAGES = STAGES.invoice;
 export const PAYMENT_REVIEW_STAGES = STAGES.payment;

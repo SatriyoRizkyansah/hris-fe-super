@@ -11,7 +11,7 @@ import { DataTable } from "@/components/table/DataTable";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { requestHrisApi, bodyData, apiErrorMessage } from "@/lib/hris/api";
 import { formatRupiah } from "@/lib/hris/format";
-import { InvoiceReviewTimeline, PROFORMA_REVIEW_STAGES, PAYMENT_REVIEW_STAGES, type InvoiceCheckpointItem } from "@/components/invoice/InvoiceReviewTimeline";
+import { InvoiceReviewTimeline, PROFORMA_REVIEW_STAGES, BILLING_REVIEW_STAGES, INVOICE_REVIEW_STAGES, PAYMENT_REVIEW_STAGES, type InvoiceCheckpointItem } from "@/components/invoice/InvoiceReviewTimeline";
 
 type Row = {
   id: string;
@@ -59,7 +59,7 @@ type TableRow = Row & {
   table_tanggal: string;
 };
 
-const RETURNABLE = new Set(["PROFORMA_SUBKOOR", "PROFORMA_VIP"]);
+const RETURNABLE = new Set(["PROFORMA_PENGUJI", "PROFORMA_SUBKOOR", "PROFORMA_VIP", "INVOICE_SUBKOOR", "INVOICE_VIP"]);
 const uploadedFileUrl = (path: string) => {
   const normalized = path.replace(/^\/+/, "").replace(/^uploads\//, "").replace(/^api\//, "");
   const base = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "").replace(/\/$/, "");
@@ -75,13 +75,25 @@ const formatDate = (value?: string | null) => {
 };
 const stagesFor = (row: Row) => row.tahap.startsWith("PROFORMA")
   ? PROFORMA_REVIEW_STAGES
-  : PAYMENT_REVIEW_STAGES;
+  : row.tahap === "DOKUMEN_PNBP"
+    ? BILLING_REVIEW_STAGES
+    : row.tahap.startsWith("INVOICE_")
+      ? INVOICE_REVIEW_STAGES
+      : PAYMENT_REVIEW_STAGES;
 
 function SummaryItem({ label, children }: { label: string; children: ReactNode }) {
   return <div className="min-w-0 rounded-lg bg-muted/30 px-3 py-2.5"><p className="text-xs text-muted-foreground">{label}</p><div className="mt-1 break-words text-sm font-medium">{children}</div></div>;
 }
 
-export function InvoiceCheckpointQueue() {
+export function InvoiceCheckpointQueue({
+  stageFilter,
+  title = "Validasi Proforma, Invoice & Pembayaran",
+  description = "Daftar menampilkan tahap yang menjadi kewenangan Anda, termasuk keputusan sebelumnya. Buka detail untuk memeriksa nilai, dokumen, dan riwayat persetujuan.",
+}: {
+  stageFilter?: string[];
+  title?: string;
+  description?: string;
+}) {
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("SEMUA");
@@ -148,7 +160,8 @@ export function InvoiceCheckpointQueue() {
     }
   }
 
-  const tableRows: TableRow[] = rows.map((row) => ({
+  const filteredRows = stageFilter ? rows.filter((row) => stageFilter.includes(row.tahap)) : rows;
+  const tableRows: TableRow[] = filteredRows.map((row) => ({
     ...row,
     table_tahap: `${row.label_tahap} ${row.sumber_jenis.replaceAll("_", " ")}`,
     table_judul: row.sumber?.judul ?? "Data sumber tidak ditemukan",
@@ -156,9 +169,9 @@ export function InvoiceCheckpointQueue() {
     table_nilai: row.sumber?.nilai == null ? "—" : formatMoney(row.sumber.nilai, row.sumber.mata_uang),
     table_tanggal: formatDate(row.created_at),
   }));
-  const pendingCount = rows.filter((row) => row.status === "MENUNGGU").length;
-  const approvedCount = rows.filter((row) => row.status === "DISETUJUI").length;
-  const returnedCount = rows.filter((row) => row.status === "DIKEMBALIKAN").length;
+  const pendingCount = filteredRows.filter((row) => row.status === "MENUNGGU").length;
+  const approvedCount = filteredRows.filter((row) => row.status === "DISETUJUI").length;
+  const returnedCount = filteredRows.filter((row) => row.status === "DIKEMBALIKAN").length;
 
   const columns = [
     {
@@ -218,15 +231,15 @@ export function InvoiceCheckpointQueue() {
         <CardContent className="space-y-4 p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h2 className="flex items-center gap-2 text-base font-semibold"><ClipboardCheck size={18} /> Verifikasi dan riwayat pendapatan</h2>
-              <p className="mt-1 text-sm text-muted-foreground">Daftar menampilkan tahap yang menjadi kewenangan Anda, termasuk keputusan sebelumnya. Super Admin dapat memproses semua tahap. Buka detail untuk melihat dokumen dan riwayat persetujuan.</p>
+              <h2 className="flex items-center gap-2 text-base font-semibold"><ClipboardCheck size={18} /> {title}</h2>
+              <p className="mt-1 text-sm text-muted-foreground">{description}</p>
             </div>
             <Button type="button" variant="outline" onClick={() => void load()} disabled={loading}><RotateCcw size={16} /> Muat ulang</Button>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/20 p-3">
             <div>
               <p className="text-sm font-medium">Filter antrean</p>
-              <p className="text-xs text-muted-foreground">Semua keputusan ditampilkan; item yang perlu tindakan muncul lebih dahulu.</p>
+                <p className="text-xs text-muted-foreground">{stageFilter ? "Tahap yang ditampilkan dibatasi sesuai halaman ini; item yang perlu tindakan muncul lebih dahulu." : "Semua keputusan ditampilkan; item yang perlu tindakan muncul lebih dahulu."}</p>
               <div className="mt-2 flex flex-wrap gap-2 text-xs">
                 {statusFilter === "SEMUA" ? <>
                   <span className="rounded-full bg-amber-50 px-2.5 py-1 font-medium text-amber-800">Perlu validasi {pendingCount}</span>
