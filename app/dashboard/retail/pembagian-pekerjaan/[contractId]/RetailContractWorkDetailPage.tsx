@@ -74,7 +74,7 @@ export default function RetailContractWorkDetailPage({ contractId }: { contractI
 
   return <section className="hris-page space-y-5">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <Link href="/dashboard/proyek/jobs?sumber=RETAIL" className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"><ArrowLeft size={16} /> Kembali ke Job &amp; RO</Link>
+      <Link href="/dashboard/retail/pembagian-pekerjaan" className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"><ArrowLeft size={16} /> Kembali ke pembagian Job Retail</Link>
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" onClick={() => void load()} disabled={loading}><RefreshCw size={15} className={loading ? "animate-spin" : ""} /> Muat ulang</Button>
         <Link href="/dashboard/pengujian/distribusi"><Button variant="outline"><FlaskConical size={15} /> Alur pelaksanaan teknis</Button></Link>
@@ -84,7 +84,7 @@ export default function RetailContractWorkDetailPage({ contractId }: { contractI
 
     {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
 
-    {loading && !contract ? <Card><CardContent className="flex items-center justify-center gap-2 !py-14 text-sm text-muted-foreground"><LoaderCircle size={17} className="animate-spin" /> Memuat detail kontrak Retail...</CardContent></Card> : !contract || !job ? <Card><CardContent className="space-y-2 !py-10 text-center"><h1 className="font-semibold">Kontrak Retail tidak ditemukan</h1><p className="text-sm text-muted-foreground">Kontrak mungkin sudah tidak tersedia atau berada di luar kewenangan akun Anda.</p><Link href="/dashboard/proyek/jobs?sumber=RETAIL"><Button variant="outline" className="mt-2">Kembali ke Job &amp; RO</Button></Link></CardContent></Card> : <>
+    {loading && !contract ? <Card><CardContent className="flex items-center justify-center gap-2 !py-14 text-sm text-muted-foreground"><LoaderCircle size={17} className="animate-spin" /> Memuat detail kontrak Retail...</CardContent></Card> : !contract || !job ? <Card><CardContent className="space-y-2 !py-10 text-center"><h1 className="font-semibold">Kontrak Retail tidak ditemukan</h1><p className="text-sm text-muted-foreground">Kontrak mungkin sudah tidak tersedia atau berada di luar kewenangan akun Anda.</p><Link href="/dashboard/retail/pembagian-pekerjaan"><Button variant="outline" className="mt-2">Kembali ke pembagian Job Retail</Button></Link></CardContent></Card> : <>
       <header className="flex flex-wrap items-start justify-between gap-4 !p-6 sm:!p-7">
         <div className="flex min-w-0 items-start gap-3">
           <span className="mt-1 flex size-11 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-700"><BriefcaseBusiness size={20} /></span>

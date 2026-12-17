@@ -18,6 +18,9 @@ import type { ProyekItemDto, RoItemDto } from "@/lib/api/generated/api-generated
 
 const missing = (row: RoItemDto) => [!row.no_kontrak && "No Kontrak", !row.pj && "PJ", row.id_proyek && !row.nomor_job && "Nomor Job", row.id_proyek && !row.mulai_kontrak && "Mulai kontrak proyek", row.id_proyek && !row.berakhir_kontrak && "Berakhir kontrak proyek"].filter(Boolean);
 type RoListItem = RoItemDto & {
+  tipe_ro?: string | null;
+  retail_job_alokasi?: object | null;
+  nama_kontrak?: string | null;
   revisi_ke?: number;
   balance?: { pagu_disetujui?: number; sisa_dapat_direservasi?: number; penerimaan_kas?: number; posisi_kas?: number };
   status_pencairan?: "BELUM_CAIR" | "SEBAGIAN_CAIR" | "CAIR";
@@ -163,7 +166,7 @@ export default function RoClientPage() {
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">Rencana Operasi</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Pagu, sisa hak belanja, posisi kas, dan status pencairan termin proyek.</p>
+          <p className="mt-1 text-sm text-muted-foreground">Pagu, sisa hak belanja, posisi kas, dan status pencairan setiap RO.</p>
         </div>
       </header>
       <Card>
@@ -213,14 +216,20 @@ export default function RoClientPage() {
                 {projectGroups.map(({ key, rows: groupRows }) => {
                   const projectId = String(groupRows[0]?.id_proyek ?? "");
                   const projectInfo = projectRows.find((item) => item.id === projectId);
-                  const projectName = String(groupRows[0]?.nama_proyek ?? projectInfo?.nama_proyek ?? "Proyek tidak diketahui");
+                  const isRetailOrder = groupRows.some((row) =>
+                    String(row.tipe_ro ?? "").toUpperCase() === "RETAIL" ||
+                    Boolean(row.retail_job_alokasi) ||
+                    String(row.nomor_job ?? "").toUpperCase().startsWith("RT-"),
+                  );
+                  const contractName = String(groupRows[0]?.nama_kontrak ?? "Nama kontrak belum tercatat");
+                  const contractNumber = groupRows[0]?.no_kontrak ?? projectInfo?.no_kontrak;
                   return (
                     <section key={key} className="overflow-hidden rounded-xl border border-border bg-background shadow-sm">
                       <header className="flex flex-wrap items-center justify-between gap-3 border-b bg-muted/30 px-4 py-3">
                         <div>
-                          <h2 className="font-semibold">{projectName}</h2>
+                          <h2 className="font-semibold">{contractName}</h2>
                           <p className="text-xs text-muted-foreground">
-                            {projectInfo ? `${projectInfo.no_kontrak} · TA ${projectInfo.tahun_fiscal}` : "Rencana Operasi"} · {groupRows.length} RO
+                            {contractNumber ? `No. kontrak ${contractNumber} · ` : ""}TA {groupRows[0]?.tahun_fiscal ?? projectInfo?.tahun_fiscal ?? "—"} · {isRetailOrder ? "Retail" : "Proyek"} · {groupRows.length} RO
                           </p>
                         </div>
                       </header>
@@ -255,7 +264,7 @@ export default function RoClientPage() {
             )}
             <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-sm text-muted-foreground">
               <span>
-                {pagination?.total_datas ?? rows.length} RO · {projectGroups.length} proyek
+                {pagination?.total_datas ?? rows.length} RO · {projectGroups.length} kelompok
               </span>
               <div className="flex items-center gap-3">
                 <label className="flex items-center gap-2">

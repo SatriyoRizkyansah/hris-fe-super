@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CircleDollarSign, ClipboardList, Eye, LoaderCircle, Plus, ShieldCheck, WalletCards } from "lucide-react";
+import Link from "next/link";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -114,13 +115,22 @@ const statusTone = (status?: string): "ok" | "warn" | "danger" | "neutral" => {
 
 const purchaseWorkflowStages: WorkflowStage[] = [
   {
-    title: "Ajukan belanja",
+    title: "Catat kebutuhan PBJ",
     owner: "KOORDINATOR / SUBKOOR",
     icon: ClipboardList,
     color: "sky",
-    summary: "Kirim kebutuhan dari RO proyek atau order layanan retail.",
-    result: "Pengajuan tercatat",
-    next: "Pengajuan Retail mengambil kas dari OPS_KANTOR dan tetap dicatat pada RO untuk jejak alokasi. Pengajuan proyek mengikuti pagu RO.",
+    summary: "Catat rincian barang/jasa dan tautkan ke RO/MAK yang menanggungnya.",
+    result: "Kebutuhan PBJ tercatat",
+    next: "Saat pembayaran perlu diajukan, buka detail PBJ dan buat SLIP dari sana.",
+  },
+  {
+    title: "Ajukan SLIP",
+    owner: "PEMOHON",
+    icon: CircleDollarSign,
+    color: "sky",
+    summary: "Dari detail PBJ, buat permintaan pencairan dengan RO dan nilai acuan terisi otomatis.",
+    result: "SLIP diajukan",
+    next: "SLIP masuk ke pemeriksaan dan reservasi Keuangan.",
   },
   {
     title: "Review & reservasi",
@@ -172,12 +182,16 @@ const purchaseWorkflowStages: WorkflowStage[] = [
 export default function PengajuanBelanjaPageClient() {
   const [mounted, setMounted] = useState(false);
   const [open, setOpen] = useState(false);
+  const [panjarOnly, setPanjarOnly] = useState(false);
+  const [lockedPbjContext, setLockedPbjContext] = useState(false);
+  const [noPbjExceptionRequested, setNoPbjExceptionRequested] = useState(false);
   const [detailRequest, setDetailRequest] = useState<Row | null>(null);
   const [retailDetailRequest, setRetailDetailRequest] = useState<Row | null>(null);
   const [retailPaying, setRetailPaying] = useState<Row | null>(null);
   const [reviewing, setReviewing] = useState<Row | null>(null);
   const [paying, setPaying] = useState<Row | null>(null);
   const [form, setForm] = useState<Form>(blankForm);
+  const pbjPrefillRef = useRef("");
   const [pbjOptions, setPbjOptions] = useState<Row[]>([]);
   const [pbjOptionsLoading, setPbjOptionsLoading] = useState(false);
   const [payment, setPayment] = useState<PaymentForm>(blankPayment);
@@ -208,8 +222,9 @@ export default function PengajuanBelanjaPageClient() {
   const user = useCurrentUser();
   useEffect(() => setMounted(true), []);
   useEffect(() => {
-    if (!open || form.jenis !== "BELANJA_LANGSUNG" || !form.ro_id) {
+    if (!open || form.jenis !== "BELANJA_LANGSUNG" || !form.ro_id || noPbjExceptionRequested) {
       setPbjOptions([]);
+      setPbjOptionsLoading(false);
       return;
     }
     let active = true;
@@ -217,14 +232,26 @@ export default function PengajuanBelanjaPageClient() {
     const params = new URLSearchParams({ ro_id: form.ro_id, limit: "100", page: "1" });
     requestHrisApi(`/api/pbj?${params.toString()}`)
       .then((response) => {
-        if (active) setPbjOptions(listRows(response).filter((item) => item.status !== "DIBATALKAN"));
+        if (!active) return;
+        const options = listRows(response).filter((item) => item.status !== "DIBATALKAN");
+        setPbjOptions(options);
+        const requestedPbjId = pbjPrefillRef.current;
+        if (requestedPbjId) {
+          const requestedPbj = options.find((item) => String(item.id) === requestedPbjId);
+          if (requestedPbj) {
+            setForm((current) => ({ ...current, permintaan_pbj_id: requestedPbjId, nama_kegiatan: requestedPbj.nama_kebutuhan ?? current.nama_kegiatan, jumlah: pbjRemainingAmount(requestedPbj).toString() }));
+          } else {
+            setError("PBJ dari halaman sebelumnya tidak ditemukan pada RO ini. Pilih PBJ yang benar atau kembali ke detail PBJ.");
+          }
+          pbjPrefillRef.current = "";
+        }
       })
       .catch((cause) => {
         if (active) setError(apiErrorMessage(cause, "Daftar PBJ pada RO belum dapat dimuat."));
       })
       .finally(() => { if (active) setPbjOptionsLoading(false); });
     return () => { active = false; };
-  }, [form.jenis, form.ro_id, open]);
+  }, [form.jenis, form.ro_id, noPbjExceptionRequested, open]);
   useEffect(() => {
     const requestId = new URLSearchParams(window.location.search).get("pengajuan_id");
     if (!requestId) return;
@@ -536,7 +563,7 @@ export default function PengajuanBelanjaPageClient() {
             (coordinatorFilter === "__all" || String(ro.unit_koordinator?.id) === coordinatorFilter) &&
             (fiscalYearFilter === "__all" || String(ro.tahun_fiscal) === fiscalYearFilter),
         )
-        .map((ro) => ({ value: String(ro.id), label: [displaySafe(ro.kode_ro, "RO"), displaySafe(ro.nama_ro, "Nama RO belum tersedia")].filter(Boolean).join(" · ") })),
+        .map((ro) => ({ value: String(ro.id), label: roDisplayName(ro) })),
     [filterRos, projectFilter, coordinatorFilter, fiscalYearFilter],
   );
   const fiscalYearOptions = useMemo(() => {
@@ -595,6 +622,15 @@ export default function PengajuanBelanjaPageClient() {
 
     const requestedRoId = params.get("ro_id") ?? "";
     if (!requestedRoId) return;
+    const requestedPbjId = params.get("pbj_id") ?? "";
+    if (!requestedPbjId) {
+      const query = new URLSearchParams({ buat: "1", ro_id: requestedRoId });
+      const projectId = params.get("proyek_id");
+      if (projectId) query.set("proyek_id", projectId);
+      window.history.replaceState(window.history.state, "", window.location.pathname);
+      window.location.assign(`/dashboard/pbj?${query.toString()}`);
+      return;
+    }
     const mappedRo = filterRos.find((row) => String(row.id) === requestedRoId);
     if (!mappedRo) {
       if (filterOptionsQuery.isLoading) return;
@@ -609,7 +645,9 @@ export default function PengajuanBelanjaPageClient() {
       return;
     }
 
-    setForm({ ...blankForm(), ro_id: requestedRoId, ...(isRetailRo ? { nama_kegiatan: String(mappedRo.retail_job_alokasi?.retail_job?.nama_pekerjaan ?? ""), jenis: "BELANJA_LANGSUNG" as const } : {}) });
+    pbjPrefillRef.current = requestedPbjId;
+    setLockedPbjContext(true);
+    setForm({ ...blankForm(), ro_id: requestedRoId, permintaan_pbj_id: requestedPbjId, ...(isRetailRo ? { nama_kegiatan: String(mappedRo.retail_job_alokasi?.retail_job?.nama_pekerjaan ?? ""), jenis: "BELANJA_LANGSUNG" as const } : {}) });
     setSelectedProjectId(projectId);
     setProjectFilter(projectId);
     setRoFilter(requestedRoId);
@@ -619,6 +657,7 @@ export default function PengajuanBelanjaPageClient() {
     params.delete("buat");
     params.delete("ro_id");
     params.delete("proyek_id");
+    params.delete("pbj_id");
     const query = params.toString();
     window.history.replaceState(window.history.state, "", `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`);
   }, [mounted, canCreate, filterOptionsQuery.isLoading, filterRos]);
@@ -627,7 +666,7 @@ export default function PengajuanBelanjaPageClient() {
   const roOptions = (selectedProjectId ? ros : retailRoRows).map((ro) => ({
     value: String(ro.id),
     label: ro.tipe_ro === "RETAIL" || ro.retail_job_alokasi
-      ? [`Retail ${displaySafe(ro.kode_ro, "RO")}`, displaySafe(ro.retail_job_alokasi?.retail_job?.nomor_job, ""), displaySafe(ro.retail_job_alokasi?.retail_job?.nama_pekerjaan, ""), displaySafe(ro.unit_koordinator?.nama_unit, ""), `pagu ${formatRupiah(ro.nilai_rencana ?? 0)}`].filter(Boolean).join(" · ")
+      ? ["RO Retail", displaySafe(ro.retail_job_alokasi?.retail_job?.nomor_job, ""), displaySafe(ro.retail_job_alokasi?.retail_job?.nama_pekerjaan, ""), displaySafe(ro.unit_koordinator?.nama_unit, ""), `pagu ${formatRupiah(ro.nilai_rencana ?? 0)}`].filter(Boolean).join(" · ")
       : [roDisplayName(ro), roAccountingReference(ro), `sisa ${formatRupiah(ro.sisa_saldo ?? ro.total_plafon)}`].filter(Boolean).join(" · "),
   }));
   const selectedProject = projects.find((project) => String(project.id) === selectedProjectId);
@@ -637,7 +676,7 @@ export default function PengajuanBelanjaPageClient() {
   const selectedPbjRemaining = selectedPbj ? pbjRemainingAmount(selectedPbj) : null;
   const selectedPbjAmountExceeded = selectedPbjRemaining !== null && BigInt(form.jumlah || "0") > selectedPbjRemaining;
   const pbjComboboxOptions = useMemo(() => [
-    { value: NO_PBJ_REFERENCE, label: "Tanpa referensi PBJ", badges: ["Belanja berjalan / belum dicatat di PBJ"] },
+    ...(form.permintaan_pbj_id === NO_PBJ_REFERENCE ? [{ value: NO_PBJ_REFERENCE, label: "Tanpa referensi PBJ", badges: ["Pengecualian untuk belanja berjalan"] }] : []),
     ...pbjOptions.map((item) => ({
       value: String(item.id),
       label: `${displaySafe(item.nomor_internal, "PBJ")} · ${displaySafe(item.nama_kebutuhan, "Kebutuhan tanpa nama")}`,
@@ -646,7 +685,7 @@ export default function PengajuanBelanjaPageClient() {
         item.nomor_spk ? `SPK ${item.nomor_spk}` : `Estimasi ${formatRupiah(item.nilai_estimasi ?? 0)} · SPK belum dicatat`,
       ],
     })),
-  ], [pbjOptions]);
+  ], [form.permintaan_pbj_id, pbjOptions]);
   const retailDetailJob = (retailDetailRequest?.retail_job ?? {}) as Row;
   const retailDetailDocuments = retailDetailRequest
     ? [
@@ -670,6 +709,9 @@ export default function PengajuanBelanjaPageClient() {
     successMessage: "Pengajuan belanja berhasil dibuat.",
     onSuccess: () => {
       setOpen(false);
+      setPanjarOnly(false);
+      setLockedPbjContext(false);
+      setNoPbjExceptionRequested(false);
       setForm(blankForm());
       setError("");
     },
@@ -1052,13 +1094,10 @@ export default function PengajuanBelanjaPageClient() {
 
   const purchaseWorkflowActions: WorkflowAction[] = [
     {
-      label: canCreate ? "Ajukan belanja" : "Lihat pengajuan",
+      label: canCreate ? "Catat kebutuhan PBJ" : "Lihat pengajuan",
       onClick: () => {
         if (!canCreate) return showPurchaseQueue();
-        setForm(blankForm());
-        setSelectedProjectId("");
-        setError("");
-        setOpen(true);
+        window.location.assign("/dashboard/pbj?buat=1");
       },
     },
     { label: "Lihat antrean Keuangan - Penguji", onClick: () => showPurchaseQueue("DIAJUKAN") },
@@ -1070,20 +1109,9 @@ export default function PengajuanBelanjaPageClient() {
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold">Pengajuan Belanja</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Pantau pengajuan belanja dan pencairan (SLIP Keuangan) proyek maupun layanan retail. Referensi PBJ/PPB/SPK tampil bila ditautkan.</p>
+          <p className="mt-1 text-sm text-muted-foreground">Pantau SLIP pencairan yang sudah diajukan. Untuk belanja baru, catat kebutuhan di PBJ terlebih dahulu lalu buat SLIP dari detail PBJ agar referensinya tersambung.</p>
         </div>
-        {canCreate && (
-          <Button
-            onClick={() => {
-              setForm(blankForm());
-              setSelectedProjectId("");
-              setError("");
-              setOpen(true);
-            }}
-          >
-            <Plus size={18} /> Ajukan Pencairan
-          </Button>
-        )}
+        {canCreate && <div className="flex flex-wrap gap-2"><Button render={<Link href="/dashboard/pbj?buat=1" />}><Plus size={18} /> Catat kebutuhan PBJ</Button><Button variant="outline" onClick={() => { setPanjarOnly(true); setLockedPbjContext(false); setNoPbjExceptionRequested(false); setForm({ ...blankForm(), jenis: "PANJAR_PERJALANAN" }); setSelectedProjectId(""); setError(""); setOpen(true); }}>Ajukan panjar perjalanan</Button><Button variant="ghost" size="sm" onClick={() => { setPanjarOnly(false); setLockedPbjContext(false); setNoPbjExceptionRequested(true); setForm({ ...blankForm(), permintaan_pbj_id: NO_PBJ_REFERENCE }); setSelectedProjectId(""); setError(""); setOpen(true); }}>SLIP untuk belanja yang sudah berjalan</Button></div>}
       </header>
       <WorkflowDiagram
         title="Alur Pengajuan Belanja / Pencairan"
@@ -1212,7 +1240,7 @@ export default function PengajuanBelanjaPageClient() {
                             {displaySafe(row.ro.proyek?.no_kontrak, "Kontrak belum tercatat")} · {displaySafe(row.ro.proyek?.nama_proyek, "Proyek")}
                           </span>
                           <span className="mt-0.5 block text-xs text-muted-foreground">
-                            {displaySafe(row.ro.kode_ro, "RO")} · {displaySafe(row.ro.nama_ro, "Nama RO belum tersedia")} · {displaySafe(row.ro.unit_koordinator?.nama_unit)}
+                            {displaySafe(row.ro.nama_ro, "Nama RO belum tersedia")} · {displaySafe(row.ro.unit_koordinator?.nama_unit)}
                             {row.permintaan_pbj?.nomor_internal ? <span className="mt-0.5 block text-xs text-primary">PBJ {displaySafe(row.permintaan_pbj.nomor_internal, "Nomor belum tersedia")} · {displaySafe(row.permintaan_pbj.nama_kebutuhan, "Kebutuhan tanpa nama")}</span> : null}
                           </span>
                         </div>
@@ -1421,14 +1449,14 @@ export default function PengajuanBelanjaPageClient() {
       </Modal>
       <Modal
         open={open}
-        onClose={() => setOpen(false)}
+        onClose={() => { setOpen(false); setPanjarOnly(false); setLockedPbjContext(false); setNoPbjExceptionRequested(false); }}
         title="Ajukan Pencairan / Belanja"
         description="SLIP mencatat permintaan pencairan. Pengajuan akan mengikuti pemeriksaan dan pembayaran Keuangan."
         size="lg"
         bodyClassName="space-y-4"
         footer={
           <>
-            <Button variant="outline" onClick={() => setOpen(false)}>
+            <Button variant="outline" onClick={() => { setOpen(false); setPanjarOnly(false); setLockedPbjContext(false); setNoPbjExceptionRequested(false); }}>
               Batal
             </Button>
             <Button disabled={createMutation.isPending || Boolean(selectedPbjRemaining !== null && selectedPbjRemaining <= 0n) || selectedPbjAmountExceeded} onClick={submit}>
@@ -1439,8 +1467,8 @@ export default function PengajuanBelanjaPageClient() {
       >
         <div className="space-y-4">
           <div className="rounded-lg border border-sky-200 bg-sky-50/70 px-4 py-3 text-sm">
-            <p className="font-semibold text-sky-950">PBJ dan SLIP punya fungsi berbeda</p>
-            <p className="mt-1 leading-relaxed text-sky-900">PBJ mencatat kebutuhan dan proses pengadaan. SLIP mengajukan pencairan uang. Untuk kebutuhan baru, catat PBJ lebih dulu; buat SLIP saat pencairan diperlukan. Pengeluaran yang sudah berjalan tetap dapat diajukan tanpa referensi PBJ.</p>
+            <p className="font-semibold text-sky-950">PBJ mencatat kebutuhan, SLIP mencatat pencairan</p>
+            <p className="mt-1 leading-relaxed text-sky-900">Belanja baru dimulai dari PBJ. Saat pembayaran perlu diajukan, buka detail PBJ lalu pilih Buat SLIP. Form ini tetap menyediakan panjar perjalanan dan pengecualian untuk pengeluaran yang memang sudah berjalan.</p>
           </div>
 
           <section className="space-y-3 rounded-xl border bg-card p-4">
@@ -1448,7 +1476,7 @@ export default function PengajuanBelanjaPageClient() {
               <h3 className="text-sm font-semibold">1. Pilih jenis pengajuan</h3>
               <p className="mt-1 text-xs text-muted-foreground">Belanja langsung dipakai untuk pembayaran kebutuhan. Panjar perjalanan tetap memiliki pertanggungjawaban tersendiri.</p>
             </div>
-            <div className="grid gap-2 sm:grid-cols-2">
+            {panjarOnly ? <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-3 text-sm"><p className="font-semibold text-amber-950">Panjar perjalanan</p><p className="mt-1 text-xs leading-relaxed text-amber-900">Panjar dicatat dan dipertanggungjawabkan terpisah. Untuk belanja barang/jasa, kembali ke PBJ lalu buat SLIP dari detail kebutuhan.</p></div> : lockedPbjContext ? <div className="rounded-lg border border-violet-200 bg-violet-50/70 px-3 py-3 text-sm"><p className="font-semibold text-violet-950">Belanja langsung dari PBJ</p><p className="mt-1 text-xs leading-relaxed text-violet-900">RO dan kebutuhan PBJ sudah tertaut. Periksa rincian dan jumlah pencairan di bawah.</p></div> : noPbjExceptionRequested ? <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-3 text-sm"><p className="font-semibold text-amber-950">Pengecualian: belanja sudah berjalan</p><p className="mt-1 text-xs leading-relaxed text-amber-900">Gunakan hanya jika transaksi sudah berjalan tanpa PBJ. Pilih sumber anggaran dan jelaskan alasannya di keterangan.</p></div> : <div className="grid gap-2 sm:grid-cols-2">
               {([
                 { value: "BELANJA_LANGSUNG", title: "Belanja langsung", description: "Pengajuan pencairan untuk kebutuhan barang/jasa." },
                 { value: "PANJAR_PERJALANAN", title: "Panjar perjalanan", description: "Dana perjalanan yang nanti dipertanggungjawabkan." },
@@ -1458,7 +1486,7 @@ export default function PengajuanBelanjaPageClient() {
                   <span className={`mt-1 block text-xs leading-relaxed ${form.jenis === option.value ? "text-slate-200" : "text-muted-foreground"}`}>{option.description}</span>
                 </button>
               ))}
-            </div>
+            </div>}
           </section>
 
           <section className="space-y-3 rounded-xl border bg-card p-4">
@@ -1466,23 +1494,23 @@ export default function PengajuanBelanjaPageClient() {
               <h3 className="text-sm font-semibold">2. Pilih sumber anggaran</h3>
               <p className="mt-1 text-xs text-muted-foreground">Untuk proyek pilih proyek dan RO. Untuk Retail, pilih RO dari Job yang sudah disetujui.</p>
             </div>
-            <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+            {lockedPbjContext ? <p className="rounded-lg border border-sky-200 bg-sky-50/60 px-3 py-2 text-xs text-sky-900">Sumber proyek dan RO dikunci sesuai PBJ yang dipilih. {selectedPbj ? `${selectedPbj.nomor_internal} · ${selectedPbj.nama_kebutuhan}` : pbjOptionsLoading ? "Memuat referensi PBJ…" : "Memuat sumber anggaran…"}</p> : <div className="grid min-w-0 gap-3 sm:grid-cols-2">
               <label className="grid min-w-0 gap-1 text-sm">Proyek <span className="text-xs font-normal text-muted-foreground">(tidak diperlukan untuk RO Retail)</span>
-                <FilterCombobox options={projectOptions} value={selectedProjectId} onValueChange={(value) => { setSelectedProjectId(value === "__all" ? "" : value); field("ro_id", ""); field("permintaan_pbj_id", ""); field("jumlah", ""); }} label="Cari nama atau nomor kontrak proyek" />
+                <FilterCombobox options={projectOptions} value={selectedProjectId} onValueChange={(value) => { setSelectedProjectId(value === "__all" ? "" : value); field("ro_id", ""); field("permintaan_pbj_id", noPbjExceptionRequested ? NO_PBJ_REFERENCE : ""); field("jumlah", ""); }} label="Cari nama atau nomor kontrak proyek" />
               </label>
               <label className="grid min-w-0 gap-1 text-sm">RO *
                 <FilterCombobox options={roOptions} value={form.ro_id} onValueChange={(value) => {
                   const source = [...ros, ...retailRoRows].find((ro) => String(ro.id) === value);
                   if (source?.tipe_ro === "RETAIL" || source?.retail_job_alokasi) setSelectedProjectId("");
-                  field("ro_id", value); field("permintaan_pbj_id", ""); field("jumlah", "");
+                  field("ro_id", value); field("permintaan_pbj_id", noPbjExceptionRequested ? NO_PBJ_REFERENCE : ""); field("jumlah", "");
                   if (source?.tipe_ro === "RETAIL" || source?.retail_job_alokasi) setForm((current) => ({ ...current, jenis: "BELANJA_LANGSUNG", nama_kegiatan: current.nama_kegiatan || String(source.retail_job_alokasi?.retail_job?.nama_pekerjaan ?? "") }));
                 }} label={selectedProjectId ? "Cari RO, Job, atau MAK" : "Pilih RO Retail dari Job yang sudah disetujui"} />
               </label>
-            </div>
+            </div>}
             {projectsQuery.isLoading && <p className="text-xs text-muted-foreground">Memuat daftar proyek…</p>}
             {projectsQuery.isError && <EmptyData className="min-h-0 border-0 p-3 [&_.empty-pyramid]:hidden" label="Daftar proyek belum dapat dimuat." action={<Button type="button" variant="outline" size="sm" onClick={() => void projectsQuery.refetch()}>Coba lagi</Button>} />}
             {selectedProject && <div className="rounded-lg border bg-muted/20 px-3 py-2"><p className="text-xs font-medium text-muted-foreground">Proyek terpilih</p><p className="mt-0.5 text-sm font-semibold">{selectedProject.no_kontrak} · {selectedProject.nama_proyek}</p><p className="text-xs text-muted-foreground">Tahun fiskal {selectedProject.tahun_fiscal ?? "—"}</p></div>}
-            {selectedRo && (selectedProjectId || selectedRetailRo) && <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 px-3 py-2"><p className="text-xs font-medium text-emerald-800">{selectedRetailRo ? "RO Retail terpilih" : "RO terpilih"} · {String(selectedRo.nama_ro ?? selectedRo.kode_ro ?? "RO")}</p><p className="mt-0.5 text-xs text-emerald-900">{selectedRetailRo ? [selectedRo.retail_job_alokasi?.retail_job?.nomor_job, selectedRo.retail_job_alokasi?.retail_job?.nama_pekerjaan, selectedRo.unit_koordinator?.nama_unit, `Pagu ${formatRupiah(selectedRo.nilai_rencana ?? 0)}`].filter(Boolean).join(" · ") : [roAccountingReference(selectedRo), `Sisa saldo ${formatRupiah(selectedRo.sisa_saldo ?? selectedRo.total_plafon)}`].filter(Boolean).join(" · ")}</p></div>}
+            {selectedRo && (selectedProjectId || selectedRetailRo) && <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 px-3 py-2"><p className="text-xs font-medium text-emerald-800">{selectedRetailRo ? "RO Retail terpilih" : "RO terpilih"} · {roDisplayName(selectedRo)}</p><p className="mt-0.5 text-xs text-emerald-900">{selectedRetailRo ? [selectedRo.retail_job_alokasi?.retail_job?.nomor_job, selectedRo.retail_job_alokasi?.retail_job?.nama_pekerjaan, selectedRo.unit_koordinator?.nama_unit, `Pagu ${formatRupiah(selectedRo.nilai_rencana ?? 0)}`].filter(Boolean).join(" · ") : [roAccountingReference(selectedRo), `Sisa saldo ${formatRupiah(selectedRo.sisa_saldo ?? selectedRo.total_plafon)}`].filter(Boolean).join(" · ")}</p></div>}
             {rosQuery.isLoading && <p className="text-xs text-muted-foreground">Memuat daftar RO…</p>}
             {rosQuery.isError && <EmptyData className="min-h-0 border-0 p-3 [&_.empty-pyramid]:hidden" label="Daftar RO belum dapat dimuat." action={<Button type="button" variant="outline" size="sm" onClick={() => void rosQuery.refetch()}>Coba lagi</Button>} />}
             {selectedProjectId && !rosQuery.isLoading && !rosQuery.isError && !ros.length && <p className="text-xs text-amber-700">Belum ada RO pada proyek ini.</p>}
@@ -1492,9 +1520,9 @@ export default function PengajuanBelanjaPageClient() {
           {form.jenis === "BELANJA_LANGSUNG" && form.ro_id && <section className="space-y-3 rounded-xl border border-violet-200 bg-violet-50/30 p-4">
             <div>
               <h3 className="text-sm font-semibold">3. Referensi PBJ</h3>
-              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">Pilih PBJ yang sudah dicatat pada RO ini agar kebutuhan dan pencairan terlacak. Jika pengeluaran memang berjalan tanpa proses PBJ, pilih “Tanpa referensi PBJ” secara eksplisit; pencairan tetap mengikuti approval SLIP.</p>
+              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{noPbjExceptionRequested ? "Pengeluaran lama ini dicatat tanpa tautan PBJ. Pastikan alasan pengecualian diisi pada keterangan." : "Pilih PBJ pada RO ini. Untuk belanja baru, catat PBJ terlebih dahulu; gunakan pengecualian hanya untuk pengeluaran yang sudah berjalan tanpa proses PBJ."}</p>
             </div>
-            <FilterCombobox
+            {noPbjExceptionRequested ? <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs leading-relaxed text-amber-950">Pengecualian tanpa PBJ aktif. SLIP tetap memakai RO yang dipilih, dan keterangan wajib menjelaskan mengapa pengeluaran sudah berjalan tanpa PBJ.</p> : !lockedPbjContext && <FilterCombobox
               options={pbjComboboxOptions}
               value={form.permintaan_pbj_id}
               onValueChange={(value) => {
@@ -1512,8 +1540,9 @@ export default function PengajuanBelanjaPageClient() {
                 }));
               }}
               label={pbjOptionsLoading ? "Memuat PBJ pada RO…" : "Pilih referensi PBJ"}
-            />
-            {selectedPbj ? <div className="rounded-lg border border-violet-200 bg-white px-3 py-2.5"><p className="text-xs font-medium text-violet-800">PBJ tertaut</p><p className="mt-0.5 text-sm font-semibold">{selectedPbj.nomor_internal} · {selectedPbj.nama_kebutuhan}</p><p className="mt-0.5 text-xs text-muted-foreground">{pbjStatusLabels[String(selectedPbj.status)] ?? selectedPbj.status ?? "Status belum dicatat"}{selectedPbj.nomor_spk ? ` · SPK ${selectedPbj.nomor_spk}` : " · SPK belum dicatat"}</p><p className="mt-1 text-xs text-muted-foreground">Nilai acuan {selectedPbj.nilai_spk != null ? "SPK" : "estimasi"}: {formatRupiah(selectedPbj.nilai_spk ?? selectedPbj.nilai_estimasi ?? 0)}</p><p className="mt-1 text-xs font-medium text-violet-900">Sisa nilai PBJ untuk diajukan: {formatRupiah(selectedPbjRemaining)}</p><p className="mt-1 text-xs text-muted-foreground">Jumlah terisi otomatis dari sisa nilai PBJ. Nilai boleh dikurangi untuk pencairan bertahap; total pengajuan tidak boleh melebihi nilai acuan.</p></div> : form.permintaan_pbj_id === NO_PBJ_REFERENCE ? <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-900">Tanpa referensi PBJ dipilih. Gunakan hanya untuk pengeluaran berjalan atau kebutuhan yang memang tidak melalui proses PBJ.</p> : !pbjOptionsLoading && pbjOptions.length === 0 ? <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs leading-relaxed text-muted-foreground">Belum ada PBJ pada RO ini. Jika kebutuhan baru, catat PBJ terlebih dahulu. Pilihan tanpa referensi tetap tersedia untuk pengeluaran berjalan.</p> : null}
+            />}
+            {!noPbjExceptionRequested && !lockedPbjContext && form.permintaan_pbj_id !== NO_PBJ_REFERENCE && <Button type="button" variant="link" size="sm" className="h-auto w-fit px-0 text-amber-800" onClick={() => setForm((current) => ({ ...current, permintaan_pbj_id: NO_PBJ_REFERENCE, jumlah: "" }))}>Pengeluaran sudah berjalan tanpa PBJ</Button>}
+            {selectedPbj ? <div className="rounded-lg border border-violet-200 bg-white px-3 py-2.5"><p className="text-xs font-medium text-violet-800">PBJ tertaut</p><p className="mt-0.5 text-sm font-semibold">{selectedPbj.nomor_internal} · {selectedPbj.nama_kebutuhan}</p><p className="mt-0.5 text-xs text-muted-foreground">{pbjStatusLabels[String(selectedPbj.status)] ?? selectedPbj.status ?? "Status belum dicatat"}{selectedPbj.nomor_spk ? ` · SPK ${selectedPbj.nomor_spk}` : " · SPK belum dicatat"}</p><p className="mt-1 text-xs text-muted-foreground">Nilai acuan {selectedPbj.nilai_spk != null ? "SPK" : "estimasi"}: {formatRupiah(selectedPbj.nilai_spk ?? selectedPbj.nilai_estimasi ?? 0)}</p><p className="mt-1 text-xs font-medium text-violet-900">Sisa nilai PBJ untuk diajukan: {formatRupiah(selectedPbjRemaining)}</p><p className="mt-1 text-xs text-muted-foreground">Jumlah terisi otomatis dari sisa nilai PBJ. Nilai boleh dikurangi untuk pencairan bertahap; total pengajuan tidak boleh melebihi nilai acuan.</p></div> : form.permintaan_pbj_id === NO_PBJ_REFERENCE ? <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-900">Pengecualian tanpa PBJ dipilih. Isi keterangan tentang alasan pengeluaran ini sudah berjalan dan tidak melalui proses PBJ.</p> : !lockedPbjContext && !pbjOptionsLoading && pbjOptions.length === 0 ? <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs leading-relaxed text-muted-foreground">Belum ada PBJ pada RO ini. Untuk kebutuhan baru, tutup form dan catat PBJ terlebih dahulu.</p> : null}
           </section>}
 
           <section className="space-y-3 rounded-xl border bg-card p-4">

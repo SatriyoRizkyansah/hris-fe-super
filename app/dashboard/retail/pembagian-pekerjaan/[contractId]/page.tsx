@@ -1,5 +1,5 @@
-import { redirect } from "next/navigation";
+import RetailContractWorkDetailPage from "./RetailContractWorkDetailPage";
 
 export default function Page({ params }: { params: { contractId: string } }) {
-  redirect(`/dashboard/proyek/jobs/retail/${encodeURIComponent(params.contractId)}`);
+  return <RetailContractWorkDetailPage contractId={params.contractId} />;
 }

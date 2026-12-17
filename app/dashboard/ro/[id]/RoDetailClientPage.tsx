@@ -248,10 +248,11 @@ export default function RoDetailClientPage({ id }: { id: string }) {
       setReceiptUploading(false);
     }
   }
-  function openSlipForm() {
-    if (!ro?.id_proyek || !ro.id) return;
-    const query = new URLSearchParams({ buat: "1", proyek_id: String(ro.id_proyek), ro_id: String(ro.id) });
-    router.push(`/dashboard/pengajuan-belanja?${query.toString()}`);
+  function openPbjForm() {
+    if (!ro?.id) return;
+    const query = new URLSearchParams({ buat: "1", ro_id: String(ro.id) });
+    if (ro.id_proyek) query.set("proyek_id", String(ro.id_proyek));
+    router.push(`/dashboard/pbj?${query.toString()}`);
   }
   async function uploadRab() {
     if (!rabFile) {
@@ -416,9 +417,9 @@ export default function RoDetailClientPage({ id }: { id: string }) {
       <section className="overflow-hidden rounded-2xl border border-border bg-background shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/40 px-4 py-3">
           <p className="text-sm font-medium">Arus Kas & Pengajuan ({cashAndRequestRows.length})</p>
-          {canCreateRequest && ro.id_proyek && (
-            <Button size="sm" onClick={openSlipForm}>
-              <Plus size={16} /> Ajukan SLIP
+          {canCreateRequest && ro.id && (
+            <Button size="sm" onClick={openPbjForm}>
+              <Plus size={16} /> Catat kebutuhan PBJ
             </Button>
           )}
         </div>

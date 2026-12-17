@@ -128,7 +128,7 @@ export function PurchaseRequestDetailModals(props: Props) {
                       ]
                     : []),
                   ["Proyek", `${displaySafe(detailRequest.ro?.proyek?.no_kontrak, "Kontrak belum tercatat")} · ${displaySafe(detailRequest.ro?.proyek?.nama_proyek, "Nama proyek belum tersedia")}`],
-                  ["RO", `${displaySafe(detailRequest.ro?.kode_ro, "RO")} · ${displaySafe(detailRequest.ro?.nama_ro, "Nama RO belum tersedia")}`],
+                  ["RO", displaySafe(detailRequest.ro?.nama_ro, "Nama RO belum tersedia")],
                   ["Koordinator", displaySafe(detailRequest.ro?.unit_koordinator?.nama_unit)],
                   ["MAK", `${displaySafe(detailRequest.ro?.mak?.kode_mak, "MAK belum terhubung")} · ${displaySafe(detailRequest.ro?.mak?.nama_mak, "Nama MAK belum tersedia")}`],
                   // Panjar perjalanan tidak memakai nomor kuitansi.

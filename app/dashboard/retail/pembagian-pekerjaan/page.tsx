@@ -1,5 +1,5 @@
-import { redirect } from "next/navigation";
+import RetailContractWorkPage from "./RetailContractWorkPage";
 
 export default function Page() {
-  redirect("/dashboard/proyek/jobs?sumber=RETAIL");
+  return <RetailContractWorkPage />;
 }

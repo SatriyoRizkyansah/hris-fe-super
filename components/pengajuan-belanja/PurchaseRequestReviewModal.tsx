@@ -332,7 +332,7 @@ export function PurchaseRequestReviewModal({
                               <tr key={String(ro.id)} className={`border-t ${isCurrent ? "bg-amber-50/70" : ""}`}>
                                 <td className="p-2.5">
                                   <span className="font-semibold">
-                                    {displaySafe(ro.kode_ro, "RO")} · {displaySafe(ro.nama_ro, "Nama RO belum tersedia")}
+                                    {displaySafe(ro.nama_ro, "Nama RO belum tersedia")}
                                   </span>
                                   <span className="mt-0.5 block text-muted-foreground">
                                     {displaySafe(ro.nama_unit_koordinator, "Unit tidak diketahui")}
