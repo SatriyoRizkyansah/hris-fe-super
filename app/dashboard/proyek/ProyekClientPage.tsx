@@ -7,14 +7,12 @@ import { Check, Eye, LoaderCircle, Plus, Trash2, FilePenLine, Upload } from "luc
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Modal } from "@/components/modal/Modal";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { DataTable } from "@/components/table/DataTable";
 import { EmptyData } from "@/components/loading/EmptyData";
 import { ProjectFinalReportButton } from "@/components/proyek/ProjectFinalReportButton";
 import { ProjectApplicationModal } from "@/components/proyek/ProjectApplicationModal";
 import { RetailOrderIntakeModal } from "@/components/retail/RetailOrderIntakeModal";
-import { RetailRoValidationDecisionModal, type RoValidationDecision, type RoValidationTarget } from "@/components/retail/RetailRoValidationDecisionModal";
 import { ProjectWorkflowDiagram, type ProjectWorkflowAction } from "@/components/proyek/ProjectWorkflowDiagram";
 import { browserApi } from "@/lib/api/browser-client";
 import { apiData, setBrowserToken } from "@/lib/api/hooks";
@@ -168,14 +166,6 @@ export default function ProyekClientPage() {
   const initialSourceFilterHandled = useRef(false);
   const [localDrafts, setLocalDrafts] = useState<ProjectLocalDraft[]>([]);
   const [editingDraftId, setEditingDraftId] = useState<string | null>(null);
-  const [validationProject, setValidationProject] = useState<ProyekItemDto | null>(null);
-  const [validationApproved, setValidationApproved] = useState(true);
-  const [validationRevision, setValidationRevision] = useState(false);
-  const [validationNote, setValidationNote] = useState("");
-  const [validationError, setValidationError] = useState("");
-  const [retailValidationTarget, setRetailValidationTarget] = useState<RoValidationTarget | null>(null);
-  const [retailValidationSaving, setRetailValidationSaving] = useState(false);
-  const [retailValidationError, setRetailValidationError] = useState("");
 
   async function reserveJobNumber(jobKey: string) {
     if (jobNumberRequests.current.has(jobKey)) return;
@@ -355,24 +345,6 @@ export default function ProyekClientPage() {
   const projectUnitIds = [...new Set([unitPengusulId, ...unitKolaborasiIds].filter(Boolean))];
   const projectUnitComboboxOptions = unitComboboxOptions.filter((option) => projectUnitIds.includes(option.value));
   const availableCollaboratorOptions = unitComboboxOptions.filter((option) => option.value !== unitPengusulId && !unitKolaborasiIds.includes(option.value));
-
-  const validation = use_mutation({
-    tag: "masterProyek",
-    method: "workflow",
-    mutationFn: async ({ projectId, stage, approved, revision, note }: { projectId: string; stage: "layanan" | "umum" | "pimpinan"; approved: boolean; revision: boolean; note?: string }) => {
-      setBrowserToken();
-      return requestHrisApi(`/api/proyek/${projectId}/validasi-${stage}`, {
-        method: "POST",
-        body: JSON.stringify({ disetujui: approved, minta_revisi: revision, catatan: note }),
-      });
-    },
-    successMessage: (_response, variables) => {
-      const stageLabel = variables.stage === "layanan" ? "Verifikator RO Teknis" : variables.stage === "umum" ? "Bagian Umum" : "Pimpinan";
-      if (variables.revision) return `Permintaan revisi proyek berhasil dikirim ke ${stageLabel}.`;
-      return variables.approved ? `Proyek berhasil disetujui pada tahap ${stageLabel}.` : `Pengajuan proyek berhasil ditolak pada tahap ${stageLabel}.`;
-    },
-    invalidateKeys: [["api", "masterProyek"]],
-  });
 
   function showProjectQueue(status: string) {
     setSearch("");
@@ -621,47 +593,6 @@ export default function ProyekClientPage() {
     setTerms((rows) => [...rows, blankTermin()]);
   }
 
-  async function submitValidation() {
-    if (!validationProject) return;
-    if ((!validationApproved || validationRevision) && !validationNote.trim()) {
-      setValidationError("Catatan wajib diisi saat menolak atau meminta revisi.");
-      return;
-    }
-    const validationStatus = String(validationProject.status_proyek);
-    const stage = validationStatus === "MENUNGGU_VALIDASI_LAYANAN" ? "layanan" : validationStatus === "MENUNGGU_VALIDASI_UMUM" ? "umum" : "pimpinan";
-    setValidationError("");
-    try {
-      await validation.mutateAsync({ projectId: validationProject.id, stage, approved: validationApproved, revision: validationRevision, note: validationNote.trim() || undefined });
-      setValidationProject(null);
-    } catch (error) {
-      setValidationError(apiErrorMessage(error, "Validasi proyek gagal."));
-    }
-  }
-
-  async function submitRetailRoValidation(decision: RoValidationDecision, note: string) {
-    if (!retailValidationTarget || retailValidationSaving) return;
-    const stagePath = retailValidationTarget.status === "MENUNGGU_VALIDASI_LAYANAN" ? "validasi-layanan"
-      : retailValidationTarget.status === "MENUNGGU_VALIDASI_UMUM" ? "validasi-umum"
-      : retailValidationTarget.status === "MENUNGGU_VALIDASI_PIMPINAN" ? "validasi-pimpinan" : "";
-    if (!stagePath) return;
-    setRetailValidationSaving(true);
-    setRetailValidationError("");
-    try {
-      setBrowserToken();
-      await requestHrisApi(`/api/retail/jobs/${encodeURIComponent(String(retailValidationTarget.id))}/rencana-ro/${stagePath}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ disetujui: decision === "SETUJUI", minta_revisi: decision === "REVISI", catatan: note || undefined }),
-      });
-      setRetailValidationTarget(null);
-      await retailOrdersQuery.refetch();
-    } catch (error) {
-      setRetailValidationError(apiErrorMessage(error, "Validasi RO Retail belum berhasil disimpan."));
-    } finally {
-      setRetailValidationSaving(false);
-    }
-  }
-
   async function submit() {
     if (!valid || create.isPending) {
       setFormError(
@@ -832,7 +763,7 @@ export default function ProyekClientPage() {
                           || (isPimpinanValidator && retailStatus === "MENUNGGU_VALIDASI_PIMPINAN");
                         return (
                           <div className="flex justify-end gap-1">
-                            {canValidateRetail ? <Button size="sm" variant="outline" onClick={() => { setRetailValidationTarget({ id: row.id, name: row.nama, reference: row.nomor_order || row.nomor_job, status: retailStatus }); setRetailValidationError(""); }}> <Check size={15} /> Validasi</Button> : null}
+                            {canValidateRetail ? <Button size="sm" variant="outline" render={<Link href="/dashboard/proyek/validasi-ro?sumber=RETAIL" />}><Check size={15} /> Validasi paket</Button> : null}
                             <Button size="sm" variant="outline" render={<Link href={`/dashboard/proyek/${encodeURIComponent(row.id)}`} />}>Detail Proyek &amp; RO</Button>
                           </div>
                         );
@@ -847,7 +778,7 @@ export default function ProyekClientPage() {
                         <div className="flex justify-end gap-1">
                           {canUploadMinutes && <Button size="sm" variant="outline" render={<Link href={`/dashboard/proyek/${project.id}`} />}><Upload size={15} /> Notulen</Button>}
                           {(canValidateLayanan || canValidateUmum || canValidatePimpinan) && (
-                            <Button size="sm" variant="outline" onClick={() => { setValidationProject(project); setValidationApproved(true); setValidationRevision(false); setValidationNote(""); setValidationError(""); }}><Check size={15} /> Validasi</Button>
+                            <Button size="sm" variant="outline" render={<Link href="/dashboard/proyek/validasi-ro?sumber=PROYEK" />}><Check size={15} /> Validasi paket</Button>
                           )}
                           {!("pilt,pilt_cs,pilt_manager_operasional".split(",").includes(activeRole)) && <>
                             <ProjectFinalReportButton compact project={project} />
@@ -888,118 +819,6 @@ export default function ProyekClientPage() {
         onOpenChange={setRetailIntakeOpen}
         onCreated={() => { void Promise.all([list.refetch(), retailOrdersQuery.refetch()]); }}
       />
-      <RetailRoValidationDecisionModal
-        open={Boolean(retailValidationTarget)}
-        onClose={() => { if (!retailValidationSaving) setRetailValidationTarget(null); }}
-        target={retailValidationTarget}
-        saving={retailValidationSaving}
-        error={retailValidationError}
-        onSubmit={(decision, note) => void submitRetailRoValidation(decision, note)}
-      />
-      <Modal
-        open={Boolean(validationProject)}
-        onClose={() => {
-          if (!validation.isPending) setValidationProject(null);
-        }}
-        title={
-          String(validationProject?.status_proyek) === "MENUNGGU_VALIDASI_LAYANAN"
-            ? "Verifikasi RO Teknis"
-            : String(validationProject?.status_proyek) === "MENUNGGU_VALIDASI_UMUM"
-              ? "Validasi Bagian Umum"
-              : "Validasi Pengajuan Proyek"
-        }
-        size="sm"
-        bodyClassName="space-y-4"
-        footer={
-          <>
-            <Button variant="outline" disabled={validation.isPending} onClick={() => setValidationProject(null)}>
-              Batal
-            </Button>
-            <Button disabled={validation.isPending || ((!validationApproved || validationRevision) && !validationNote.trim())} variant={validationApproved ? "default" : "destructive"} onClick={submitValidation}>
-              {validation.isPending && <LoaderCircle className="animate-spin" size={16} />}
-              {validationApproved ? "Setujui dan Lanjutkan" : validationRevision ? "Minta Revisi" : "Tolak Pengajuan"}
-            </Button>
-          </>
-        }
-      >
-        <div className="space-y-3">
-          <div className="rounded-lg bg-muted/40 p-3 text-sm">
-            <p className="font-medium">{validationProject?.nama_proyek}</p>
-            <p className="text-muted-foreground">
-              {String(validationProject?.no_kontrak ?? "")} · {humanizeStatus(validationProject?.status_proyek)}
-            </p>
-          </div>
-          <fieldset className="grid gap-2">
-            <legend className="mb-1 text-sm font-medium">Keputusan validasi</legend>
-            <label className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 ${validationApproved && !validationRevision ? "border-primary bg-primary/5" : ""}`}>
-              <input
-                type="radio"
-                name="project-validation-decision"
-                checked={validationApproved}
-                onChange={() => {
-                  setValidationApproved(true);
-                  setValidationRevision(false);
-                  setValidationError("");
-                }}
-                className="mt-1 accent-primary"
-              />
-              <span>
-                <span className="block text-sm font-medium">Setujui</span>
-                <span className="block text-xs text-muted-foreground">Lanjutkan pengajuan ke proses berikutnya.</span>
-              </span>
-            </label>
-            <label className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 ${validationRevision ? "border-amber-400 bg-amber-50" : ""}`}>
-              <input
-                type="radio"
-                name="project-validation-decision"
-                checked={validationRevision}
-                onChange={() => {
-                  setValidationApproved(false);
-                  setValidationRevision(true);
-                  setValidationError("");
-                }}
-                className="mt-1 accent-amber-600"
-              />
-              <span>
-                <span className="block text-sm font-medium">Minta revisi</span>
-                <span className="block text-xs text-muted-foreground">Kembalikan kepada pemilik untuk diperbaiki; riwayat versi tetap tersimpan.</span>
-              </span>
-            </label>
-            <label className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 ${!validationApproved && !validationRevision ? "border-destructive bg-destructive/5" : ""}`}>
-              <input
-                type="radio"
-                name="project-validation-decision"
-                checked={!validationApproved && !validationRevision}
-                onChange={() => {
-                  setValidationApproved(false);
-                  setValidationRevision(false);
-                  setValidationError("");
-                }}
-                className="mt-1 accent-destructive"
-              />
-              <span>
-                <span className="block text-sm font-medium">Tolak</span>
-                <span className="block text-xs text-muted-foreground">Pengajuan dikembalikan dengan catatan.</span>
-              </span>
-            </label>
-          </fieldset>
-          <label className="grid gap-1.5 text-sm font-medium">
-            Catatan {(!validationApproved || validationRevision) && <span className="text-destructive">(wajib)</span>}
-            <textarea
-              value={validationNote}
-              onChange={(event) => setValidationNote(event.target.value)}
-              rows={3}
-              placeholder={validationApproved ? "Catatan tambahan (opsional)" : validationRevision ? "Tuliskan bagian yang perlu diperbaiki" : "Tuliskan alasan penolakan"}
-              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
-            />
-          </label>
-          {validationError && (
-            <Alert variant="destructive">
-              <AlertDescription>{validationError}</AlertDescription>
-            </Alert>
-          )}
-        </div>
-      </Modal>
       <ProjectApplicationModal
         open={open}
         closeModal={closeApplicationModal}

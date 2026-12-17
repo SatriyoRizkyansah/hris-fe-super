@@ -136,7 +136,7 @@ export default function ProyekRoValidationPage() {
     },
     {
       key: "allocation",
-      header: "JOB, DPM, DAN RO",
+      header: "PEMBAGIAN JOB / RO",
       className: "min-w-[12rem]",
       render: (row: Row) => <div><p className="font-medium">{row.jumlah_job} Job Â· {row.jumlah_dpm} DPM</p><p className="mt-1 text-xs text-muted-foreground">{row.jumlah_ro} RO direncanakan</p><p className="mt-1 text-xs font-medium tabular-nums">Pagu RO {formatRupiah(row.total_pagu_ro)}</p></div>,
     },
@@ -156,7 +156,7 @@ export default function ProyekRoValidationPage() {
       key: "actions",
       header: "AKSI",
       className: "min-w-[12rem] text-right",
-      render: (row: Row) => <div className="flex justify-end gap-2"><Button size="sm" variant="outline" onClick={() => setDetail(row)}><Eye size={14} /> Detail</Button><Button size="sm" onClick={() => { setValidationTarget(row); setError(""); }}><ClipboardCheck size={14} /> Validasi</Button></div>,
+      render: (row: Row) => <div className="flex justify-end gap-2"><Button size="sm" variant="outline" onClick={() => setDetail(row)}><Eye size={14} /> Detail</Button><Button size="sm" onClick={() => { setValidationTarget(row); setError(""); }}><ClipboardCheck size={14} /> Validasi paket</Button></div>,
     },
   ];
 
@@ -166,12 +166,12 @@ export default function ProyekRoValidationPage() {
         <div className="max-w-3xl">
           <div className="flex items-center gap-2 text-sm font-semibold text-sky-800"><ShieldCheck size={17} /> Operasional Â· Proyek &amp; RO</div>
           <h1 className="mt-2 text-2xl font-semibold tracking-tight">Validasi rencana RO</h1>
-          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Antrean gabungan Proyek dan Retail. Periksa alokasi Job, DPM, MAK, dan pagu RO; tahap yang menunggu selalu ditampilkan sesuai role Anda.</p>
+          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Satu baris mewakili satu proyek atau satu order KJL. Validasi Retail mencakup seluruh split Job dan RO/MAK pada order tersebut, bukan per RO.</p>
         </div>
         <Button type="button" variant="outline" onClick={() => void load()} disabled={loading}>{loading ? <LoaderCircle className="animate-spin" /> : <RefreshCw />} Muat ulang</Button>
       </div>
       <div className="mt-5 grid gap-3 sm:grid-cols-3">
-        <div className="rounded-xl border bg-background/80 p-4"><p className="text-xs font-medium text-muted-foreground">Pengajuan sesuai filter</p><p className="mt-1 text-2xl font-semibold tabular-nums">{loading ? "â€”" : queue.total}</p><p className="mt-1 text-xs text-muted-foreground">Paket RO menunggu keputusan</p></div>
+        <div className="rounded-xl border bg-background/80 p-4"><p className="text-xs font-medium text-muted-foreground">Pengajuan sesuai filter</p><p className="mt-1 text-2xl font-semibold tabular-nums">{loading ? "—" : queue.total}</p><p className="mt-1 text-xs text-muted-foreground">Paket RO menunggu keputusan</p></div>
         <div className="rounded-xl border bg-background/80 p-4"><p className="text-xs font-medium text-muted-foreground">Role Anda</p><p className="mt-1 text-base font-semibold">{roleLabel(role)}</p><p className="mt-1 text-xs text-muted-foreground">Validasi berjalan berurutan</p></div>
         <div className="rounded-xl border bg-background/80 p-4"><p className="text-xs font-medium text-muted-foreground">Setelah disetujui Pimpinan</p><p className="mt-1 text-base font-semibold">RO aktif untuk SLIP</p><p className="mt-1 text-xs text-muted-foreground">Retail tidak memerlukan tahap notulen.</p></div>
       </div>
@@ -183,10 +183,10 @@ export default function ProyekRoValidationPage() {
 
     <Card>
       <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 border-b px-5 py-4">
-        <div><CardTitle>Daftar yang menunggu pemeriksaan</CardTitle><CardDescription className="mt-1">Urut dari pengajuan terlama. Proyek tetap melewati tahap notulen setelah validasi teknis; Retail langsung ke Bagian Umum.</CardDescription></div>
+        <div><CardTitle>Daftar yang menunggu pemeriksaan</CardTitle><CardDescription className="mt-1">Setiap keputusan mencakup satu pengajuan utuh: semua Job split, DPM, dan RO/MAK dalam proyek atau order KJL yang sama. Order lain tetap tampil sebagai pengajuan terpisah.</CardDescription></div>
       </CardHeader>
       <CardContent className="space-y-4 p-5">
-        {loading ? <div className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" /> Memuat antrean gabunganâ€¦</div> : null}
+        {loading ? <div className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" /> Memuat antrean gabungan…</div> : null}
         {!loading && error ? <EmptyData label="Antrean validasi belum tersedia." action={<Button variant="outline" size="sm" onClick={() => void load()}>Coba lagi</Button>} /> : null}
         {!loading && !error && canReview ? <DataTable<Row>
           rows={queue.rows}
@@ -238,7 +238,14 @@ export default function ProyekRoValidationPage() {
     <RetailRoValidationDecisionModal
       open={Boolean(validationTarget)}
       onClose={() => !saving && setValidationTarget(null)}
-      target={validationTarget ? { id: String(validationTarget.id), name: String(validationTarget.nama ?? "Proyek / KJL"), reference: String(validationTarget.nomor_referensi ?? "Order PILT"), status: String(validationTarget.status ?? "") } : null}
+      target={validationTarget ? {
+        id: String(validationTarget.id),
+        name: String(validationTarget.nama ?? "Proyek / KJL"),
+        reference: String(validationTarget.nomor_referensi ?? "Order PILT"),
+        status: String(validationTarget.status ?? ""),
+        source: validationTarget.sumber,
+        scopeSummary: `${validationTarget.jumlah_job ?? 0} Job split · ${validationTarget.jumlah_ro ?? 0} RO/MAK · total pagu ${formatRupiah(validationTarget.total_pagu_ro)}. Satu keputusan berlaku untuk seluruh paket ini.`,
+      } : null}
       saving={saving}
       error={error}
       onSubmit={(decision, note) => void decide(decision, note)}

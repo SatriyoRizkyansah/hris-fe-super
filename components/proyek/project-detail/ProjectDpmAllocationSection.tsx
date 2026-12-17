@@ -16,6 +16,7 @@ import { setBrowserToken } from "@/lib/api/hooks";
 import { use_mutation } from "@/lib/api/use_mutation";
 import { createClientId } from "@/lib/utils/client-id";
 import { JobWorkflowFields } from "@/components/pengujian/JobWorkflowFields";
+import { JobRoSplitEditor } from "./JobRoSplitEditor";
 import { inferJobOutput, jobNeedsSampleAnswer, jobWorkflowIsComplete, sampleForJobOutput, kategoriJobOptions } from "@/lib/pengujian/job-workflow";
 import type { ProjectDetail } from "./types";
 
@@ -868,56 +869,54 @@ export function ProjectDpmAllocationSection({
         {jobs.map((job, index) => {
           const selectedExisting = existingJobs.find((item) => item.id === job.job_proyek_id);
           const jobOwnedHere = job.unit_pemilik_id === targetUnitId;
-          const savedDirectCost = (selectedExisting?.ro_list ?? []).reduce((sum, ro) => sum + Number(ro.plafon ?? 0), 0);
-          const jobDirectCost = jobOwnedHere
-            ? job.ros.reduce((sum, ro) => sum + (Number(ro.plafon) || 0), 0)
-            : savedDirectCost;
           const jobAllocation = Number(job.nilai_alokasi) || 0;
           const otherJobsAllocation = totalJobAllocation - jobAllocation;
           const availableForThisJob = Math.max(0, contractValue - otherJobsAllocation);
           const remainingAfterThisJob = contractValue - otherJobsAllocation - jobAllocation;
-          const jobMargin = jobAllocation - jobDirectCost;
-          const jobMarginPercent = jobAllocation > 0 ? (jobMargin / jobAllocation) * 100 : null;
           const owner = participantsAsOptions.find((option) => option.value === job.unit_pemilik_id);
           const ownerHasSavedRos = Boolean(selectedExisting?.ro_list?.length);
+          const readOnlyRos = (selectedExisting?.ro_list ?? []).map((ro) => ({
+            key: String(ro.id), mak_id: String(ro.mak_id ?? ""), value: String(ro.plafon ?? ""),
+          }));
           return (
-            <article key={job.key} className="space-y-3 rounded-lg border p-3 sm:p-4">
-              <div className="flex flex-wrap items-start justify-between gap-2 border-b pb-3">
-                <div className="min-w-0">
-                  <h4 className="text-sm font-semibold">Job {String(index + 1).padStart(2, "0")}</h4>
-                  <p className={`mt-0.5 break-all font-mono text-xs ${!job.job_proyek_id && !job.nomor_job_reservasi_id ? "font-medium text-rose-800" : "text-muted-foreground"}`}>{selectedExisting?.nomor_job ?? job.nomor_job ?? "Menyiapkan nomor Job…"}</p>
-                </div>
-                {isLeadUnit && !job.job_proyek_id && jobs.length > 1 && <Button type="button" variant="ghost" size="sm" onClick={() => setJobs((current) => current.filter((item) => item.key !== job.key))}><Trash2 size={14} /> Hapus Job</Button>}
-              </div>
-
-              {isLeadUnit && <div className="grid gap-3 sm:grid-cols-2">
-                <div className="grid min-w-0 grid-rows-[1.25rem_2.5rem_minmax(2.5rem,auto)] gap-y-1.5">
-                  <span className={`truncate text-sm font-medium leading-5 ${!job.unit_pemilik_id || !participantIds.has(job.unit_pemilik_id) ? "text-rose-800" : ""}`}>DPM pemilik Job *</span>
-                  {ownerHasSavedRos
-                    ? <div className="flex h-10 min-w-0 items-center truncate rounded-md border bg-muted/30 px-3 text-sm font-normal">{owner?.label ?? "DPM tidak ditemukan"}</div>
-                    : <FilterCombobox options={participantsAsOptions} value={job.unit_pemilik_id} onValueChange={(value) => changeJobOwner(job.key, value)} label="Pilih DPM pemilik" invalid={!job.unit_pemilik_id || !participantIds.has(job.unit_pemilik_id)} />}
-                  <p className="min-h-10 text-xs font-normal leading-4 text-muted-foreground">{ownerHasSavedRos ? "Pemilik dikunci karena Job ini sudah memiliki alokasi RO." : "Pilih unit DPM yang bertanggung jawab atas Job ini."}</p>
-                </div>
-                <div className="grid min-w-0 grid-rows-[1.25rem_2.5rem_minmax(2.5rem,auto)] gap-y-1.5">
-                  <span className={`truncate text-sm font-medium leading-5 ${jobAllocation <= 0 || jobAllocation > availableForThisJob ? "text-rose-800" : ""}`}>Nilai alokasi Job *</span>
-                  <div className="h-10"><MoneyInput aria-label="Nilai alokasi Job" aria-invalid={jobAllocation <= 0 || jobAllocation > availableForThisJob} value={job.nilai_alokasi} onValueChange={(value) => updateJob(job.key, "nilai_alokasi", value)} /></div>
-                  <div className="min-h-10 space-y-1 text-xs font-normal leading-4">
-                    <p className="text-muted-foreground">Maksimum untuk Job ini: {formatRupiah(availableForThisJob)} (plafon kontrak dikurangi alokasi Job lain).</p>
-                    <p className={jobAllocation > availableForThisJob ? "text-rose-700" : "text-muted-foreground"}>{jobAllocation > availableForThisJob ? `Nilai Job melebihi sisa plafon sebesar ${formatRupiah(jobAllocation - availableForThisJob)}.` : `Sisa plafon kontrak setelah Job ini: ${formatRupiah(Math.max(0, remainingAfterThisJob))}.`}</p>
-                  </div>
-                </div>
-              </div>}
-
-              {!isLeadUnit && <div className="grid gap-3 sm:grid-cols-2">
-                <div className="min-w-0"><p className="text-xs text-muted-foreground">DPM pemilik Job</p><p className="mt-1 truncate text-sm font-medium">{owner?.label ?? selectedExisting?.unit_pemilik?.nama_unit ?? "DPM belum ditentukan"}</p></div>
-                <div><p className="text-xs text-muted-foreground">Nilai alokasi Job</p><p className="mt-1 text-sm font-semibold tabular-nums">{formatRupiah(jobAllocation)}</p></div>
-              </div>}
-
+            <JobRoSplitEditor
+              key={job.key}
+              title={`Job ${String(index + 1).padStart(2, "0")}`}
+              number={selectedExisting?.nomor_job ?? job.nomor_job ?? (job.nomor_job_reservasi_id ? "Nomor Job disiapkan" : undefined)}
+              ownerId={job.unit_pemilik_id}
+              ownerLabel={owner?.label ?? selectedExisting?.unit_pemilik?.nama_unit}
+              ownerOptions={participantsAsOptions}
+              ownerEditable={isLeadUnit && !ownerHasSavedRos}
+              onOwnerChange={(value) => changeJobOwner(job.key, value)}
+              ownerHelp={ownerHasSavedRos ? "Pemilik dikunci karena Job ini sudah memiliki alokasi RO." : isLeadUnit ? "Pilih DPM yang bertanggung jawab atas Job ini." : undefined}
+              jobValue={job.nilai_alokasi}
+              jobValueInvalid={jobAllocation <= 0 || jobAllocation > availableForThisJob}
+              jobValueEditable={isLeadUnit}
+              onJobValueChange={(value) => updateJob(job.key, "nilai_alokasi", value)}
+              jobValueHelp={isLeadUnit ? `Maksimum ${formatRupiah(availableForThisJob)}; sisa kontrak setelah Job ini ${formatRupiah(Math.max(0, remainingAfterThisJob))}.` : undefined}
+              jobName={job.nama_job}
+              jobNameEditable={jobOwnedHere}
+              jobNameRequired={jobOwnedHere}
+              onJobNameChange={(value) => updateJob(job.key, "nama_job", value)}
+              jobNameHelp={!jobOwnedHere ? `Nama dan rincian Job dilengkapi DPM pemilik (${owner?.label ?? "unit terpilih"}).` : undefined}
+              makOptions={makOptions}
+              lines={jobOwnedHere ? job.ros.map((ro) => ({ key: ro.key, mak_id: ro.mak_id, value: ro.plafon })) : readOnlyRos}
+              linesEditable={jobOwnedHere}
+              onLineChange={(key, field, value) => updateRo(job.key, key, field === "mak_id" ? "mak_id" : "plafon", value)}
+              onAddLine={() => addRo(job.key)}
+              onRemoveLine={(key) => setJobs((current) => current.map((item) => item.key === job.key ? { ...item, ros: item.ros.filter((row) => row.key !== key) } : item))}
+              canRemoveJob={isLeadUnit && !job.job_proyek_id && jobs.length > 1}
+              onRemoveJob={() => setJobs((current) => current.filter((item) => item.key !== job.key))}
+              loadingMaks={maksLoading}
+              makError={maksError}
+              onReloadMaks={reloadMaks}
+              showSummary={jobOwnedHere}
+            >
               {jobOwnedHere ? <>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <label className="grid min-w-0 gap-1.5 text-sm font-medium"><span className={!job.nama_job.trim() ? "text-rose-800" : undefined}>Nama Job *</span><Input aria-invalid={!job.nama_job.trim()} value={job.nama_job} onChange={(event) => updateJob(job.key, "nama_job", event.target.value)} /></label>
-                  <label className="grid min-w-0 gap-1.5 text-sm font-medium"><span className={!job.kategori_job ? "text-rose-800" : undefined}>Kategori Job *</span><FilterCombobox options={categoryOptions} value={job.kategori_job} onValueChange={(value) => updateJob(job.key, "kategori_job", value)} label="Pilih kategori" invalid={!job.kategori_job} /></label>
-                </div>
+                <label className="grid min-w-0 gap-1.5 text-sm font-medium">
+                  <span className={!job.kategori_job ? "text-rose-800" : undefined}>Kategori Job *</span>
+                  <FilterCombobox options={categoryOptions} value={job.kategori_job} onValueChange={(value) => updateJob(job.key, "kategori_job", value)} label="Pilih kategori" invalid={!job.kategori_job} />
+                </label>
                 <JobWorkflowFields
                   category={job.kategori_job}
                   sample={job.ada_sampel}
@@ -925,39 +924,14 @@ export function ProjectDpmAllocationSection({
                   onSampleChange={(value) => updateJob(job.key, "ada_sampel", value == null ? "" : String(value))}
                   onOutputChange={(value) => updateJob(job.key, "jenis_bukti_hasil", value ?? "")}
                 />
-                {job.ros.map((ro, roIndex) => {
-                return <div key={ro.key} className="space-y-3 rounded-md bg-muted/20 p-3">
-                  <div className="flex items-center justify-between"><p className="text-sm font-medium">Alokasi RO {String(roIndex + 1).padStart(2, "0")}</p>{job.ros.length > 1 && <Button type="button" variant="ghost" size="sm" onClick={() => setJobs((current) => current.map((item) => item.key === job.key ? { ...item, ros: item.ros.filter((row) => row.key !== ro.key) } : item))}><Trash2 size={13} /> Hapus RO</Button>}</div>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <label className="grid gap-1.5 text-sm font-medium">
-                      <span className={!ro.mak_id ? "text-rose-800" : undefined}>MAK *</span>
-                      {maksLoading ? (
-                        <span className="flex h-9 items-center gap-2 rounded-md border bg-background px-3 text-xs font-normal text-muted-foreground"><LoaderCircle size={14} className="animate-spin" /> Memuat daftar MAK...</span>
-                      ) : maksError ? (
-                        <span className="flex h-9 items-center justify-between gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 text-xs font-normal text-amber-900"><span>Daftar MAK belum dapat dimuat.</span><Button type="button" size="sm" variant="outline" onClick={reloadMaks}>Coba lagi</Button></span>
-                      ) : makOptions.length ? (
-                        <FilterCombobox options={makOptions} value={ro.mak_id} onValueChange={(value) => updateRo(job.key, ro.key, "mak_id", value)} label="Pilih MAK" invalid={!ro.mak_id} />
-                      ) : (
-                        <span className="flex h-9 items-center rounded-md border border-dashed bg-background px-3 text-xs font-normal text-muted-foreground">Belum ada data MAK aktif.</span>
-                      )}
-                    </label>
-                    <label className="grid gap-1.5 text-sm font-medium"><span className={Number(ro.plafon) <= 0 ? "text-rose-800" : undefined}>Plafon RO *</span><MoneyInput aria-label="Plafon RO" aria-invalid={Number(ro.plafon) <= 0} value={ro.plafon} onValueChange={(value) => updateRo(job.key, ro.key, "plafon", value)} /></label>
-                  </div>
-                </div>;
-                })}
-                <div className="grid gap-2 rounded-md border bg-muted/20 p-3 sm:grid-cols-3">
-                  <div><p className="text-xs text-muted-foreground">Nilai alokasi Job</p><p className="mt-1 text-sm font-semibold tabular-nums">{formatRupiah(jobAllocation)}</p></div>
-                  <div><p className="text-xs text-muted-foreground">Direct Cost</p><p className="mt-1 text-sm font-semibold tabular-nums">{formatRupiah(jobDirectCost)}</p></div>
-                  <div><p className="text-xs text-muted-foreground">Margin Job</p><p className={`mt-1 text-sm font-semibold tabular-nums ${jobMargin < 0 ? "text-destructive" : "text-emerald-700"}`}>{formatRupiah(jobMargin)}</p><p className="mt-0.5 text-xs text-muted-foreground">{jobMarginPercent === null ? "Persentase tersedia setelah alokasi Job diisi" : `${jobMarginPercent.toFixed(2)}% dari nilai alokasi Job`}</p></div>
+              </> : (
+                <div className="rounded-md border border-dashed bg-muted/20 px-3 py-3 text-sm text-muted-foreground">
+                  Job ini ditugaskan kepada <span className="font-medium text-foreground">{owner?.label ?? "DPM terpilih"}</span>. DPM pemilik akan melengkapi kategori dan lingkup teknis Job.
                 </div>
-                <Button type="button" variant="outline" size="sm" onClick={() => addRo(job.key)}><Plus size={14} /> Tambah RO</Button>
-              </> : <div className="rounded-md border border-dashed bg-muted/20 px-3 py-3 text-sm text-muted-foreground">
-                Job ini ditugaskan kepada <span className="font-medium text-foreground">{owner?.label ?? "DPM terpilih"}</span>. DPM pemilik akan mengisi nama Job, kategori, dan rincian RO/MAK pada alokasinya.
-              </div>}
-            </article>
+              )}
+            </JobRoSplitEditor>
           );
         })}
-
         {isLeadUnit && termTargets.length > 0 && <section className="space-y-4 rounded-xl border border-sky-200 bg-sky-50/30 p-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>

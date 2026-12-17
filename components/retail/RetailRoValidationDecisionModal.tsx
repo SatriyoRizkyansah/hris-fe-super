@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/modal/Modal";
 
 export type RoValidationDecision = "SETUJUI" | "REVISI" | "TOLAK";
-export type RoValidationTarget = { id?: string; name: string; reference: string; status: string };
+export type RoValidationTarget = { id?: string; name: string; reference: string; status: string; source?: "PROYEK" | "RETAIL"; scopeSummary?: string };
 
 const stageTitles: Record<string, string> = {
   MENUNGGU_VALIDASI_LAYANAN: "Verifikasi RO Teknis",
@@ -36,8 +36,11 @@ export function RetailRoValidationDecisionModal({ open, onClose, target, saving,
     setNote("");
   }, [open, target?.id, target?.status]);
 
-  const title = target ? stageTitles[target.status] ?? "Validasi Rencana RO" : "Validasi Rencana RO";
-  const submitLabel = decision === "SETUJUI" ? "Setujui dan Lanjutkan" : decision === "REVISI" ? "Minta Revisi" : "Tolak Pengajuan";
+  const stageTitle = target ? stageTitles[target.status] ?? "Validasi Rencana RO" : "Validasi Rencana RO";
+  const title = `${stageTitle} paket Job & RO`;
+  const submitLabel = decision === "SETUJUI"
+    ? "Setujui paket & lanjutkan"
+    : decision === "REVISI" ? "Minta Revisi" : "Tolak Pengajuan";
 
   return <Modal
     open={open}
@@ -56,19 +59,20 @@ export function RetailRoValidationDecisionModal({ open, onClose, target, saving,
       <div className="rounded-lg bg-muted/40 p-3 text-sm">
         <p className="font-medium">{target.name}</p>
         <p className="text-muted-foreground">{target.reference} · {readableStatus(target.status)}</p>
+        {target.scopeSummary ? <p className="mt-2 border-t pt-2 text-xs leading-relaxed text-foreground">{target.scopeSummary}</p> : null}
       </div>
       <fieldset className="grid gap-2">
         <legend className="mb-1 text-sm font-medium">Keputusan validasi</legend>
         <label className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 ${decision === "SETUJUI" ? "border-primary bg-primary/5" : ""}`}>
-          <input type="radio" name="retail-ro-validation-decision" checked={decision === "SETUJUI"} onChange={() => setDecision("SETUJUI")} className="mt-1 accent-primary" />
-          <span><span className="block text-sm font-medium">Setujui</span><span className="block text-xs text-muted-foreground">Lanjutkan pengajuan ke proses berikutnya.</span></span>
+          <input type="radio" name="job-ro-validation-decision" checked={decision === "SETUJUI"} onChange={() => setDecision("SETUJUI")} className="mt-1 accent-primary" />
+          <span><span className="block text-sm font-medium">Setujui paket</span><span className="block text-xs text-muted-foreground">Keputusan ini mencakup semua Job split, DPM, dan RO/MAK pada order ini.</span></span>
         </label>
         <label className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 ${decision === "REVISI" ? "border-amber-400 bg-amber-50" : ""}`}>
-          <input type="radio" name="retail-ro-validation-decision" checked={decision === "REVISI"} onChange={() => setDecision("REVISI")} className="mt-1 accent-amber-600" />
-          <span><span className="block text-sm font-medium">Minta revisi</span><span className="block text-xs text-muted-foreground">Kembalikan kepada DPM untuk diperbaiki; riwayat validasi tetap tersimpan.</span></span>
+          <input type="radio" name="job-ro-validation-decision" checked={decision === "REVISI"} onChange={() => setDecision("REVISI")} className="mt-1 accent-amber-600" />
+          <span><span className="block text-sm font-medium">Minta revisi</span><span className="block text-xs text-muted-foreground">Kembalikan paket kepada DPM pemilik Job terkait; riwayat validasi tetap tersimpan.</span></span>
         </label>
         <label className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 ${decision === "TOLAK" ? "border-destructive bg-destructive/5" : ""}`}>
-          <input type="radio" name="retail-ro-validation-decision" checked={decision === "TOLAK"} onChange={() => setDecision("TOLAK")} className="mt-1 accent-destructive" />
+          <input type="radio" name="job-ro-validation-decision" checked={decision === "TOLAK"} onChange={() => setDecision("TOLAK")} className="mt-1 accent-destructive" />
           <span><span className="block text-sm font-medium">Tolak</span><span className="block text-xs text-muted-foreground">Akhiri pengajuan dengan alasan yang tercatat.</span></span>
         </label>
       </fieldset>
