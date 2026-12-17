@@ -18,7 +18,6 @@ type Row = Record<string, unknown>;
 type Detail = DanaOperasionalItemDto &
   Row & {
     unit_koordinator?: { id?: string; nama_unit?: string } | null;
-    rekening?: { id?: string; nama_bank?: string; nomor_rekening?: string; nama_rekening?: string } | null;
     transaksi_list?: Row[];
     total_debit?: number;
     total_kredit?: number;
@@ -173,13 +172,6 @@ export default function DanaOperasionalDetailClientPage({ id }: { id: string }) 
             <div>
               <dt className="text-xs text-muted-foreground">Tahun Fiskal</dt>
               <dd className="mt-1 font-medium">{detail.tahun_fiscal}</dd>
-            </div>
-            <div>
-              <dt className="text-xs text-muted-foreground">Rekening Sumber</dt>
-              <dd className="mt-1 font-medium">
-                {text(detail.nama_rekening ?? detail.rekening?.nama_rekening)}
-                {(detail.nomor_rekening ?? detail.rekening?.nomor_rekening) ? ` · ${text(detail.nomor_rekening ?? detail.rekening?.nomor_rekening)}` : ""}
-              </dd>
             </div>
             <div>
               <dt className="text-xs text-muted-foreground">Dibuat</dt>

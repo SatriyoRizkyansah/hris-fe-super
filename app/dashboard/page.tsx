@@ -173,18 +173,6 @@ export default function DashboardPage() {
         description: "Periksa tagihan terbit, catat penerimaan, dan lihat status pelunasan klien.",
         icon: ReceiptText,
       },
-      {
-        href: "/dashboard/rekonsiliasi-bank",
-        title: "Rekonsiliasi Bank",
-        description: "Cocokkan saldo rekening dengan transaksi yang sudah dicatat di aplikasi.",
-        icon: Landmark,
-      },
-      {
-        href: "/dashboard/rekening",
-        title: "Rekening Bank",
-        description: "Pilih dan tinjau rekening yang digunakan untuk pencatatan penerimaan.",
-        icon: Building2,
-      },
     ];
 
     return (
@@ -192,8 +180,8 @@ export default function DashboardPage() {
         <header className="finance-dashboard-hero">
           <div className="relative z-10 max-w-2xl">
             <span className="finance-dashboard-eyebrow"><Activity size={15} /> KEUANGAN · BENDAHARA PENDAPATAN</span>
-            <h1 id="dashboard-title">Penerimaan dana dan rekonsiliasi.</h1>
-            <p>Kelola penerimaan invoice dari klien dan pastikan pencatatannya sesuai dengan mutasi rekening bank.</p>
+            <h1 id="dashboard-title">Penerimaan dana dan invoice.</h1>
+            <p>Kelola penerimaan invoice dari klien dan pantau status pembayaran serta pencatatannya.</p>
           </div>
           <div className="finance-hero-mark" aria-hidden="true"><CircleDollarSign size={118} strokeWidth={1.1} /></div>
         </header>
@@ -201,14 +189,13 @@ export default function DashboardPage() {
         <Card className="finance-panel">
           <CardHeader>
             <CardTitle className="text-base font-bold">Alur kerja penerimaan</CardTitle>
-            <p className="mt-1 text-sm text-muted-foreground">Mulai dari invoice yang sudah diterbitkan sampai saldo bank direkonsiliasi.</p>
+            <p className="mt-1 text-sm text-muted-foreground">Mulai dari invoice yang sudah diterbitkan sampai penerimaan pelanggan tercatat.</p>
           </CardHeader>
           <CardContent>
             <ol className="grid gap-3 md:grid-cols-3">
               {[
                 { title: "Tinjau invoice", detail: "Periksa tagihan yang menunggu pembayaran dari klien." },
-                { title: "Catat penerimaan", detail: "Cocokkan mutasi bank dan catat pembayaran pada invoice." },
-                { title: "Rekonsiliasi", detail: "Bandingkan saldo rekening dengan saldo yang tercatat di sistem." },
+                { title: "Catat penerimaan", detail: "Cocokkan referensi dan bukti transfer, lalu catat pembayaran pada invoice." },
               ].map((step, index) => (
                 <li key={step.title} className="rounded-xl border border-slate-200 bg-white p-4">
                   <span className="inline-flex size-7 items-center justify-center rounded-full bg-slate-100 text-sm font-bold text-slate-700">{index + 1}</span>
@@ -270,17 +257,17 @@ export default function DashboardPage() {
       ) : (
         <>
 
-      <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">
+      <div className="finance-kpi-grid">
         {figures.map(({ label, value, detail, icon: Icon, tone }) => (
           <Card key={label} className="finance-kpi-card">
-            <CardContent className="p-5" style={{ padding: "21px 22px 19px" }}>
+            <CardContent className="finance-kpi-content">
               <div className="flex items-center justify-between gap-3">
                 <p className="text-sm font-semibold text-slate-600">{label}</p>
                 <span className={`finance-kpi-icon finance-kpi-${tone}`}>
                   <Icon size={19} />
                 </span>
               </div>
-              <p className="mt-3 truncate text-2xl font-extrabold tracking-tight text-slate-950">
+              <p className="finance-kpi-value mt-3 truncate font-extrabold tracking-tight text-slate-950">
                 {stats.isLoading ? "…" : stats.isError ? "—" : value}
               </p>
               <p className="mt-2 truncate text-xs text-slate-500" title={detail}>
@@ -291,7 +278,7 @@ export default function DashboardPage() {
         ))}
       </div>
 
-      <div className="grid gap-5 xl:grid-cols-[1.55fr_1fr]">
+      <div className="finance-overview-grid">
         <Card className="finance-panel">
           <CardHeader className="flex flex-row items-start justify-between gap-4 space-y-0">
             <div>
@@ -432,7 +419,7 @@ export default function DashboardPage() {
           <p className="mt-1 text-sm text-muted-foreground">Buka rincian transaksi, tagihan, dan sumber dana.</p>
         </div>
       </div>
-      <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-4">
+      <div className="finance-shortcut-grid">
         {shortcuts
           .filter((item) => item.href !== "/dashboard/dana-operasional" || canSeeOperationalFunds)
           .map(({ href, title, description, icon: Icon }) => (

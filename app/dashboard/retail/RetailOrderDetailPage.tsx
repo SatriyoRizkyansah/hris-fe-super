@@ -27,14 +27,14 @@ import { inferJobOutput, jobNeedsSampleAnswer, jobOutputLabel } from "@/lib/peng
 type Row = Record<string, any>;
 type RetailDetailTab = "ringkasan" | "commercial" | "pekerjaan" | "keuangan";
 type ExpenseForm = { nama_kegiatan: string; tanggal: string; jumlah: string; keterangan: string };
-type PaymentForm = { nomor_pembayaran?: string; tanggal_bayar: string; catatan: string };
+type PaymentForm = { nomor_pembayaran?: string; tanggal_bayar: string; metode: "BANK" | "TUNAI"; catatan: string };
 type HandoverForm = { tanggal_serah_terima: string; nama_penerima: string };
 const today = () => {
   const date = new Date();
   return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
 };
 const blankExpense = (): ExpenseForm => ({ nama_kegiatan: "", tanggal: today(), jumlah: "", keterangan: "" });
-const blankPayment = (): PaymentForm => ({ nomor_pembayaran: "", tanggal_bayar: today(), catatan: "" });
+const blankPayment = (): PaymentForm => ({ nomor_pembayaran: "", tanggal_bayar: today(), metode: "BANK", catatan: "" });
 const blankHandover = (): HandoverForm => ({ tanggal_serah_terima: today(), nama_penerima: "" });
 
 function payload(value: unknown): Row {
@@ -260,6 +260,7 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
       uploadHrisFile(`/api/retail/pengajuan-belanja/${expenseId}/bayar`, file, {
         ...(form.nomor_pembayaran ? { nomor_pembayaran: form.nomor_pembayaran } : {}),
         tanggal_bayar: form.tanggal_bayar,
+        metode: form.metode,
         ...(form.catatan ? { catatan: form.catatan } : {}),
       }),
     onSuccess: async () => {
@@ -1059,6 +1060,7 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
           <label className="grid gap-1 text-sm">
             Tanggal bayar *<Input type="date" value={paymentForm.tanggal_bayar} onChange={(event) => setPaymentForm((current) => ({ ...current, tanggal_bayar: event.target.value }))} />
           </label>
+          <label className="grid gap-1.5 text-sm font-medium">Cara bayar *<select className="h-9 rounded-md border border-input bg-background px-3 text-sm font-normal" value={paymentForm.metode} onChange={(event) => setPaymentForm((current) => ({ ...current, metode: event.target.value as "BANK" | "TUNAI" }))}><option value="BANK">Transfer bank</option><option value="TUNAI">Tunai</option></select></label>
           <label className="grid gap-1 text-sm sm:col-span-2">
             Bukti pembayaran *<Input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(event) => setPaymentFile(event.target.files?.[0] ?? null)} />
           </label>

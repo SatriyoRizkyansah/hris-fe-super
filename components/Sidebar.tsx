@@ -16,7 +16,6 @@ import {
   UserCircle,
   BriefcaseBusiness,
   Wallet,
-  Landmark,
   FileText,
   BookOpen,
   ChartNoAxesCombined,
@@ -43,8 +42,6 @@ import { useCurrentUser } from "@/lib/api/hooks";
 const all = ["superadmin", "koordinator", "subkoor", "pilt_cs", "pilt_manager_operasional", "pilt_penerimaan_sampel", "pilt_pemtek", "pilt_kasir", "pju_admin", "laboratorium", "analis", "ketua_kelompok", "keu_billing", "keu_bendahara_pengeluaran", "keu_bendahara_pendapatan", "keu_penguji", "keu_subkoor", "keu_kasubag", "kepala_bagian_umum", "ro_verifikator_teknis", "pimpinan", "spi", "karyawan"];
 const finance = ["superadmin", "koordinator", "subkoor", "keu_penguji", "keu_subkoor"];
 const billing = ["superadmin", "keu_billing"];
-const treasury = ["superadmin", "koordinator", "keu_penguji", "keu_bendahara_pendapatan"];
-const incomingTreasury = ["superadmin", "keu_bendahara_pendapatan"];
 const invoiceReaders = ["superadmin", "keu_penguji", "keu_billing", "keu_bendahara_pendapatan", "keu_bendahara_pengeluaran", "pilt_manager_operasional", "pimpinan", "spi"];
 const coordinators = ["superadmin", "koordinator"];
 const clientReaders = ["superadmin"];
@@ -129,7 +126,7 @@ const sections: SidebarSection[] = [
           { href: "/dashboard/proforma/penguji", label: "Draft & Penerbitan Penguji", icon: ClipboardCheck, roles: ["superadmin", "keu_penguji"] },
           { href: "/dashboard/proforma/penyewaan", label: "Tagihan Penyewaan", icon: Building2, roles: [...billing, "keu_penguji"] },
           { href: "/dashboard/proforma/validasi", label: "Validasi Proforma & Invoice", icon: ClipboardCheck, roles: ["superadmin", "keu_billing", "keu_subkoor", "kepala_bagian_umum", "keu_bendahara_pendapatan", "pju_admin", "pilt_manager_operasional"] },
-          { href: "/dashboard/invoice", label: "Penerimaan & Rekonsiliasi", icon: FileText, roles: invoiceReaders },
+          { href: "/dashboard/invoice", label: "Penerimaan Invoice", icon: FileText, roles: invoiceReaders },
           { href: "/dashboard/piutang", label: "Piutang & Surat Penagihan", icon: ReceiptText, roles: ["superadmin", "keu_bendahara_pendapatan"] },
         ],
       },
@@ -143,8 +140,6 @@ const sections: SidebarSection[] = [
         title: "Kas & Pengaturan",
         items: [
           { href: "/dashboard/dana-operasional", label: "Dana Operasional", icon: Wallet, roles: ["superadmin", "keu_penguji", "keu_subkoor", "keu_kasubag"] },
-          { href: "/dashboard/rekening", label: "Rekening Bank", icon: Landmark, roles: treasury },
-          { href: "/dashboard/rekonsiliasi-bank", label: "Rekonsiliasi Bank", icon: ClipboardCheck, roles: incomingTreasury },
           { href: "/dashboard/pengaturan-margin", label: "Pengaturan Margin", icon: Settings, roles: ["superadmin"] },
         ],
       },
@@ -259,9 +254,7 @@ const allowedPath: Record<string, string[]> = {
   "/dashboard/proyek/revisi-ro": ["superadmin", "koordinator", "subkoor", "pimpinan"],
   "/dashboard/karwas": ["superadmin", "keu_penguji"],
   "/dashboard/dana-operasional": ["superadmin", "keu_penguji", "keu_subkoor", "keu_kasubag"],
-  "/dashboard/rekening": ["superadmin", "keu_penguji", "keu_bendahara_pendapatan"],
   "/dashboard/mak": ["superadmin", "koordinator", "subkoor", "keu_penguji", "keu_subkoor"],
-  "/dashboard/rekonsiliasi-bank": ["superadmin", "keu_penguji", "keu_bendahara_pendapatan"],
   "/dashboard/buku-kas": ["superadmin", "keu_bendahara_pengeluaran"],
   "/dashboard/pengguna": ["superadmin"],
   "/dashboard/pengaturan-margin": ["superadmin"],

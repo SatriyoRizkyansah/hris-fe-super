@@ -100,7 +100,6 @@ export default function PenyewaanPageClient() {
   const [advanceReference, setAdvanceReference] = useState("");
   const [advanceSender, setAdvanceSender] = useState("");
   const [advanceNote, setAdvanceNote] = useState("");
-  const [advanceAccount, setAdvanceAccount] = useState("");
   const [advanceFile, setAdvanceFile] = useState<File | null>(null);
   const [advanceError, setAdvanceError] = useState("");
   const [reviewTarget, setReviewTarget] = useState<Row | null>(null);
@@ -116,7 +115,6 @@ export default function PenyewaanPageClient() {
   const categories = Array.isArray(options.kategori_tarif) ? options.kategori_tarif as Row[] : [];
   const clients = Array.isArray(options.client) ? options.client as Row[] : [];
   const units = Array.isArray(options.unit_kerja) ? options.unit_kerja as Row[] : [];
-  const accounts = Array.isArray(options.rekening) ? options.rekening as Row[] : [];
   const serviceGroups = Array.isArray(options.jenis) ? options.jenis as Row[] : [];
   const serviceGroup = serviceGroups.find((item) => String(item.id) === form.jenis_pelayanan_id);
   const services = Array.isArray(serviceGroup?.layanan_list) ? serviceGroup.layanan_list as Row[] : [];
@@ -136,11 +134,6 @@ export default function PenyewaanPageClient() {
   const categoryComboboxOptions = useMemo(() => categories.map((category) => ({
     value: String(category.key), label: String(category.label), badges: [`Batas ${category.max}%`],
   })), [categories]);
-  const accountComboboxOptions = useMemo(() => accounts.map((account) => ({
-    value: String(account.id),
-    label: `${account.nama_bank} · ${account.nomor_rekening}`,
-    badges: [String(account.nama_rekening ?? "")].filter(Boolean),
-  })), [accounts]);
   const contractValue = Math.round((Number(form.tarif_dikenakan) || 0) * (Number(form.kebutuhan) || 0));
   const needsUpfront = contractValue <= LIMIT;
   const pctTotal = terms.reduce((sum, term) => sum + (Number(term.persentase) || 0), 0);
@@ -223,9 +216,8 @@ export default function PenyewaanPageClient() {
       return isFull ? "Pembayaran dimuka lunas. Kontrak aktif dan penyewaan dapat dimulai." : "Penerimaan dicatat. Pelunasan diperlukan sebelum penyewaan dimulai.";
     },
     mutationFn: async ({ id }) => {
-      if (!advanceAccount || !advanceDate || !advanceAmount || !advanceReference.trim() || !advanceFile) throw new Error("Rekening, tanggal, nominal, referensi bank, dan bukti penerimaan wajib diisi.");
+      if (!advanceDate || !advanceAmount || !advanceReference.trim() || !advanceFile) throw new Error("Tanggal, nominal, referensi bank, dan bukti penerimaan wajib diisi.");
       return uploadHrisForm(`/api/penyewaan/kontrak/${id}/penerimaan-dimuka`, {
-        rekening_id: advanceAccount,
         metode: advanceMethod,
         tanggal_transaksi: advanceDate,
         nominal: advanceAmount,
@@ -276,7 +268,6 @@ export default function PenyewaanPageClient() {
     setAdvanceReference("");
     setAdvanceSender(String(row.nama_pelanggan_snapshot ?? ""));
     setAdvanceNote("");
-    setAdvanceAccount("");
     setAdvanceFile(null);
     setAdvanceError("");
   }
@@ -502,7 +493,7 @@ export default function PenyewaanPageClient() {
           <ModalSection title="Penerimaan uang muka" description="Uang yang masuk sebelum layanan diberikan akan dipasangkan ke invoice akhir agar pelanggan tidak membayar dua kali.">
             {(detailRequest.pembayaran_dimuka_list as Row[] ?? []).length ? <div className="space-y-2">
               {(detailRequest.pembayaran_dimuka_list as Row[]).map((advance) => <div key={advance.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-background px-3 py-2.5">
-                <div><p className="text-sm font-medium">{formatRupiah(Number(advance.nominal_bruto))} · {advance.mutasi_bank?.referensi_bank ?? "Tanpa referensi"}</p><p className="mt-0.5 text-xs text-muted-foreground">{displayDate(advance.tanggal)} · {advance.mutasi_bank?.rekening?.nama_bank ?? "Rekening"} {advance.mutasi_bank?.rekening?.nomor_rekening ?? ""}</p></div>
+                <div><p className="text-sm font-medium">{formatRupiah(Number(advance.nominal_bruto))} · {advance.metode === "EDC" ? "EDC" : "Transfer bank"}</p><p className="mt-0.5 text-xs text-muted-foreground">{displayDate(advance.tanggal)} · {advance.mutasi_bank?.referensi_bank ?? "Tanpa referensi"} · dicatat {advance.pencatat?.nama ?? "Kasir PILT"}</p></div>
                 <StatusBadge status={statusTone(String(advance.status))}>{statusLabel(String(advance.status))}</StatusBadge>
               </div>)}
               <p className="text-xs text-muted-foreground">Total tercatat: {formatRupiah((detailRequest.pembayaran_dimuka_list as Row[]).reduce((sum, item) => sum + Number(item.nominal_bruto ?? 0), 0))} dari bruto proforma {formatRupiah(Number(detailRequest.bruto_idr ?? 0))}.</p>
@@ -530,9 +521,8 @@ export default function PenyewaanPageClient() {
             </ModalDetailGrid>
           </ModalSection>
           {advanceError && <Alert variant="destructive"><AlertDescription>{advanceError}</AlertDescription></Alert>}
-          <ModalSection title="Detail penerimaan bank">
+          <ModalSection title="Detail penerimaan">
             <div className="grid gap-3 sm:grid-cols-2">
-              <label className="grid min-w-0 gap-1.5 text-sm font-medium"><span>Rekening penerimaan *</span><FilterCombobox options={accountComboboxOptions} value={advanceAccount} onValueChange={setAdvanceAccount} label="Cari rekening bank" /></label>
               <label className="grid gap-1.5 text-sm font-medium"><span>Tanggal transaksi *</span><Input type="date" value={advanceDate} onChange={(event) => setAdvanceDate(event.target.value)} /></label>
               <label className="grid gap-1.5 text-sm font-medium"><span>Cara bayar *</span><select value={advanceMethod} onChange={(event) => setAdvanceMethod(event.target.value as "TRANSFER" | "EDC")} className="h-9 rounded-md border border-input bg-background px-3 text-sm font-normal"><option value="TRANSFER">Transfer bank</option><option value="EDC">EDC</option></select></label>
               <label className="grid gap-1.5 text-sm font-medium"><span>Nominal masuk *</span><MoneyInput value={advanceAmount} onValueChange={setAdvanceAmount} placeholder="Nominal transfer" /></label>

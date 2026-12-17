@@ -28,7 +28,7 @@ type Row = Record<string, any>;
 type InvoiceForm = { termin_id: string; retail_job_id: string; nomor_invoice: string; kode_program: string; tarif_ppn: string; tanggal_jatuh_tempo: string };
 type JobInvoiceAllocation = { job_proyek_id: string; unit_pemilik_id?: string | null; nilai_alokasi?: number | string | null; nilai_ditagihkan?: number | string; sisa_alokasi?: number | string; nomor_job?: string; nama_job?: string | null; unit_pemilik?: { nama_unit?: string } | null };
 type ProjectInvoiceAllocationMode = "PROPORTIONAL" | "EQUAL" | "PERCENT";
-type ReceiptForm = { rekening_id: string; tanggal_transaksi: string; nominal: string; nominal_valas: string; kurs_realisasi: string; referensi_bank: string; nama_pengirim: string; keterangan: string };
+type ReceiptForm = { tanggal_transaksi: string; nominal: string; nominal_valas: string; kurs_realisasi: string; referensi_bank: string; nama_pengirim: string; keterangan: string };
 type AlokasiRow = { ro_id: string; kode_program: string; mak_id: string; nominal: string; keterangan: string };
 type AlokasiRowRequest = { ro_id?: string; mak_id?: string; kode_program?: string; nominal: number; keterangan?: string };
 type PeriodFilter = { tahun: string; mode: "tahun" | "bulan" | "triwulan"; bulan: string; triwulan: string };
@@ -36,7 +36,6 @@ type PostingForm = { no_posting: string; tanggal_posting: string; catatan: strin
 type SelisihForm = { jenis: "KURANG" | "LEBIH"; nominal: string; alasan: string; nomor_bukti: string };
 type CancelForm = { alasan_pembatalan: string };
 type CreateMutasiBankDto = {
-  rekening_id: string;
   tanggal_transaksi: string;
   nominal: number;
   mata_uang?: "IDR" | "USD";
@@ -102,7 +101,7 @@ function distributeInvoiceEqually(total: number, jobs: JobInvoiceAllocation[]) {
   return amounts;
 }
 const blankInvoice = (): InvoiceForm => ({ termin_id: "", retail_job_id: "", nomor_invoice: "", kode_program: "", tarif_ppn: "12", tanggal_jatuh_tempo: "" });
-const blankReceipt = (): ReceiptForm => ({ rekening_id: "", tanggal_transaksi: today(), nominal: "", nominal_valas: "", kurs_realisasi: "", referensi_bank: "", nama_pengirim: "", keterangan: "" });
+const blankReceipt = (): ReceiptForm => ({ tanggal_transaksi: today(), nominal: "", nominal_valas: "", kurs_realisasi: "", referensi_bank: "", nama_pengirim: "", keterangan: "" });
 function receiptDefaults(invoice: Row): ReceiptForm {
   if (String(invoice.mata_uang ?? "IDR") === "USD") {
     const remaining = Math.max(0, Number(invoice.bruto_valas ?? 0) - Number(invoice.nominal_valas_dibayar ?? 0));
@@ -309,7 +308,6 @@ export default function InvoicePageClient() {
   const [diposting, setDiposting] = useState("__all");
   const [jenisInvoice, setJenisInvoice] = useState("__all");
   const [mutasiSearch, setMutasiSearch] = useState("");
-  const [mutasiRekening, setMutasiRekening] = useState("__all");
   const [mutasiStatus, setMutasiStatus] = useState("__all");
   const [rekapTahun, setRekapTahun] = useState(String(currentYear()));
   const [rekapBulan, setRekapBulan] = useState("__all");
@@ -466,7 +464,7 @@ export default function InvoicePageClient() {
   const mutasiQuery = use_query({
     tag: "keuanganMutasiBank",
     method: "mutasiBankListControllerList",
-    params: { query: mutasiSearch || undefined, rekening_id: mutasiRekening === "__all" ? undefined : mutasiRekening, status: mutasiStatus === "__all" ? undefined : mutasiStatus, limit: 100, page: 1 },
+    params: { query: mutasiSearch || undefined, status: mutasiStatus === "__all" ? undefined : mutasiStatus, limit: 100, page: 1 },
     enabled: view === "mutasi",
     queryFn: async (params) => {
       setBrowserToken();
@@ -618,30 +616,6 @@ export default function InvoicePageClient() {
       : [],
     [settling, settlingJobInvoice, receiptForm.nominal],
   );
-  const accountsQuery = use_query({
-    tag: "masterRekeningBank",
-    method: "masterRekeningFindAllControllerFindAll",
-    params: undefined,
-    enabled: (Boolean(settling) && canSettle) || view === "mutasi",
-    queryFn: async () => {
-      setBrowserToken();
-      return apiData(browserApi.masterRekeningBank.masterRekeningFindAllControllerFindAll({ format: "json" }));
-    },
-  });
-  const accounts = listRows(accountsQuery.data).length
-    ? listRows(accountsQuery.data)
-    : (() => {
-        const item = payload(accountsQuery.data);
-        return Array.isArray(item) ? item : [];
-      })();
-  const accountOptions = useMemo(
-    () =>
-      accounts.map((item) => ({
-        value: String(item.id),
-        label: [item.nama_bank, item.nomor_rekening, item.nama_rekening].filter(Boolean).join(" · ") || "Rekening bank",
-      })),
-    [accounts],
-  );
   const invalidate = [apiQueryKeys.resource("keuanganInvoiceDanSettlement"), apiQueryKeys.resource("keuanganMutasiBank"), apiQueryKeys.resource("retail")];
   const createMutation = use_mutation<unknown, Error, CreateInvoiceDto>({
     tag: "keuanganInvoiceDanSettlement",
@@ -664,7 +638,6 @@ export default function InvoicePageClient() {
     mutationFn: async ({ mutasi, invoiceId, payment, proof }) => {
       setBrowserToken();
       const created = await uploadHrisFile("/api/keuangan/mutasi-bank", proof, {
-        rekening_id: mutasi.rekening_id,
         tanggal_transaksi: mutasi.tanggal_transaksi,
         nominal: String(mutasi.nominal),
         ...(mutasi.mata_uang ? { mata_uang: mutasi.mata_uang } : {}),
@@ -862,8 +835,8 @@ export default function InvoicePageClient() {
     // memakai bruto karena mutasi berisi netto + PPN.
     const { brutoTersisa } = sisaTagihan(settling);
     const nettoPortion = nettoDiterima(settling, amount);
-    if (!receiptForm.rekening_id || !receiptForm.tanggal_transaksi || !receiptForm.referensi_bank.trim() || !receiptProof || amount <= 0 || (isUsd && (!amountValas || amountValas <= 0 || !exchangeRate || exchangeRate <= 0))) {
-      setError("Rekening, tanggal, referensi bank, bukti penerimaan, dan nominal positif wajib diisi.");
+    if (!receiptForm.tanggal_transaksi || !receiptForm.referensi_bank.trim() || !receiptProof || amount <= 0 || (isUsd && (!amountValas || amountValas <= 0 || !exchangeRate || exchangeRate <= 0))) {
+      setError("Tanggal, referensi bank, bukti penerimaan, dan nominal positif wajib diisi.");
       return;
     }
     if (isUsd) {
@@ -902,8 +875,7 @@ export default function InvoicePageClient() {
         invoiceId: String(settling.id),
         proof: receiptProof,
         mutasi: {
-          rekening_id: receiptForm.rekening_id,
-          tanggal_transaksi: receiptForm.tanggal_transaksi,
+            tanggal_transaksi: receiptForm.tanggal_transaksi,
           nominal: amount,
           ...(isUsd ? { mata_uang: "USD" as const, nominal_valas: amountValas, kurs_realisasi: exchangeRate } : {}),
           referensi_bank: receiptForm.referensi_bank.trim(),
@@ -974,7 +946,7 @@ export default function InvoicePageClient() {
     ...(canReadInvoices ? [{ id: "invoice" as const, label: "Daftar Invoice", count: rows.length }] : []),
     ...(canReadInvoices ? [
       { id: "rekap" as const, label: "Rekap Bulanan", count: Number(rekap?.ringkasan?.total_invoice ?? 0) },
-      { id: "mutasi" as const, label: "Mutasi Bank", count: mutasiRows.length },
+      { id: "mutasi" as const, label: "Penerimaan Bank", count: mutasiRows.length },
       { id: "laporan" as const, label: "Laporan Penerimaan", count: sptjRows.length + realisasiRows.length },
     ] : []),
   ];
@@ -984,8 +956,8 @@ export default function InvoicePageClient() {
     <section className="hris-page invoice-page space-y-5">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold">Penerimaan & Rekonsiliasi</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Pantau invoice resmi, catat penerimaan, cocokkan mutasi bank, dan buka laporan pendapatan. Pengajuan serta validasi tagihan tersedia pada halaman Proforma & Validasi.</p>
+          <h1 className="text-2xl font-bold">Penerimaan Invoice</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Pantau invoice resmi, catat penerimaan bank, dan buka laporan pendapatan. Pengajuan serta validasi tagihan tersedia pada halaman Proforma & Validasi.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           {canPosting && (
@@ -1645,15 +1617,15 @@ export default function InvoicePageClient() {
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="flex items-center gap-2 text-sm font-semibold">
-                  <Landmark size={15} /> Mutasi bank
+                  <Landmark size={15} /> Penerimaan bank
                 </h2>
-                <p className="text-xs text-muted-foreground">Dana masuk yang dicatat bendahara. Mutasi tanpa invoice terkait belum masuk rekap penerimaan.</p>
+                <p className="text-xs text-muted-foreground">Catatan dana masuk dari bank. Penerimaan yang belum ditautkan ke invoice belum masuk rekap pendapatan.</p>
               </div>
             </div>
             {mutasiQuery.isLoading && <p className="py-8 text-center text-sm text-muted-foreground">Memuat mutasi bank…</p>}
             {mutasiQuery.isError && (
               <EmptyData
-                label="Daftar mutasi bank belum dapat dimuat."
+                label="Daftar penerimaan bank belum dapat dimuat."
                 action={
                   <Button type="button" variant="outline" size="sm" onClick={() => void mutasiQuery.refetch()}>
                     Coba lagi
@@ -1670,7 +1642,6 @@ export default function InvoicePageClient() {
                 searchPlaceholder="Cari referensi bank atau nama pengirim…"
                 onSearchChange={setMutasiSearch}
                 filters={[
-                  { field: "rekening_id", label: "Rekening", options: accountOptions },
                   {
                     field: "status",
                     label: "Status",
@@ -1681,20 +1652,12 @@ export default function InvoicePageClient() {
                     ],
                   },
                 ]}
-                filterValues={{ rekening_id: mutasiRekening, status: mutasiStatus }}
-                onFilterChange={(field, value) => (field === "rekening_id" ? setMutasiRekening(value) : setMutasiStatus(value))}
+                filterValues={{ status: mutasiStatus }}
+                onFilterChange={(_field, value) => setMutasiStatus(value)}
                 columns={[
                   { key: "tanggal_transaksi", header: "Tanggal", render: (row) => date(row.tanggal_transaksi) },
                   { key: "referensi_bank", header: "Referensi", render: (row) => <span className="font-medium">{String(row.referensi_bank ?? "—")}</span> },
                   { key: "nama_pengirim", header: "Pengirim", render: (row) => row.nama_pengirim ?? "—" },
-                  {
-                    key: "rekening",
-                    header: "Rekening",
-                    render: (row) => {
-                      const account = nested(row, "rekening");
-                      return account ? [account.nama_bank, account.nomor_rekening].filter(Boolean).join(" · ") : "—";
-                    },
-                  },
                   { key: "nominal", header: "Nominal", render: (row) => formatRupiah(row.nominal) },
                   {
                     key: "sisa_belum_dicocokkan",
@@ -2414,7 +2377,7 @@ export default function InvoicePageClient() {
                         <thead className="bg-muted/50 text-muted-foreground">
                           <tr>
                             <th className="p-2.5">Tanggal</th>
-                            <th className="p-2.5">Referensi / rekening</th>
+                            <th className="p-2.5">Referensi bank</th>
                             <th className="p-2.5">Divalidasi oleh</th>
                             <th className="p-2.5 text-right">Dana masuk</th>
                             <th className="p-2.5">Selisih</th>
@@ -2425,7 +2388,6 @@ export default function InvoicePageClient() {
                         <tbody>
                           {payments.map((payment, index) => {
                             const bankMutation = nested(payment, "mutasi_bank");
-                            const account = nested(bankMutation ?? {}, "rekening");
                             const jenisSelisih = payment.jenis_selisih ? String(payment.jenis_selisih) : "";
                             const paymentCurrency = String(bankMutation?.mata_uang ?? (payment.nominal_valas != null ? "USD" : "IDR"));
                             const hasValasReceipt = paymentCurrency === "USD";
@@ -2439,7 +2401,7 @@ export default function InvoicePageClient() {
                                 <td className="whitespace-nowrap p-2.5">{date(payment.divalidasi_pada ?? bankMutation?.tanggal_transaksi)}</td>
                                 <td className="p-2.5">
                                   <span className="font-medium">{String(bankMutation?.referensi_bank ?? "—")}</span>
-                                  <span className="mt-0.5 block text-muted-foreground">{[account?.nama_bank, account?.nomor_rekening, account?.nama_rekening].filter(Boolean).join(" · ") || "Rekening tidak tersedia"}</span>
+                                  <span className="mt-0.5 block text-muted-foreground">Pengirim: {String(bankMutation?.nama_pengirim ?? "Tidak dicatat")}</span>
                                 </td>
                                 <td className="p-2.5">{nested(payment, "validator")?.nama ?? "—"}</td>
                                 <td className="whitespace-nowrap p-2.5 text-right font-semibold tabular-nums">
@@ -2566,23 +2528,12 @@ export default function InvoicePageClient() {
             >
               Batal
             </Button>
-            <Button disabled={receiptMutation.isPending || accountsQuery.isLoading} onClick={settle}>
+            <Button disabled={receiptMutation.isPending} onClick={settle}>
               {receiptMutation.isPending ? <LoaderCircle className="animate-spin" size={16} /> : <CircleDollarSign size={16} />} Konfirmasi Penerimaan
             </Button>
           </>
         }
       >
-        <label className="grid gap-1 text-sm">
-          Rekening penerima *
-          <select className="h-10 rounded-md border border-input bg-background px-3 text-sm" value={receiptForm.rekening_id} onChange={(event) => setReceiptForm((current) => ({ ...current, rekening_id: event.target.value }))}>
-            <option value="">Pilih rekening</option>
-            {accounts.map((item) => (
-              <option key={String(item.id)} value={String(item.id)}>
-                {String(item.nama_bank ?? "Bank")} · {String(item.nomor_rekening ?? "")} · {String(item.nama_rekening ?? "")}
-              </option>
-            ))}
-          </select>
-        </label>
         <div className="grid items-start gap-3 sm:grid-cols-2">
           <label className="grid gap-1 text-sm">
             Tanggal transaksi *<Input type="date" value={receiptForm.tanggal_transaksi} onChange={(event) => setReceiptForm((current) => ({ ...current, tanggal_transaksi: event.target.value }))} />
@@ -2752,17 +2703,6 @@ export default function InvoicePageClient() {
           <DocumentUploadField label="Bukti penerimaan bank *" accept=".pdf,.jpg,.jpeg,.png" value={receiptProof} onChange={setReceiptProof} disabled={receiptMutation.isPending} className="p-3 sm:p-3" />
           <p className="mt-1.5 text-xs text-muted-foreground">Unggah bukti transfer masuk atau cuplikan mutasi rekening agar pembayaran dapat diverifikasi. Format PDF, JPG, atau PNG; maksimal 10 MB.</p>
         </div>
-        {accountsQuery.isError && (
-          <EmptyData
-            className="min-h-0 border-0 p-3 [&_.empty-pyramid]:hidden"
-            label="Daftar rekening belum dapat dimuat."
-            action={
-              <Button type="button" variant="outline" size="sm" onClick={() => void accountsQuery.refetch()}>
-                Coba lagi
-              </Button>
-            }
-          />
-        )}
         {error && (
           <Alert variant="destructive">
             <AlertDescription>{error}</AlertDescription>

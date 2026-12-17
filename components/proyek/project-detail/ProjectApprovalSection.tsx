@@ -44,6 +44,8 @@ export function ProjectApprovalSection({ project, status, workflowVersion, isLay
       : status === "DISETUJUI_PIMPINAN" ? 4
       : status === "SELESAI" ? 6 : 0;
   const rejected = status.startsWith("DITOLAK");
+  const timelineColumns = workflowVersion >= 3 ? "sm:grid-cols-8" : workflowVersion >= 2 ? "sm:grid-cols-7" : "sm:grid-cols-6";
+  const timelineMinWidth = workflowVersion >= 3 ? "sm:min-w-[56rem]" : workflowVersion >= 2 ? "sm:min-w-[49rem]" : "sm:min-w-[42rem]";
 
   return (
     <div className="rounded-2xl border border-border bg-background p-5 shadow-sm sm:p-6">
@@ -65,23 +67,26 @@ export function ProjectApprovalSection({ project, status, workflowVersion, isLay
           <p className="text-sm font-semibold">Alur persetujuan proyek</p>
           <p className="text-xs text-muted-foreground">Proses berjalan berurutan. Rencana Operasional (RO) aktif setelah persetujuan pimpinan.</p>
         </div>
-        <ol className={`grid grid-cols-1 gap-0 sm:grid-cols-5 ${workflowVersion >= 3 ? "xl:grid-cols-7" : workflowVersion >= 2 ? "xl:grid-cols-6" : ""}`}>
-          {steps.map((step, index) => {
-            const complete = !rejected && index < currentIndex;
-            const active = !rejected && index === currentIndex && currentIndex < steps.length;
-            const color = complete ? "bg-emerald-600" : active ? "bg-primary" : "bg-border";
-            return (
-              <li key={step} className="relative flex gap-3 pb-5 last:pb-0 sm:flex-col sm:items-center sm:pb-0 sm:text-center">
-                {index < steps.length - 1 && <span aria-hidden="true" className={`absolute left-[15px] top-8 h-[calc(100%-1rem)] w-0.5 ${complete ? "bg-emerald-600" : "bg-border"} sm:left-[calc(50%+16px)] sm:top-[15px] sm:h-0.5 sm:w-[calc(100%-32px)]`} />}
-                <span className={`relative z-10 flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white ${color}`} aria-label={complete ? "Selesai" : active ? "Sedang diproses" : "Menunggu"}>{complete ? <Check size={16} /> : index + 1}</span>
-                <span className="pt-1 sm:pt-2">
-                  <span className={`block text-sm font-medium leading-snug ${complete ? "text-emerald-800" : active ? "text-foreground" : "text-muted-foreground"}`}>{step}</span>
-                  <span className={`mt-1 block text-xs ${complete ? "text-emerald-700" : active ? "text-primary" : "text-muted-foreground"}`}>{complete ? "Selesai" : active ? "Sedang diproses" : "Menunggu"}</span>
-                </span>
-              </li>
-            );
-          })}
-        </ol>
+        <p className="mb-2 hidden text-xs text-muted-foreground sm:block xl:hidden">Geser alur ke samping untuk melihat semua tahap.</p>
+        <div className="project-approval-timeline-scroll overflow-x-auto">
+          <ol className={`project-approval-timeline grid grid-cols-1 gap-0 ${timelineColumns} ${timelineMinWidth}`}>
+            {steps.map((step, index) => {
+              const complete = !rejected && index < currentIndex;
+              const active = !rejected && index === currentIndex && currentIndex < steps.length;
+              const color = complete ? "bg-emerald-600" : active ? "bg-primary" : "bg-border";
+              return (
+                <li key={step} className="relative flex gap-3 pb-5 last:pb-0 sm:flex-col sm:items-center sm:pb-0 sm:text-center">
+                  {index < steps.length - 1 && <span aria-hidden="true" className={`absolute left-[15px] top-8 h-[calc(100%-1rem)] w-0.5 ${complete ? "bg-emerald-600" : "bg-border"} sm:left-[calc(50%+16px)] sm:top-[15px] sm:h-0.5 sm:w-[calc(100%-32px)]`} />}
+                  <span className={`relative z-10 flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white ${color}`} aria-label={complete ? "Selesai" : active ? "Sedang diproses" : "Menunggu"}>{complete ? <Check size={16} /> : index + 1}</span>
+                  <span className="pt-1 sm:pt-2">
+                    <span className={`block text-sm font-medium leading-snug ${complete ? "text-emerald-800" : active ? "text-foreground" : "text-muted-foreground"}`}>{step}</span>
+                    <span className={`mt-1 block text-xs ${complete ? "text-emerald-700" : active ? "text-primary" : "text-muted-foreground"}`}>{complete ? "Selesai" : active ? "Sedang diproses" : "Menunggu"}</span>
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+        </div>
         {rejected && <p className="mt-4 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">Pengajuan ditolak. Silakan periksa catatan validasi.</p>}
         {isRevisionPending && <p className="mt-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">Pengajuan perlu diperbaiki oleh pemilik proyek sebelum masuk kembali ke verifikasi RO Teknis.</p>}
         {status === "DISETUJUI_PIMPINAN" && <p className="mt-4 rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Status proyek: Berjalan. RO aktif setelah disetujui Pimpinan.</p>}

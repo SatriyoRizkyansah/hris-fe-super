@@ -13,7 +13,7 @@ import { use_mutation } from "@/lib/api/use_mutation";
 import { use_query } from "@/lib/api/use_query";
 import { apiErrorMessage } from "@/lib/hris/api";
 
-type MarginRow = { id: string; kategori_kamar?: string; nama_kamar?: string; persentase?: number; unit_kerja_id?: string; rekening_id?: string; [key: string]: unknown };
+type MarginRow = { id: string; kategori_kamar?: string; nama_kamar?: string; persentase?: number; unit_kerja_id?: string; [key: string]: unknown };
 type ApiRow = { id: string; [key: string]: unknown };
 
 function responseRows<T extends ApiRow>(response: unknown): T[] {
@@ -27,7 +27,6 @@ function responseRows<T extends ApiRow>(response: unknown): T[] {
   }
   return Array.isArray(value) ? (value as T[]) : [];
 }
-type OptionRow = { id: string; nama_bank?: string; nama_rekening?: string; nomor_rekening?: string; status_aktif?: string };
 const FIXED_PERCENTAGES: Record<string, number> = {
   P1_PNS_NON_PNS: 48,
   P2_KP3: 30,
@@ -37,7 +36,6 @@ const FIXED_PERCENTAGES: Record<string, number> = {
 };
 const formatPct = (value: number) => `${value.toFixed(2).replace(/\.00$/, "")}%`;
 const isUuid = (value: unknown) => typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
-const accountLabel = (account?: OptionRow) => (account ? [account.nama_bank, account.nama_rekening, account.nomor_rekening ? `(${account.nomor_rekening})` : ""].filter(Boolean).join(" — ") : "Rekening belum dipilih");
 
 export default function PengaturanMarginClientPage() {
   const [drafts, setDrafts] = useState<Record<string, MarginRow>>({});
@@ -53,17 +51,7 @@ export default function PengaturanMarginClientPage() {
       return apiData(browserApi.masterPengaturanMargin.pengaturanMarginGetDataControllerGetData({ format: "json" }));
     },
   });
-  const accounts = use_query({
-    tag: "masterRekeningBank",
-    method: "list",
-    params: undefined,
-    queryFn: async () => {
-      setBrowserToken();
-      return apiData(browserApi.masterRekeningBank.masterRekeningFindAllControllerFindAll({ format: "json" }));
-    },
-  });
   const rows = responseRows<MarginRow>(settings.data).map((row) => drafts[row.id] ?? row);
-  const accountRows = responseRows<OptionRow>(accounts.data).filter((row) => row.status_aktif === "AKTIF");
   const total = Object.values(FIXED_PERCENTAGES).reduce((sum, percentage) => sum + percentage, 0);
   const totalOk = Math.abs(total - 100) < 0.01;
   const update = use_mutation({
@@ -73,7 +61,6 @@ export default function PengaturanMarginClientPage() {
       setBrowserToken();
       return browserApi.masterPengaturanMargin.pengaturanMarginUpdateControllerUpdate(id, {
         nama_kamar: String(row.nama_kamar ?? ""),
-        rekening_id: String(row.rekening_id ?? "") || undefined,
       });
     },
     invalidateKeys: [["api", "masterPengaturanMargin"]],
@@ -104,7 +91,7 @@ export default function PengaturanMarginClientPage() {
     <section className="hris-page space-y-5">
       <header>
         <h1 className="text-2xl font-bold">Pengaturan Margin</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Persentase pembagian dan pemilik wallet mengikuti ketentuan tetap. Rekening tujuan dapat disesuaikan.</p>
+        <p className="mt-1 text-sm text-muted-foreground">Persentase pembagian dan pemilik wallet mengikuti ketentuan tetap. Saldo dipantau per kamar, tanpa pemetaan rekening.</p>
       </header>
       <Alert className="border-sky-200 bg-sky-50/70 text-sky-950">
         <AlertTitle>Dasar peraturan</AlertTitle>
@@ -176,22 +163,6 @@ export default function PengaturanMarginClientPage() {
                     </div>
                   </label>
                 </div>
-                <label className="grid min-w-0 gap-2 text-sm font-medium">
-                  <span>Rekening tujuan distribusi</span>
-                  <select
-                    value={String(row.rekening_id ?? "")}
-                    onChange={(event) => patch(row, "rekening_id", event.target.value)}
-                    className="h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm font-normal outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/40"
-                  >
-                    <option value="">Pilih rekening tujuan…</option>
-                    {accountRows.map((account) => (
-                      <option key={account.id} value={account.id}>
-                        {accountLabel(account)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                {!row.rekening_id && <p className="text-xs text-amber-700">Rekening tujuan perlu dipilih sebelum distribusi margin.</p>}
                 <div className="mt-auto flex justify-end pt-1">
                   <Button size="sm" className="rounded-md" onClick={() => void save(row)} disabled={savingId === row.id || update.isPending}>
                     {savingId === row.id ? <LoaderCircle className="animate-spin" size={15} /> : savedId === row.id ? <Check size={15} /> : <Save size={15} />}{" "}
@@ -203,7 +174,6 @@ export default function PengaturanMarginClientPage() {
           ))}
         </div>
       )}
-      {accounts.isError && <EmptyData className="min-h-0 border-0 p-3 [&_.empty-pyramid]:hidden" label="Daftar rekening bank belum dapat dimuat." action={<Button type="button" variant="outline" size="sm" onClick={() => void accounts.refetch()}>Coba lagi</Button>} />}
     </section>
   );
 }

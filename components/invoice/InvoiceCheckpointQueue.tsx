@@ -10,7 +10,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { DataTable } from "@/components/table/DataTable";
 import { requestHrisApi, bodyData, apiErrorMessage } from "@/lib/hris/api";
 import { formatRupiah } from "@/lib/hris/format";
-import { InvoiceReviewTimeline, PROFORMA_REVIEW_STAGES, BILLING_REVIEW_STAGES, INVOICE_REVIEW_STAGES, PAYMENT_REVIEW_STAGES, type InvoiceCheckpointItem } from "@/components/invoice/InvoiceReviewTimeline";
+import { checkpointRoleLabel, InvoiceReviewTimeline, PROFORMA_REVIEW_STAGES, BILLING_REVIEW_STAGES, INVOICE_REVIEW_STAGES, PAYMENT_REVIEW_STAGES, type InvoiceCheckpointItem } from "@/components/invoice/InvoiceReviewTimeline";
 
 type Row = {
   id: string;
@@ -223,10 +223,15 @@ export function InvoiceCheckpointQueue({
     },
     {
       key: "status",
-      header: "STATUS",
-      render: (row: TableRow) => <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ${row.status === "MENUNGGU" ? "bg-amber-50 text-amber-800" : row.status === "DISETUJUI" ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-800"}`}>
-        {row.status === "MENUNGGU" ? "Perlu validasi" : row.status === "DISETUJUI" ? "Disetujui" : "Dikembalikan"}
-      </span>,
+      header: "STATUS / ROLE PENANGGUNG JAWAB",
+      render: (row: TableRow) => <div className="min-w-48 space-y-1">
+        <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ${row.status === "MENUNGGU" ? "bg-amber-50 text-amber-800" : row.status === "DISETUJUI" ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-800"}`}>
+          {row.status === "MENUNGGU" ? "Perlu validasi" : row.status === "DISETUJUI" ? "Disetujui" : "Dikembalikan"}
+        </span>
+        <p className={`text-xs leading-4 ${row.status === "MENUNGGU" ? "font-semibold text-amber-800" : "text-muted-foreground"}`}>
+          {row.status === "MENUNGGU" ? "Menunggu tindakan:" : row.status === "DISETUJUI" ? "Tahap pemeriksa:" : "Dikembalikan oleh:"} {checkpointRoleLabel(row.tahap)}
+        </p>
+      </div>,
     },
     {
       key: "aksi",

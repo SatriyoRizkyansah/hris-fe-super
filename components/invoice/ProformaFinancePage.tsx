@@ -29,7 +29,7 @@ const pageCopy: Record<View, { eyebrow: string; title: string; description: stri
   validasi: {
     eyebrow: "ANTREAN KEUANGAN",
     title: "Validasi Proforma & Invoice",
-    description: "Periksa tahapan sesuai role Anda, dari validasi draft proforma hingga verifikasi penerimaan oleh PJU Admin dan Manager Operasional. Nilai, pajak, dokumen, dan riwayat tersedia di Detail.",
+    description: "Setiap baris menunjukkan tahap dan role yang perlu bertindak. Item yang menunggu validasi ditampilkan lebih dahulu; nilai, pajak, dokumen, dan riwayat tersedia di Detail.",
   },
 };
 

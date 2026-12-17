@@ -29,6 +29,11 @@ const STAGES = {
     { key: "PEMBAYARAN_MO", role: "Manager Operasional PILT", action: "Memverifikasi pembayaran dan memposting status lunas" },
   ],
 } as const;
+const ALL_STAGES = [...STAGES.proforma, ...STAGES.billing, ...STAGES.invoice, ...STAGES.payment];
+
+export function checkpointRoleLabel(tahap: string) {
+  return ALL_STAGES.find((stage) => stage.key === tahap)?.role ?? "Petugas terkait";
+}
 
 function dateLabel(value?: string | null) {
   if (!value) return "";
@@ -45,7 +50,7 @@ function uploadedFileUrl(path: string) {
 export function pendingCheckpointRole(checkpoints: InvoiceCheckpointItem[] = []) {
   const current = checkpoints.find((checkpoint) => checkpoint.status === "MENUNGGU");
   if (!current) return null;
-  return [...STAGES.proforma, ...STAGES.billing, ...STAGES.invoice, ...STAGES.payment].find((stage) => stage.key === current.tahap)?.role ?? current.tahap;
+  return checkpointRoleLabel(current.tahap);
 }
 
 export function InvoiceReviewTimeline({

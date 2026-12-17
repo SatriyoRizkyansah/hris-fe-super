@@ -30,13 +30,13 @@ import type { CreatePengajuanBelanjaDto } from "@/lib/api/generated/api-generate
 type Row = Record<string, any>;
 type Form = { ro_id: string; permintaan_pbj_id: string; nama_kegiatan: string; no_kuitansi: string; tanggal: string; jumlah: string; keterangan: string; jenis: "BELANJA_LANGSUNG" | "PANJAR_PERJALANAN" };
 type ProjectRow = { id: string; no_kontrak?: string; nama_proyek?: string; tahun_fiscal?: number };
-type PaymentForm = { nomor_pembayaran?: string; tanggal_bayar: string; catatan?: string; dana_sumber_id?: string };
+type PaymentForm = { nomor_pembayaran?: string; tanggal_bayar: string; metode?: "BANK" | "TUNAI"; catatan?: string; dana_sumber_id?: string };
 type ReviewPengajuanBelanjaDto = { disetujui: boolean; catatan?: string };
-type BayarPengajuanBelanjaDto = { nomor_pembayaran?: string; tanggal_bayar: string; catatan?: string; dana_sumber_id: string };
+type BayarPengajuanBelanjaDto = { nomor_pembayaran?: string; tanggal_bayar: string; metode?: "BANK" | "TUNAI"; catatan?: string; dana_sumber_id: string };
 const today = () => new Date().toISOString().slice(0, 10);
 const NO_PBJ_REFERENCE = "__tanpa_referensi_pbj__";
 const blankForm = (): Form => ({ ro_id: "", permintaan_pbj_id: "", nama_kegiatan: "", no_kuitansi: "", tanggal: today(), jumlah: "", keterangan: "", jenis: "BELANJA_LANGSUNG" });
-const blankPayment = (): PaymentForm => ({ nomor_pembayaran: "", tanggal_bayar: today(), catatan: "" });
+const blankPayment = (): PaymentForm => ({ nomor_pembayaran: "", tanggal_bayar: today(), metode: "BANK", catatan: "" });
 function listRows(value: unknown): Row[] {
   let current: any = value;
   for (let index = 0; index < 4 && current && typeof current === "object"; index += 1) {
@@ -698,6 +698,7 @@ export default function PengajuanBelanjaPageClient() {
       uploadHrisFile(`/api/pengajuan-belanja/${id}/bayar`, file, {
         ...(data.nomor_pembayaran ? { nomor_pembayaran: data.nomor_pembayaran } : {}),
         tanggal_bayar: data.tanggal_bayar,
+        metode: data.metode ?? "BANK",
         ...(data.dana_sumber_id ? { dana_sumber_id: data.dana_sumber_id } : {}),
         ...(data.catatan ? { catatan: data.catatan } : {}),
       }),
@@ -811,6 +812,7 @@ export default function PengajuanBelanjaPageClient() {
       uploadHrisFile(`/api/retail/pengajuan-belanja/${id}/bayar`, file, {
         ...(form.nomor_pembayaran ? { nomor_pembayaran: form.nomor_pembayaran } : {}),
         tanggal_bayar: form.tanggal_bayar,
+        metode: form.metode ?? "BANK",
         ...(form.catatan ? { catatan: form.catatan } : {}),
       }),
     successMessage: "Pembayaran pengajuan retail berhasil dicatat.",
@@ -1387,6 +1389,12 @@ export default function PengajuanBelanjaPageClient() {
                 Tanggal bayar *
                 <Input type="date" value={retailPayment.tanggal_bayar} onChange={(event) => setRetailPayment((current) => ({ ...current, tanggal_bayar: event.target.value }))} />
               </label>
+              <label className="grid gap-1 text-sm">
+                Cara bayar *
+                <select className="h-9 rounded-md border border-input bg-background px-3 text-sm" value={retailPayment.metode ?? "BANK"} onChange={(event) => setRetailPayment((current) => ({ ...current, metode: event.target.value as "BANK" | "TUNAI" }))}>
+                  <option value="BANK">Transfer bank</option><option value="TUNAI">Tunai</option>
+                </select>
+              </label>
               <div className="sm:col-span-2">
                 <DocumentUploadField label="Bukti pembayaran *" accept=".pdf,.jpg,.jpeg,.png" value={retailPaymentFile} onChange={setRetailPaymentFile} disabled={retailPayMutation.isPending} className="p-3 sm:p-3" />
                 <p className="mt-1 text-xs text-muted-foreground">Lampirkan bukti transfer atau dokumen pembayaran (PDF/JPG/PNG, maks. 10 MB).</p>
@@ -1582,6 +1590,12 @@ export default function PengajuanBelanjaPageClient() {
           <label className="grid gap-1 text-sm">
             Tanggal bayar *
             <Input type="date" value={payment.tanggal_bayar} onChange={(event) => setPayment((current) => ({ ...current, tanggal_bayar: event.target.value }))} />
+          </label>
+          <label className="grid gap-1 text-sm">
+            Cara bayar *
+            <select className="h-9 rounded-md border border-input bg-background px-3 text-sm" value={payment.metode ?? "BANK"} onChange={(event) => setPayment((current) => ({ ...current, metode: event.target.value as "BANK" | "TUNAI" }))}>
+              <option value="BANK">Transfer bank</option><option value="TUNAI">Tunai</option>
+            </select>
           </label>
         </div>
         {!(payment.nomor_pembayaran ?? "").trim() && <NomorPembayaranPreview nomor={paymentNomor.nomorOtomatis} />}
