@@ -13,10 +13,6 @@ import { MoneyFlow } from "@/components/common/MoneyFlow";
 import { DocumentUploadField } from "@/components/common/DocumentUploadField";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { DataTable } from "@/components/table";
-import { InvoiceRequestBillingQueue } from "@/components/invoice/InvoiceRequestBillingQueue";
-import { RetailInvoiceRequestBillingQueue } from "@/components/invoice/RetailInvoiceRequestBillingQueue";
-import { RentalInvoiceRequestBillingQueue } from "@/components/invoice/RentalInvoiceRequestBillingQueue";
-import { InvoiceCheckpointQueue } from "@/components/invoice/InvoiceCheckpointQueue";
 import { EmptyData } from "@/components/loading/EmptyData";
 import { browserApi } from "@/lib/api/browser-client";
 import { apiData, getBrowserToken, setBrowserToken, useCurrentUser } from "@/lib/api/hooks";
@@ -307,7 +303,7 @@ async function downloadReport(path: string, params: Record<string, unknown>, fal
 
 export default function InvoicePageClient() {
   const [mounted, setMounted] = useState(false);
-  const [view, setView] = useState<"invoice" | "pengajuan-job" | "pengajuan-retail" | "pengajuan-penyewaan" | "verifikasi" | "rekap" | "mutasi" | "laporan">("invoice");
+  const [view, setView] = useState<"invoice" | "rekap" | "mutasi" | "laporan">("invoice");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("__all");
   const [diposting, setDiposting] = useState("__all");
@@ -321,8 +317,6 @@ export default function InvoicePageClient() {
   const [reportPeriod, setReportPeriod] = useState<PeriodFilter>(blankPeriod);
   const [exporting, setExporting] = useState("");
   const [creating, setCreating] = useState(false);
-  const [billingRequestToOpen, setBillingRequestToOpen] = useState("");
-  const [billingRetailRequestToOpen, setBillingRetailRequestToOpen] = useState("");
   const [invoiceSource, setInvoiceSource] = useState<"project" | "retail">("project");
   const [settling, setSettling] = useState<Row | null>(null);
   const [postingTarget, setPostingTarget] = useState<Row | null>(null);
@@ -349,44 +343,31 @@ export default function InvoicePageClient() {
   // Seluruh flag berbasis role harus menunggu `mounted` agar render server dan
   // render pertama di klien identik (mencegah React hydration mismatch).
   const canCreate = mounted && ["superadmin", "keu_billing"].includes(role);
-  const canBill = mounted && ["superadmin", "keu_billing"].includes(role);
   const canSettle = mounted && ["superadmin", "keu_bendahara_pendapatan"].includes(role);
   const canPosting = mounted && ["superadmin", "pilt_manager_operasional"].includes(role);
-  const canReviewInvoice = mounted && ["superadmin", "keu_penguji", "keu_subkoor", "kepala_bagian_umum", "keu_billing", "pju_admin", "pilt_manager_operasional"].includes(role);
   const canReadInvoices = mounted && ["superadmin", "keu_penguji", "keu_billing", "keu_bendahara_pendapatan", "keu_bendahara_pengeluaran", "pilt_manager_operasional", "pimpinan", "spi"].includes(role);
-  useEffect(() => {
-    if (canReviewInvoice && !canReadInvoices) setView("verifikasi");
-  }, [canReadInvoices, canReviewInvoice]);
   useEffect(() => {
     if (!canCreate) return;
     const params = new URLSearchParams(window.location.search);
     const retail = params.get("createRetail") === "1";
     const legacyProjectCreate = params.get("createInvoice") === "1";
-    const reviewRequestId = params.get("reviewRequestId");
-    const reviewRetailRequestId = params.get("reviewRetailRequestId");
-    if (!retail && !legacyProjectCreate && !reviewRequestId && !reviewRetailRequestId) return;
+    if (!retail && !legacyProjectCreate) return;
+    if (legacyProjectCreate && !retail) {
+      window.location.assign("/dashboard/proforma");
+      return;
+    }
     if (retail) {
       setInvoiceSource("retail");
       setInvoiceForm({ ...blankInvoice(), retail_job_id: params.get("retailJobId") ?? "" });
       setCreating(true);
       setError("");
-    } else if (reviewRequestId) {
-      setView("pengajuan-job");
-      setBillingRequestToOpen(reviewRequestId);
-    } else if (reviewRetailRequestId) {
-      setView("pengajuan-retail");
-      setBillingRetailRequestToOpen(reviewRetailRequestId);
     } else {
-      // Invoice proyek hanya masuk dari pengajuan DPM per Job. Tautan lama
-      // diarahkan ke antrean Billing agar tidak membuka penerbitan langsung.
-      setView("pengajuan-job");
+      setView("invoice");
     }
     params.delete("createRetail");
     params.delete("createInvoice");
     params.delete("terminId");
     params.delete("retailJobId");
-    params.delete("reviewRequestId");
-    params.delete("reviewRetailRequestId");
     const query = params.toString();
     window.history.replaceState(window.history.state, "", `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`);
   }, [canCreate]);
@@ -990,11 +971,7 @@ export default function InvoicePageClient() {
   }
   const postingRowsUnposted = rows.filter((row) => String(row.status) === "LUNAS" && !row.diposting_pada);
   const tabs = [
-    ...(canReadInvoices ? [{ id: "invoice" as const, label: "Invoice & Penerimaan", count: rows.length }] : []),
-    ...(canCreate ? [{ id: "pengajuan-job" as const, label: "Pengajuan Job", count: null }] : []),
-    ...(canCreate ? [{ id: "pengajuan-retail" as const, label: "Pengajuan Retail", count: null }] : []),
-    ...(canBill ? [{ id: "pengajuan-penyewaan" as const, label: "Pengajuan Penyewaan", count: null }] : []),
-    ...(canReviewInvoice ? [{ id: "verifikasi" as const, label: "Verifikasi Pendapatan", count: null }] : []),
+    ...(canReadInvoices ? [{ id: "invoice" as const, label: "Daftar Invoice", count: rows.length }] : []),
     ...(canReadInvoices ? [
       { id: "rekap" as const, label: "Rekap Bulanan", count: Number(rekap?.ringkasan?.total_invoice ?? 0) },
       { id: "mutasi" as const, label: "Mutasi Bank", count: mutasiRows.length },
@@ -1007,8 +984,8 @@ export default function InvoicePageClient() {
     <section className="hris-page invoice-page space-y-5">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold">Invoice & Penerimaan</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Kelola tagihan Proyek, Retail, dan Penyewaan di satu tempat. Bendahara mencatat pembayaran, lalu verifikasi dan posting mengikuti tahapnya.</p>
+          <h1 className="text-2xl font-bold">Penerimaan & Rekonsiliasi</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Pantau invoice resmi, catat penerimaan, cocokkan mutasi bank, dan buka laporan pendapatan. Pengajuan serta validasi tagihan tersedia pada halaman Proforma & Validasi.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           {canPosting && (
@@ -1220,10 +1197,6 @@ export default function InvoicePageClient() {
           </CardContent>
         </Card>
       )}
-      {view === "pengajuan-job" && canCreate && <InvoiceRequestBillingQueue initialRequestId={billingRequestToOpen} />}
-      {view === "pengajuan-retail" && canCreate && <RetailInvoiceRequestBillingQueue initialRequestId={billingRetailRequestToOpen} />}
-      {view === "verifikasi" && canReviewInvoice && <InvoiceCheckpointQueue />}
-      {view === "pengajuan-penyewaan" && canBill && <RentalInvoiceRequestBillingQueue onOpenInvoiceList={() => setView("invoice")} />}
       {view === "rekap" && (
         <div className="space-y-4">
           <Card>

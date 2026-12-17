@@ -8,7 +8,6 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Modal } from "@/components/modal/Modal";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { DataTable } from "@/components/table/DataTable";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { requestHrisApi, bodyData, apiErrorMessage } from "@/lib/hris/api";
 import { formatRupiah } from "@/lib/hris/format";
 import { InvoiceReviewTimeline, PROFORMA_REVIEW_STAGES, BILLING_REVIEW_STAGES, INVOICE_REVIEW_STAGES, PAYMENT_REVIEW_STAGES, type InvoiceCheckpointItem } from "@/components/invoice/InvoiceReviewTimeline";
@@ -28,7 +27,24 @@ type Row = {
     referensi?: string;
     pelanggan?: string;
     nilai?: number | null;
+    nilai_dibayar?: number | null;
+    nilai_sisa?: number | null;
     mata_uang?: string;
+    kontrak?: {
+      nama?: string | null;
+      nomor?: string | null;
+      nilai_idr?: number | null;
+      nilai_valas?: number | null;
+      mata_uang?: string;
+      tanggal_mulai?: string | null;
+      tanggal_selesai?: string | null;
+    } | null;
+    termin?: {
+      nomor: number;
+      nilai: number;
+      persentase?: number | null;
+      jatuh_tempo?: string | null;
+    } | null;
     status_invoice?: string;
     status_faktur_pajak?: string;
     nsfp?: string | null;
@@ -41,12 +57,16 @@ type Row = {
       dpp_idr?: number | null;
       ppn_idr?: number | null;
       bruto_idr?: number | null;
+      dpp_valas?: number | null;
+      ppn_valas?: number | null;
+      bruto_valas?: number | null;
       mata_uang?: string;
       nilai_netto_valas?: number | null;
       kurs_pajak?: number | null;
     } | null;
     dokumen?: { label: string; path: string }[];
-    penerimaan?: { label: string; tanggal: string; referensi?: string | null; nominal: number; nominal_teralokasi?: number; file_bukti?: string | null; nama_pengirim?: string | null }[];
+    penerimaan?: { label: string; tanggal: string; referensi?: string | null; nominal: number; nominal_teralokasi?: number; mata_uang?: string; nominal_valas?: number | null; nominal_teralokasi_valas?: number | null; file_bukti?: string | null; nama_pengirim?: string | null; nomor_invoice?: string | null }[];
+    penerimaan_kontrak?: { label: string; tanggal: string; referensi?: string | null; nominal: number; nominal_teralokasi?: number; mata_uang?: string; nominal_valas?: number | null; nominal_teralokasi_valas?: number | null; file_bukti?: string | null; nama_pengirim?: string | null; nomor_invoice?: string | null }[];
   };
 };
 type Decision = "DISETUJUI" | "DIKEMBALIKAN";
@@ -82,21 +102,23 @@ const stagesFor = (row: Row) => row.tahap.startsWith("PROFORMA")
       : PAYMENT_REVIEW_STAGES;
 
 function SummaryItem({ label, children }: { label: string; children: ReactNode }) {
-  return <div className="min-w-0 rounded-lg bg-muted/30 px-3 py-2.5"><p className="text-xs text-muted-foreground">{label}</p><div className="mt-1 break-words text-sm font-medium">{children}</div></div>;
+  return <div className="min-w-0 border-l-2 border-slate-200 py-0.5 pl-3"><p className="text-xs text-muted-foreground">{label}</p><div className="mt-1 break-words text-sm font-medium">{children}</div></div>;
 }
 
 export function InvoiceCheckpointQueue({
   stageFilter,
+  initialStatusFilter = "SEMUA",
   title = "Validasi Proforma, Invoice & Pembayaran",
   description = "Daftar menampilkan tahap yang menjadi kewenangan Anda, termasuk keputusan sebelumnya. Buka detail untuk memeriksa nilai, dokumen, dan riwayat persetujuan.",
 }: {
   stageFilter?: string[];
+  initialStatusFilter?: StatusFilter;
   title?: string;
   description?: string;
 }) {
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("SEMUA");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>(initialStatusFilter);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [detailTarget, setDetailTarget] = useState<Row | null>(null);
@@ -219,7 +241,30 @@ export function InvoiceCheckpointQueue({
   ];
 
   const docs = detailTarget?.sumber?.dokumen ?? [];
-  const receipts = detailTarget?.sumber?.penerimaan ?? [];
+  const receipts = detailTarget?.sumber?.penerimaan_kontrak ?? detailTarget?.sumber?.penerimaan ?? [];
+  const receiptTotals = receipts.reduce<{ bruto: Record<string, number>; netto: Record<string, number> }>((totals, receipt) => {
+    const grossCurrency = receipt.mata_uang === "USD" && receipt.nominal_valas != null ? "USD" : "IDR";
+    const gross = grossCurrency === "USD" ? receipt.nominal_valas! : receipt.nominal;
+    const netCurrency = receipt.nominal_teralokasi_valas != null ? "USD" : "IDR";
+    const net = receipt.nominal_teralokasi_valas ?? receipt.nominal_teralokasi ?? 0;
+    totals.bruto[grossCurrency] = (totals.bruto[grossCurrency] ?? 0) + gross;
+    totals.netto[netCurrency] = (totals.netto[netCurrency] ?? 0) + net;
+    return totals;
+  }, { bruto: {}, netto: {} });
+  const contract = detailTarget?.sumber?.kontrak;
+  const term = detailTarget?.sumber?.termin;
+  const currentRequest = detailTarget?.sumber;
+  const proforma = currentRequest?.proforma;
+  const receiptSummary = (field: "bruto" | "netto") => {
+    const entries = Object.entries(receiptTotals[field]).filter(([, amount]) => amount > 0);
+    return entries.length ? entries.map(([currency, amount]) => <span key={currency} className="block">{formatMoney(amount, currency)}</span>) : <span className="text-muted-foreground">Belum ada penerimaan</span>;
+  };
+  const contractValue = contract?.mata_uang === "USD" && contract.nilai_valas != null
+    ? <><span className="block">{formatMoney(contract.nilai_valas, "USD")}</span>{contract.nilai_idr != null && <span className="mt-1 block text-xs font-normal text-muted-foreground">Nilai kontrak: {formatRupiah(contract.nilai_idr)}</span>}</>
+    : contract?.nilai_idr != null ? formatRupiah(contract.nilai_idr) : "—";
+  const requestValue = currentRequest?.mata_uang === "USD" && proforma?.nilai_netto_valas != null
+    ? <><span className="block">{formatMoney(proforma.nilai_netto_valas, "USD")}</span>{proforma.nilai_netto_idr != null && <span className="mt-1 block text-xs font-normal text-muted-foreground">Setara {formatRupiah(proforma.nilai_netto_idr)}</span>}</>
+    : currentRequest?.nilai == null ? "—" : formatRupiah(currentRequest.nilai);
   const taxPending = target?.tahap === "PEMBAYARAN_PJU" && (!target.sumber?.status_faktur_pajak || target.sumber.status_faktur_pajak === "BELUM_DICATAT");
 
   return (
@@ -236,27 +281,13 @@ export function InvoiceCheckpointQueue({
             </div>
             <Button type="button" variant="outline" onClick={() => void load()} disabled={loading}><RotateCcw size={16} /> Muat ulang</Button>
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/20 p-3">
-            <div>
-              <p className="text-sm font-medium">Filter antrean</p>
-                <p className="text-xs text-muted-foreground">{stageFilter ? "Tahap yang ditampilkan dibatasi sesuai halaman ini; item yang perlu tindakan muncul lebih dahulu." : "Semua keputusan ditampilkan; item yang perlu tindakan muncul lebih dahulu."}</p>
-              <div className="mt-2 flex flex-wrap gap-2 text-xs">
-                {statusFilter === "SEMUA" ? <>
-                  <span className="rounded-full bg-amber-50 px-2.5 py-1 font-medium text-amber-800">Perlu validasi {pendingCount}</span>
-                  <span className="rounded-full bg-emerald-50 px-2.5 py-1 font-medium text-emerald-800">Disetujui {approvedCount}</span>
-                  <span className="rounded-full bg-rose-50 px-2.5 py-1 font-medium text-rose-800">Dikembalikan {returnedCount}</span>
-                </> : <span className="rounded-full bg-muted px-2.5 py-1 font-medium text-muted-foreground">{rows.length} data ditampilkan</span>}
-              </div>
-            </div>
-            <Select value={statusFilter} onValueChange={(value) => value && setStatusFilter(value as StatusFilter)}>
-              <SelectTrigger aria-label="Filter status verifikasi" className="w-full bg-background sm:w-64"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="SEMUA">Semua status · Perlu validasi di atas</SelectItem>
-                <SelectItem value="MENUNGGU">Perlu validasi saja</SelectItem>
-                <SelectItem value="DISETUJUI">Sudah disetujui</SelectItem>
-                <SelectItem value="DIKEMBALIKAN">Dikembalikan</SelectItem>
-              </SelectContent>
-            </Select>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-slate-50 px-3.5 py-3 text-xs">
+            <p className="text-sm font-medium text-slate-700">{statusFilter === "SEMUA" ? "Ringkasan semua keputusan" : `${rows.length} data pada filter ini`}</p>
+            {statusFilter === "SEMUA" && <div className="flex flex-wrap gap-2">
+              <span className="rounded-full bg-amber-100 px-2.5 py-1 font-medium text-amber-900">Perlu validasi {pendingCount}</span>
+              <span className="rounded-full bg-emerald-100 px-2.5 py-1 font-medium text-emerald-900">Disetujui {approvedCount}</span>
+              <span className="rounded-full bg-rose-100 px-2.5 py-1 font-medium text-rose-900">Dikembalikan {returnedCount}</span>
+            </div>}
           </div>
           {loading ? (
             <div className="flex justify-center py-12 text-muted-foreground"><LoaderCircle className="animate-spin" /></div>
@@ -266,6 +297,13 @@ export function InvoiceCheckpointQueue({
               rowKey={(row: TableRow) => row.id}
               columns={columns}
               searchPlaceholder="Cari tahap, Job/invoice, pelanggan, atau referensi…"
+              filters={[{ field: "status", label: "Status pemeriksaan", options: [
+                { label: "Perlu validasi", value: "MENUNGGU" },
+                { label: "Sudah disetujui", value: "DISETUJUI" },
+                { label: "Dikembalikan", value: "DIKEMBALIKAN" },
+              ] }]}
+              filterValues={{ status: statusFilter === "SEMUA" ? "__all" : statusFilter }}
+              onFilterChange={(_field, value) => setStatusFilter(value === "__all" ? "SEMUA" : value as StatusFilter)}
               emptyMessage={statusFilter === "MENUNGGU" ? "Tidak ada verifikasi yang menunggu Anda." : "Tidak ada data untuk status yang dipilih."}
               tableClassName="min-w-[76rem]"
             />
@@ -276,24 +314,51 @@ export function InvoiceCheckpointQueue({
       <Modal
         open={Boolean(detailTarget)}
         onClose={() => setDetailTarget(null)}
-        title="Detail verifikasi pendapatan"
+        title="Detail pemeriksaan tagihan"
         description={detailTarget ? `${detailTarget.label_tahap} · ${detailTarget.sumber?.judul ?? "Data tagihan"}` : undefined}
         size="xl"
         bodyClassName="space-y-4"
         footer={<Button type="button" variant="outline" onClick={() => setDetailTarget(null)}>Tutup</Button>}
       >
         {detailTarget && <>
-          <section className="rounded-xl border p-4">
-            <h3 className="mb-3 text-sm font-semibold">Ringkasan tagihan</h3>
+          <section className="space-y-3 border-b border-slate-200 pb-5">
+            <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-200 pb-3">
+              <div>
+                <h3 className="text-sm font-semibold">Kontrak & pelanggan</h3>
+                <p className="mt-1 text-xs text-muted-foreground">Informasi sumber tagihan yang sedang diperiksa.</p>
+              </div>
+              <span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-800">{detailTarget.label_tahap}</span>
+            </div>
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-              <SummaryItem label="Tahap">{detailTarget.label_tahap}</SummaryItem>
-              <SummaryItem label="Jenis sumber">{detailTarget.sumber_jenis.replaceAll("_", " ")}</SummaryItem>
-              <SummaryItem label="Job / invoice">{detailTarget.sumber?.judul ?? "Data sumber tidak ditemukan"}</SummaryItem>
-              <SummaryItem label="Referensi">{detailTarget.sumber?.referensi ?? "—"}</SummaryItem>
               <SummaryItem label="Pelanggan">{detailTarget.sumber?.pelanggan ?? "—"}</SummaryItem>
-              <SummaryItem label="Nilai">{detailTarget.sumber?.nilai == null ? "—" : formatMoney(detailTarget.sumber.nilai, detailTarget.sumber.mata_uang)}</SummaryItem>
-              <SummaryItem label="Tanggal masuk">{formatDate(detailTarget.created_at)}</SummaryItem>
-              {detailTarget.sumber?.status_invoice && <SummaryItem label="Status invoice">{detailTarget.sumber.status_invoice.replaceAll("_", " ")}</SummaryItem>}
+              <SummaryItem label="Nama kontrak">{contract?.nama ?? "—"}</SummaryItem>
+              <SummaryItem label="Nomor kontrak">{contract?.nomor ?? detailTarget.sumber?.nomor_kontrak ?? "Belum tercatat"}</SummaryItem>
+              <SummaryItem label="Nilai kontrak">{contractValue}</SummaryItem>
+              <SummaryItem label="Pekerjaan / invoice">{detailTarget.sumber?.judul ?? "Data sumber tidak ditemukan"}</SummaryItem>
+              <SummaryItem label="Termin">{term ? `Termin ${term.nomor}` : detailTarget.sumber?.referensi ?? "—"}</SummaryItem>
+              {term && <SummaryItem label="Nilai termin">{formatRupiah(term.nilai)}{term.persentase != null && <span className="mt-1 block text-xs font-normal text-muted-foreground">{new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 }).format(term.persentase)}% dari kontrak</span>}</SummaryItem>}
+              <SummaryItem label="Tanggal masuk antrean">{formatDate(detailTarget.created_at)}</SummaryItem>
+              {contract?.tanggal_mulai && <SummaryItem label="Periode kontrak">{formatDate(contract.tanggal_mulai)} – {formatDate(contract.tanggal_selesai)}</SummaryItem>}
+            </div>
+          </section>
+
+          <section className="space-y-3 border-b border-slate-200 pb-5">
+            <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-200 pb-3">
+              <div><h3 className="text-sm font-semibold">Ringkasan nilai</h3><p className="mt-1 text-xs text-muted-foreground">Nilai proforma, pajak, dan pembayaran yang sudah tercatat untuk kontrak ini.</p></div>
+              {detailTarget.sumber?.status_invoice && <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-medium">Invoice {detailTarget.sumber.status_invoice.replaceAll("_", " ")}</span>}
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+              <SummaryItem label={detailTarget.sumber?.status_invoice ? "Nilai invoice (netto)" : "Nilai proforma (netto)"}>{requestValue}</SummaryItem>
+              {proforma?.dpp_idr != null && <SummaryItem label="Dasar Pengenaan Pajak (DPP)">{formatRupiah(proforma.dpp_idr)}{proforma.mata_uang === "USD" && proforma.dpp_valas != null && <span className="mt-1 block text-xs font-normal text-muted-foreground">{formatMoney(proforma.dpp_valas, "USD")}</span>}</SummaryItem>}
+              {proforma?.ppn_idr != null && <SummaryItem label={`PPN (${proforma.tarif_ppn ?? 0}%)`}>{formatRupiah(proforma.ppn_idr)}{proforma.mata_uang === "USD" && proforma.ppn_valas != null && <span className="mt-1 block text-xs font-normal text-muted-foreground">{formatMoney(proforma.ppn_valas, "USD")}</span>}</SummaryItem>}
+              {proforma?.bruto_idr != null && <SummaryItem label="Total proforma (bruto)">{formatRupiah(proforma.bruto_idr)}{proforma.mata_uang === "USD" && proforma.bruto_valas != null && <span className="mt-1 block text-xs font-normal text-muted-foreground">{formatMoney(proforma.bruto_valas, "USD")}</span>}</SummaryItem>}
+              <SummaryItem label="Diterima dari pelanggan · bruto">{receiptSummary("bruto")}</SummaryItem>
+              <SummaryItem label="Dialokasikan ke tagihan · netto">{receiptSummary("netto")}</SummaryItem>
+              {detailTarget.sumber?.nilai_dibayar != null && <SummaryItem label="Dibayar pada invoice ini">{formatRupiah(detailTarget.sumber.nilai_dibayar)}</SummaryItem>}
+              {detailTarget.sumber?.nilai_sisa != null && <SummaryItem label="Sisa invoice">{formatRupiah(detailTarget.sumber.nilai_sisa)}</SummaryItem>}
+              {proforma?.nomor && <SummaryItem label={detailTarget.sumber?.status_invoice ? "Nomor invoice" : "Nomor proforma"}>{proforma.nomor}</SummaryItem>}
+              {proforma?.diterbitkan_pada && <SummaryItem label={detailTarget.sumber?.status_invoice ? "Tanggal invoice" : "Tanggal proforma"}>{formatDate(proforma.diterbitkan_pada)}</SummaryItem>}
+              {proforma?.mata_uang === "USD" && proforma.kurs_pajak != null && <SummaryItem label="Kurs pajak">Rp {new Intl.NumberFormat("id-ID", { maximumFractionDigits: 4 }).format(proforma.kurs_pajak)} / USD</SummaryItem>}
             </div>
           </section>
 
@@ -301,22 +366,22 @@ export function InvoiceCheckpointQueue({
             <InvoiceReviewTimeline title="Riwayat dan tahap verifikasi" stages={stagesFor(detailTarget)} checkpoints={detailTarget.alur_checkpoint_list} />
           )}
 
-          <section className="grid gap-4 lg:grid-cols-2">
-            <div className="space-y-3 rounded-xl border p-4">
-              <h3 className="flex items-center gap-2 text-sm font-semibold"><FileText size={16} /> Dokumen pendukung</h3>
+          <section className="grid gap-5 lg:grid-cols-2">
+            <div className="space-y-3">
+              <h3 className="flex items-center gap-2 border-b border-slate-200 pb-2 text-sm font-semibold"><FileText size={16} /> Dokumen pendukung</h3>
               {docs.length ? <div className="flex flex-wrap gap-2">
-                {docs.map((document, index) => <a key={`${document.path}-${index}`} href={uploadedFileUrl(document.path)} target="_blank" rel="noreferrer" className="inline-flex max-w-full items-center gap-1.5 rounded-md border bg-background px-3 py-2 text-sm font-medium text-primary hover:bg-blue-50"><FileText size={14} /><span className="max-w-72 truncate">{document.label}</span><ArrowUpRight size={13} /></a>)}
+                {docs.map((document, index) => <a key={`${document.path}-${index}`} href={uploadedFileUrl(document.path)} target="_blank" rel="noreferrer" className="inline-flex max-w-full items-center gap-1.5 rounded-md bg-slate-100 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-200"><FileText size={14} /><span className="max-w-72 truncate">{document.label}</span><ArrowUpRight size={13} /></a>)}
               </div> : <p className="rounded-lg bg-muted/30 p-3 text-sm text-muted-foreground">Belum ada dokumen pendukung yang tercatat.</p>}
-              {detailTarget.sumber?.status_faktur_pajak && <div className="rounded-lg bg-muted/30 p-3 text-sm"><span className="text-muted-foreground">Faktur Pajak:</span> <strong>{detailTarget.sumber.status_faktur_pajak.replaceAll("_", " ")}</strong>{detailTarget.sumber.nsfp && <p className="mt-1 text-xs text-muted-foreground">NSFP {detailTarget.sumber.nsfp}</p>}</div>}
+              {detailTarget.sumber?.status_faktur_pajak && <p className="text-sm"><span className="text-muted-foreground">Status Faktur Pajak:</span> <strong>{detailTarget.sumber.status_faktur_pajak.replaceAll("_", " ")}</strong>{detailTarget.sumber.nsfp && <span className="ml-2 text-xs text-muted-foreground">NSFP {detailTarget.sumber.nsfp}</span>}</p>}
             </div>
-            <div className="space-y-3 rounded-xl border p-4">
-              <h3 className="flex items-center gap-2 text-sm font-semibold"><Banknote size={16} /> Penerimaan tercatat</h3>
-              {receipts.length ? <div className="space-y-2">{receipts.map((receipt, index) => <div key={`${receipt.referensi ?? receipt.tanggal}-${index}`} className="rounded-lg bg-muted/30 p-3 text-sm">
+            <div className="space-y-3">
+              <h3 className="flex items-center gap-2 border-b border-slate-200 pb-2 text-sm font-semibold"><Banknote size={16} /> Riwayat penerimaan kontrak</h3>
+              {receipts.length ? <div className="divide-y divide-slate-200">{receipts.map((receipt, index) => <div key={`${receipt.referensi ?? receipt.tanggal}-${index}`} className="py-3 text-sm first:pt-0 last:pb-0">
                 <div className="flex flex-wrap items-center justify-between gap-2"><strong>{receipt.label}</strong><span className="text-xs text-muted-foreground">{formatDate(receipt.tanggal)}</span></div>
-                <p className="mt-1 text-xs text-muted-foreground">Referensi {receipt.referensi || "—"}{receipt.nama_pengirim ? ` · ${receipt.nama_pengirim}` : ""}</p>
-                <p className="mt-1 font-medium">Mutasi {formatRupiah(receipt.nominal)}{receipt.nominal_teralokasi != null ? ` · Dialokasikan ${formatRupiah(receipt.nominal_teralokasi)}` : ""}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{receipt.nomor_invoice ? `Invoice ${receipt.nomor_invoice} · ` : ""}Referensi {receipt.referensi || "—"}{receipt.nama_pengirim ? ` · ${receipt.nama_pengirim}` : ""}</p>
+                <p className="mt-1 font-medium">Mutasi {formatRupiah(receipt.nominal)}{receipt.nominal_valas != null && <span className="ml-1 text-xs font-normal text-muted-foreground">({formatMoney(receipt.nominal_valas, "USD")})</span>}{receipt.nominal_teralokasi != null ? ` · Dialokasikan ${formatRupiah(receipt.nominal_teralokasi)}` : ""}{receipt.nominal_teralokasi_valas != null && <span className="ml-1 text-xs font-normal text-muted-foreground">({formatMoney(receipt.nominal_teralokasi_valas, "USD")})</span>}</p>
                 {receipt.file_bukti && <a href={uploadedFileUrl(receipt.file_bukti)} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">Buka bukti penerimaan <ArrowUpRight size={12} /></a>}
-              </div>)}</div> : <p className="rounded-lg bg-muted/30 p-3 text-sm text-muted-foreground">Belum ada penerimaan yang ditautkan ke sumber ini.</p>}
+              </div>)}</div> : <p className="text-sm text-muted-foreground">Belum ada penerimaan yang ditautkan ke kontrak ini.</p>}
             </div>
           </section>
         </>}

@@ -1,5 +1,5 @@
-import TerminQueuePage from "./TerminQueuePage";
+import { redirect } from "next/navigation";
 
 export default function Page() {
-  return <TerminQueuePage />;
+  redirect("/dashboard/proforma");
 }

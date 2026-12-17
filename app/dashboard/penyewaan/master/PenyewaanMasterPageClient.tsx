@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, BadgeCheck, Building2, Layers3, PencilLine, Plus, RefreshCw, Search, Tags, ToggleLeft, ToggleRight } from "lucide-react";
+import { ArrowLeft, BadgeCheck, Building2, Layers3, PencilLine, Plus, RefreshCw, Tags, ToggleLeft, ToggleRight } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -164,12 +164,6 @@ export default function PenyewaanMasterPageClient() {
               <button type="button" role="tab" aria-selected={tab === "layanan"} onClick={() => changeTab("layanan")} className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${tab === "layanan" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"}`}>Layanan & tarif <span className="ml-1 tabular-nums text-muted-foreground">{allServices.length}</span></button>
             </div>
           </div>
-          <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_11rem]">
-            <label className="relative min-w-0"><Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input className="h-9 rounded-lg pl-9 text-sm" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={tab === "jenis" ? "Cari kode atau jenis layanan" : "Cari kode atau nama layanan"} aria-label="Cari master Penyewaan" /></label>
-            <select className="h-9 rounded-lg border border-input bg-background px-3 text-sm" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} aria-label="Filter status">
-              <option value="SEMUA">Semua status</option><option value="AKTIF">Aktif</option><option value="NONAKTIF">Nonaktif</option>
-            </select>
-          </div>
           {tab === "layanan" && <Alert className="border-amber-200 bg-amber-50 py-2 text-amber-950"><AlertDescription className="text-xs"><strong>Data uji lokal.</strong> Kode <code>DUMMY-LOCAL</code> hanya untuk pengujian, bukan tarif transaksi resmi.</AlertDescription></Alert>}
           {error && <Alert variant="destructive" className="py-2"><AlertDescription className="text-xs">{error}</AlertDescription></Alert>}
           {notice && <Alert className="py-2"><AlertDescription className="text-xs">{notice}</AlertDescription></Alert>}
@@ -186,7 +180,26 @@ export default function PenyewaanMasterPageClient() {
             <p className="text-sm font-medium text-slate-800">{tab === "jenis" ? "Belum ada jenis pelayanan." : "Belum ada layanan dan tarif."}</p>
             <p className="mt-1 text-xs text-muted-foreground">Tambahkan data melalui tombol di bagian atas halaman.</p>
           </div>
-        ) : <DataTable rows={filteredRows} rowKey={(row) => String(row.id)} columns={columns} pageSize={10} rowsPerPageOptions={[10, 25, 50]} hideSearch emptyMessage={search || statusFilter !== "SEMUA" ? "Tidak ada data yang cocok dengan filter." : "Belum ada data."} tableClassName="table-fixed text-xs" tableContainerClassName="!rounded-none !border-0 !shadow-none" />}
+        ) : <DataTable
+          rows={filteredRows}
+          rowKey={(row) => String(row.id)}
+          columns={columns}
+          pageSize={10}
+          rowsPerPageOptions={[10, 25, 50]}
+          remoteSearch
+          searchValue={search}
+          onSearchChange={setSearch}
+          searchPlaceholder={tab === "jenis" ? "Cari kode atau jenis layanan" : "Cari kode atau nama layanan"}
+          filters={[{ field: "status", label: "Status layanan", options: [
+            { value: "AKTIF", label: "Aktif" },
+            { value: "NONAKTIF", label: "Nonaktif" },
+          ] }]}
+          filterValues={{ status: statusFilter === "SEMUA" ? "__all" : statusFilter }}
+          onFilterChange={(_field, value) => setStatusFilter(value === "__all" ? "SEMUA" : value)}
+          emptyMessage={search || statusFilter !== "SEMUA" ? "Tidak ada data yang cocok dengan filter." : "Belum ada data."}
+          tableClassName="table-fixed text-xs"
+          tableContainerClassName="!rounded-none !border-0 !shadow-none"
+        />}
       </Card>
 
       <Modal

@@ -151,11 +151,18 @@ export function InvoiceRequestBillingQueue({ initialRequestId = "", mode = "bill
   const clientNpwp = firstText(contract.npwp_snapshot, contractClient.npwp, projectClient.npwp);
   const billingContact = firstText(contract.bagian_penagihan, contractClient.contact_person, projectClient.contact_person);
   const clientPhone = firstText(contractClient.telepon, projectClient.telepon);
+  const taxStatus = String(detail.status_faktur_pajak ?? detail.invoice?.status_faktur_pajak ?? "BELUM_DICATAT");
+  const taxNumber = firstText(detail.nsfp, detail.invoice?.nsfp);
+  const taxFile = firstText(detail.file_faktur_pajak, detail.invoice?.file_faktur_pajak);
+  const invoiceFile = firstText(detail.invoice?.file_invoice);
   const supportDocuments = [
-    { label: "Kontrak bertanda tangan", path: contract.file_kontrak },
-    { label: "Notulen persetujuan", path: project.file_notulen },
-    { label: "Berita Acara Serah Terima (BAST)", path: project.file_bast },
-    { label: "Rencana Anggaran Biaya (RAB)", path: project.file_rab },
+    { group: "Kontrak & proyek", label: "Kontrak bertanda tangan", path: contract.file_kontrak },
+    { group: "Kontrak & proyek", label: "Kontrak induk / payung", path: contract.kontrak_induk?.file_kontrak },
+    { group: "Kontrak & proyek", label: "Notulen persetujuan", path: project.file_notulen },
+    { group: "Kontrak & proyek", label: "Berita Acara Serah Terima (BAST)", path: project.file_bast },
+    { group: "Kontrak & proyek", label: "Rencana Anggaran Biaya (RAB)", path: project.file_rab },
+    { group: "Pajak & invoice", label: "Faktur Pajak (PDF)", path: taxFile },
+    { group: "Pajak & invoice", label: "Invoice resmi (PDF)", path: invoiceFile },
   ].filter((item) => Boolean(item.path));
 
   const mutation = use_mutation<unknown, Error, { action: Action; id: string }>( {
@@ -254,8 +261,8 @@ export function InvoiceRequestBillingQueue({ initialRequestId = "", mode = "bill
           {detail.status === "PROFORMA_TERBIT" && detail.proforma_customer_approved === true && !billingDocumentsApproved && <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950"><p className="font-semibold">Menunggu pemeriksaan dokumen oleh Keu Billing</p><p className="mt-1">Billing perlu menyetujui kelengkapan dokumen PNBP terlebih dahulu. Setelah itu, status Faktur Pajak dapat dicatat.</p><a className="mt-2 inline-flex font-semibold underline" href="/dashboard/proforma/validasi">Buka antrean validasi Billing</a></div>}
           {detail.status === "PROFORMA_TERBIT" && detail.proforma_customer_approved === true && billingDocumentsApproved && !taxReady && <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950"><p className="font-semibold">Pemeriksaan Billing selesai; Faktur Pajak belum dicatat</p><p className="mt-1">Rekam NSFP, tanggal, dan PDF Faktur Pajak, atau catat alasan jika faktur tidak diperlukan. Setelah status tersimpan, Penguji dapat menerbitkan invoice.</p><a className="mt-2 inline-flex font-semibold underline" href="/dashboard/faktur-pajak">Buka antrean Faktur Pajak</a></div>}
           {mode === "penguji" && canIssueInvoice && <div className="rounded-xl border border-sky-200 bg-sky-50 p-4 text-sm text-sky-950"><p className="font-semibold">Tagihan siap diterbitkan</p><p className="mt-1">Pelanggan sudah menyetujui proforma, dokumen sudah diperiksa Billing, dan status Faktur Pajak sudah dicatat. Penguji dapat menerbitkan invoice serta memilih skema pembayaran.</p></div>}
-          <section className="rounded-xl border bg-card p-4">
-            <div className="mb-3 flex flex-wrap items-start justify-between gap-2 border-b pb-3">
+          <section className="space-y-4 border-b border-slate-200 pb-5">
+            <div className="flex flex-wrap items-start justify-between gap-2">
               <div><h3 className="font-semibold">Identitas proyek dan tagihan</h3><p className="mt-0.5 text-xs text-muted-foreground">Cocokkan order PILT, kontrak, klien, dan termin sebelum menerbitkan dokumen.</p></div>
               <InvoiceWorkflowBadge status={String(detail.status)}>{detail.status === "DIAJUKAN" && detail.proforma_review_ready === false ? `Menunggu ${waitingProformaRole ?? "verifikasi berjenjang"}` : undefined}</InvoiceWorkflowBadge>
             </div>
@@ -274,8 +281,8 @@ export function InvoiceRequestBillingQueue({ initialRequestId = "", mode = "bill
             </dl>
           </section>
 
-          <section className="rounded-xl border bg-card p-4">
-            <div className="mb-3 border-b pb-3"><h3 className="font-semibold">Identitas penagihan klien</h3><p className="mt-0.5 text-xs text-muted-foreground">Data ini menjadi acuan penerima invoice dan faktur pajak.</p></div>
+          <section className="space-y-4 border-b border-slate-200 pb-5">
+            <div><h3 className="font-semibold">Identitas penagihan klien</h3><p className="mt-0.5 text-xs text-muted-foreground">Data ini menjadi acuan penerima invoice dan faktur pajak.</p></div>
             <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
               <DetailField label="Nama pada kontrak" value={clientName} />
               <DetailField label="NPWP" value={clientNpwp} />
@@ -287,8 +294,8 @@ export function InvoiceRequestBillingQueue({ initialRequestId = "", mode = "bill
             {(!billingAddress || !clientNpwp || !billingContact || !clientPhone) && <p className="mt-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-950">Data penagihan ditarik dari snapshot kontrak dan Master Client yang tertaut{contractClient.nama ? ` (${contractClient.nama})` : ""}. Kolom yang masih kosong pada sumber tersebut perlu dilengkapi atau dikonfirmasi kepada DPM sebelum invoice resmi diterbitkan.</p>}
           </section>
 
-          <section className="rounded-xl border bg-card p-4">
-            <div className="mb-3 border-b pb-3"><h3 className="font-semibold">Kontrak dan dokumen pendukung</h3><p className="mt-0.5 text-xs text-muted-foreground">Periksa nilai dan masa berlaku kontrak serta dokumen dasar penagihan.</p></div>
+          <section className="space-y-4 border-b border-slate-200 pb-5">
+            <div><h3 className="font-semibold">Kontrak dan dokumen pendukung</h3><p className="mt-0.5 text-xs text-muted-foreground">Periksa nilai kontrak dan semua lampiran terkait sebelum menerbitkan tagihan.</p></div>
             <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
               <DetailField label="Jenis kontrak" value={contract.jenis_kontrak} />
               <DetailField label="Nilai kontrak" value={contract.nilai_kontrak_idr != null ? amount(contract.nilai_kontrak_valas ?? contract.nilai_kontrak_idr, currency) : null} />
@@ -296,9 +303,17 @@ export function InvoiceRequestBillingQueue({ initialRequestId = "", mode = "bill
               <DetailField label="Masa berlaku" value={contract.tanggal_mulai || contract.tanggal_selesai ? `${dateLabel(contract.tanggal_mulai)} – ${dateLabel(contract.tanggal_selesai)}` : null} />
               <DetailField label="Kontrak induk / payung" value={contract.kontrak_induk?.nomor_kontrak ? `${contract.kontrak_induk.nomor_kontrak} · ${contract.kontrak_induk.nama_kontrak}` : "Tidak ada"} />
             </dl>
-            <div className="mt-4 border-t pt-3">
-              <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Lampiran proyek</p>
-              {supportDocuments.length ? <div className="flex flex-wrap gap-2">{supportDocuments.map((document) => <a key={document.label} href={uploadedDocumentUrl(String(document.path))} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium text-primary hover:bg-muted/50"><FileText size={15} />{document.label}<ArrowUpRight size={14} /></a>)}</div> : <p className="rounded-md border border-dashed px-3 py-3 text-sm text-muted-foreground">Belum ada file kontrak, BAST, atau RAB yang dilampirkan pada proyek.</p>}
+            <dl className="grid gap-x-6 gap-y-4 border-t pt-4 sm:grid-cols-2 lg:grid-cols-3">
+              <DetailField label="Status Faktur Pajak" value={taxStatus === "TERBIT" ? "Terbit" : taxStatus === "TIDAK_DIPERLUKAN" ? "Tidak diperlukan" : "Belum dicatat"} />
+              {taxStatus === "TERBIT" && <>
+                <DetailField label="NSFP" value={taxNumber} />
+                <DetailField label="Tanggal Faktur Pajak" value={dateLabel(detail.tanggal_faktur_pajak ?? detail.invoice?.tanggal_faktur_pajak)} />
+              </>}
+              {taxStatus === "TIDAK_DIPERLUKAN" && <DetailField label="Alasan Faktur Pajak tidak diperlukan" value={detail.alasan_faktur_tidak_diperlukan ?? detail.invoice?.alasan_faktur_tidak_diperlukan} wide />}
+            </dl>
+            <div className="border-t pt-4">
+              <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Lampiran terkait tagihan</p>
+              {supportDocuments.length ? [...new Set(supportDocuments.map((document) => document.group))].map((group) => <div key={group} className="mb-3 last:mb-0"><p className="mb-2 text-xs text-muted-foreground">{group}</p><div className="flex flex-wrap gap-2">{supportDocuments.filter((document) => document.group === group).map((document) => <a key={document.label} href={uploadedDocumentUrl(String(document.path))} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-md bg-slate-100 px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-200"><FileText size={15} />{document.label}<ArrowUpRight size={14} /></a>)}</div></div>) : <p className="text-sm text-muted-foreground">Belum ada lampiran kontrak, proyek, pajak, atau invoice yang terkait.</p>}
             </div>
           </section>
 
@@ -333,7 +348,7 @@ export function InvoiceRequestBillingQueue({ initialRequestId = "", mode = "bill
                     <p className="font-medium">{job.nomor_job ?? "Job"} · {job.nama_job ?? "Nama Job belum diisi"}</p>
                     <p className="mt-0.5 text-xs text-muted-foreground">DPM pemilik: {job.unit_pemilik?.nama_unit ?? "Belum ditetapkan"}{ros.length ? ` · RO ${ros.map((ro) => ro.kode_ro).filter(Boolean).join(", ")}` : ""}</p>
                     <p className="mt-0.5 text-xs text-muted-foreground">Kategori pekerjaan: {String(job.kategori_job ?? "Belum ditetapkan").replaceAll("_", " ")} · Keluaran: {jobOutputLabel(job.jenis_bukti_hasil)}</p>
-                    <div className="mt-3 rounded-lg border bg-muted/20 p-3">
+                    <div className="mt-3 border-l-2 border-slate-200 pl-3">
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Laporan / dokumen hasil</p>
                           {report ? <><p className="mt-1 text-sm font-medium">{report.jenis_laporan} · {report.nomor_laporan}</p><p className="mt-0.5 text-xs text-muted-foreground">Versi {report.versi} · tanggal {dateLabel(report.tanggal_laporan)} · status {String(report.status ?? "Belum diketahui").replaceAll("_", " ")}</p><p className="mt-0.5 text-xs text-muted-foreground">Diunggah oleh {report.pengunggah?.nama ?? "Belum tercatat"}{latestReview ? ` · Pemeriksaan terakhir: ${String(latestReview.keputusan ?? "").replaceAll("_", " ")} oleh ${latestReview.reviewer?.nama ?? "Belum tercatat"}` : ""}</p></> : <p className="mt-1 text-sm text-amber-800">Belum ada laporan hasil yang terhubung ke Job ini.</p>}
@@ -343,7 +358,7 @@ export function InvoiceRequestBillingQueue({ initialRequestId = "", mode = "bill
                       {report?.file_path && <a href={uploadedDocumentUrl(String(report.file_path), true)} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline">{report.jenis_laporan === "LHU" ? "Buka PDF LHU" : "Buka dokumen hasil"}<ArrowUpRight size={14} /></a>}
                     </div>
                   </div>
-                  <div className="rounded-lg bg-slate-50 px-4 py-3 text-left lg:min-w-44 lg:text-right"><p className="text-xs text-muted-foreground">Nilai netto Job</p><p className="mt-1 font-semibold tabular-nums">{amount(line.nilai_netto_valas ?? line.nilai_netto_idr, currency)}</p></div>
+                  <div className="text-left lg:min-w-44 lg:text-right"><p className="text-xs text-muted-foreground">Nilai netto Job</p><p className="mt-1 font-semibold tabular-nums">{amount(line.nilai_netto_valas ?? line.nilai_netto_idr, currency)}</p></div>
                 </article>;
               })}
             </div>

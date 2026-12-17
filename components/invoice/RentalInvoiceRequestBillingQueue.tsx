@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowRight, FileText, RefreshCw, Search } from "lucide-react";
+import { ArrowRight, FileText, RefreshCw } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -195,14 +195,31 @@ export function RentalInvoiceRequestBillingQueue({ mode = "billing", onOpenInvoi
           <div className="max-w-3xl"><h2 className="font-semibold">{mode === "billing" ? "Antrean draft proforma penyewaan" : "Penerbitan invoice penyewaan · Penguji"}</h2><p className="mt-1 text-sm text-muted-foreground">{mode === "billing" ? "Billing menyiapkan draft. Penguji, Subkoordinator Keuangan, lalu Kepala Bagian Umum/VIP memvalidasi berurutan." : "Terbitkan invoice setelah konfirmasi pelanggan, pemeriksaan Billing, dan pencatatan Faktur Pajak selesai."}</p></div>
           <Button variant="outline" size="sm" onClick={() => void queueQuery.refetch()} disabled={queueQuery.isLoading}><RefreshCw size={14} className={queueQuery.isLoading ? "animate-spin" : ""} /> Muat ulang</Button>
         </div>
-        <div className={`grid gap-3 ${mode === "billing" ? "sm:grid-cols-[minmax(16rem,1fr)_12rem]" : "sm:grid-cols-1"}`}>
-          <div className="relative"><Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" /><Input className="pl-9" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Cari kontrak, nomor, atau pelanggan" /></div>
-          {mode === "billing" && <select className="h-10 rounded-md border border-input bg-background px-3 text-sm" value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }} aria-label="Filter status tagihan">
-            <option value="__all">Semua status</option><option value="DIAJUKAN">Menunggu Billing</option><option value="PERLU_PERBAIKAN">Perlu perbaikan</option><option value="PROFORMA_TERBIT">Proforma terbit</option><option value="INVOICE_TERBIT">Invoice terbit</option><option value="DITERBITKAN">Menunggu pembayaran</option><option value="SEBAGIAN_DIBAYAR">Dibayar sebagian</option><option value="MENUNGGU_VERIFIKASI_OPERASIONAL">Menunggu verifikasi operasional</option><option value="LUNAS">Lunas</option>
-          </select>}
-        </div>
         {queueQuery.isLoading ? <p className="py-10 text-center text-sm text-muted-foreground">Memuat pengajuan penyewaan…</p> : queueQuery.isError ? <EmptyData label="Pengajuan penyewaan belum dapat dimuat." action={<Button variant="outline" size="sm" onClick={() => void queueQuery.refetch()}>Coba lagi</Button>} /> : <>
-          <DataTable hideSearch hidePagination tableClassName="table-fixed" rows={rows} rowKey={(row) => String(row.id)} columns={columns} emptyMessage="Belum ada pengajuan tagihan penyewaan." />
+          <DataTable
+            hidePagination
+            remoteSearch
+            searchValue={search}
+            onSearchChange={(value) => { setSearch(value); setPage(1); }}
+            searchPlaceholder="Cari kontrak, nomor, atau pelanggan"
+            filters={mode === "billing" ? [{ field: "status", label: "Status tagihan", options: [
+              { value: "DIAJUKAN", label: "Menunggu Billing" },
+              { value: "PERLU_PERBAIKAN", label: "Perlu perbaikan" },
+              { value: "PROFORMA_TERBIT", label: "Proforma terbit" },
+              { value: "INVOICE_TERBIT", label: "Invoice terbit" },
+              { value: "DITERBITKAN", label: "Menunggu pembayaran" },
+              { value: "SEBAGIAN_DIBAYAR", label: "Dibayar sebagian" },
+              { value: "MENUNGGU_VERIFIKASI_OPERASIONAL", label: "Menunggu verifikasi PJU Admin" },
+              { value: "LUNAS", label: "Lunas" },
+            ] }] : []}
+            filterValues={{ status }}
+            onFilterChange={(_field, value) => { setStatus(value); setPage(1); }}
+            tableClassName="table-fixed"
+            rows={rows}
+            rowKey={(row) => String(row.id)}
+            columns={columns}
+            emptyMessage="Belum ada pengajuan tagihan penyewaan."
+          />
           <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3 text-xs text-muted-foreground">
             <span>{total ? `Menampilkan ${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, total)} dari ${total} pengajuan` : "Belum ada pengajuan"}</span>
             <div className="flex items-center gap-2"><Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((value) => value - 1)}>Sebelumnya</Button><span>{page} / {totalPages}</span><Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => setPage((value) => value + 1)}>Berikutnya</Button></div>

@@ -220,9 +220,21 @@ export default function PbjPageClient() {
 
     <Card><CardContent className="space-y-4 p-4 sm:p-5">
       <div className="flex flex-wrap items-end justify-between gap-3"><div><h2 className="font-semibold">Daftar permintaan</h2><p className="text-sm text-muted-foreground">PBJ aktif dan histori tetap tersimpan; pencairan dicatat terpisah pada Pengajuan Belanja.</p></div><Button variant="outline" size="sm" onClick={() => void loadRows()} disabled={loading}><RefreshCw className={loading ? "animate-spin" : ""} /> Muat ulang</Button></div>
-      <div className="grid gap-3 sm:grid-cols-[minmax(16rem,1fr)_14rem]"><Input placeholder="Cari nomor, kebutuhan, PPB/PPJ, SPK, penyedia" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} /><select className="h-9 rounded-md border border-input bg-background px-3 text-sm" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(1); }}><option value="__all">Semua status</option>{Object.entries(statusLabel).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>
       {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
-      <DataTable columns={columns} rows={rows} rowKey={(row, index) => String(row.id ?? index)} hideSearch remoteSearch emptyMessage={loading ? "Memuat permintaan PBJ…" : "Belum ada permintaan PBJ."} pagination={{ page, pageSize: limit, total, totalPages, onPageChange: setPage, onPageSizeChange: (size) => { setLimit(size); setPage(1); } }} />
+      <DataTable
+        columns={columns}
+        rows={rows}
+        rowKey={(row, index) => String(row.id ?? index)}
+        remoteSearch
+        searchValue={search}
+        onSearchChange={(value) => { setSearch(value); setPage(1); }}
+        searchPlaceholder="Cari nomor PBJ, kebutuhan, PPB/PPJ, SPK, atau penyedia"
+        filters={[{ field: "status", label: "Status referensi PBJ", options: Object.entries(statusLabel).map(([value, label]) => ({ value, label })) }]}
+        filterValues={{ status: statusFilter }}
+        onFilterChange={(_field, value) => { setStatusFilter(value); setPage(1); }}
+        emptyMessage={loading ? "Memuat permintaan PBJ…" : "Belum ada permintaan PBJ."}
+        pagination={{ page, pageSize: limit, total, totalPages, onPageChange: setPage, onPageSizeChange: (size) => { setLimit(size); setPage(1); } }}
+      />
     </CardContent></Card>
 
     <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Catat permintaan PBJ" description="Catatan ini menyiapkan kebutuhan dan rincian; belum menjadi persetujuan pengadaan atau pembayaran." size="xl" bodyClassName="space-y-4" footer={<><Button variant="outline" onClick={() => setCreateOpen(false)}>Batal</Button><Button disabled={saving} onClick={() => void create()}>{saving ? <LoaderCircle className="animate-spin" /> : <ClipboardList />} Simpan PBJ</Button></>}>

@@ -728,15 +728,29 @@ button {
 }
 .sidebar-menu {
   min-height: 0;
-  flex: 1 1 auto;
+  flex: 1 1 0%;
   overflow-x: hidden;
   overflow-y: auto;
+  padding-bottom: 8px;
   overscroll-behavior: contain;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(60, 40, 0, 0.38) transparent;
 }
 .sidebar-menu::-webkit-scrollbar {
-  display: none;
+  width: 6px;
+}
+.sidebar-menu::-webkit-scrollbar-track {
+  background: transparent;
+}
+.sidebar-menu::-webkit-scrollbar-thumb {
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: rgba(60, 40, 0, 0.34);
+  background-clip: padding-box;
+}
+.sidebar-menu::-webkit-scrollbar-thumb:hover {
+  background: rgba(60, 40, 0, 0.58);
+  background-clip: padding-box;
 }
 .sidebar-title {
   padding: 0 12px;
@@ -793,6 +807,9 @@ button {
 .sidebar-group-label {
   min-width: 0;
   flex: 1 1 auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.2;
 }
 .sidebar-group-chevron {
   width: 15px;
@@ -822,7 +839,7 @@ button {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 0 8px;
+  padding: 6px 8px;
   border: 0;
   border-radius: 7px;
   background: transparent;
@@ -848,9 +865,9 @@ button {
 }
 .sidebar-subgroup-label {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.2;
 }
 .sidebar-subgroup-chevron {
   width: 14px;
@@ -873,9 +890,9 @@ button {
   gap: 9px;
   width: 100%;
   min-width: 0;
-  height: 36px;
+  height: auto;
   min-height: 36px;
-  padding: 0 9px;
+  padding: 6px 9px;
   font-size: 0.86rem;
   border-radius: 9px;
   font-weight: 600;
@@ -907,9 +924,9 @@ button {
 }
 .nav-label {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.2;
 }
 
 .sidebar-foot {

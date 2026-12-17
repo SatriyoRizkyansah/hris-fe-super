@@ -5,8 +5,7 @@ const roleAccess: Record<string, string[]> = {
   "/dashboard/pegawai": ["superadmin", "koordinator"],
   "/dashboard/unit-kerja": ["superadmin", "koordinator"],
   "/dashboard/proyek": ["superadmin", "pilt_cs", "pilt_manager_operasional", "koordinator", "subkoor", "keu_billing", "keu_penguji", "ro_verifikator_teknis", "kepala_bagian_umum", "pimpinan"],
-  "/dashboard/termin": ["superadmin", "keu_billing"],
-  "/dashboard/invoice": ["superadmin", "keu_penguji", "keu_billing", "keu_bendahara_pendapatan", "keu_bendahara_pengeluaran", "keu_subkoor", "kepala_bagian_umum", "pju_admin", "pilt_manager_operasional", "pimpinan", "spi"],
+  "/dashboard/invoice": ["superadmin", "keu_penguji", "keu_billing", "keu_bendahara_pendapatan", "keu_bendahara_pengeluaran", "pilt_manager_operasional", "pimpinan", "spi"],
   "/dashboard/faktur-pajak": ["superadmin", "keu_billing"],
   "/dashboard/piutang": ["superadmin", "keu_bendahara_pendapatan"],
   "/dashboard/pengajuan-belanja": ["superadmin", "koordinator", "subkoor", "keu_bendahara_pengeluaran", "keu_penguji", "keu_subkoor", "keu_kasubag", "kepala_bagian_umum", "pimpinan", "spi"],
@@ -28,7 +27,7 @@ const roleHome = (role: string) =>
   role === "pimpinan" || role === "keu_penguji"
     ? "/dashboard/proyek"
     : role === "keu_billing"
-      ? "/dashboard/termin"
+      ? "/dashboard/proforma"
       : role === "keu_bendahara_pengeluaran"
         ? "/dashboard/buku-kas"
         : role === "keu_bendahara_pendapatan"

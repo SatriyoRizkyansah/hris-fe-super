@@ -2,7 +2,7 @@
 
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowUpRight, CheckCircle2, CircleDollarSign, ClipboardList, Eye, LoaderCircle, RefreshCw, Search, Wallet } from "lucide-react";
+import { ArrowUpRight, CheckCircle2, CircleDollarSign, ClipboardList, Eye, LoaderCircle, RefreshCw, Wallet } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -232,15 +232,7 @@ export default function RetailAdvancePaymentPage() {
 
     <Card>
       <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 border-b px-5 py-4">
-        <div><CardTitle>Daftar pembayaran di muka Retail</CardTitle><CardDescription className="mt-1">Lihat penerimaan yang sudah dicatat atau Job yang masih perlu dibayar. Defaultnya menampilkan yang belum dicatat.</CardDescription></div>
-        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-          <select className="h-10 rounded-md border border-input bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/40" value={paymentFilter} onChange={(event) => { setPaymentFilter(event.target.value as PaymentFilter); setPage(1); }} aria-label="Filter status pencatatan pembayaran">
-            <option value="BELUM_DICATAT">Belum dicatat</option>
-            <option value="SUDAH_DICATAT">Sudah dicatat</option>
-            <option value="SEMUA">Semua status</option>
-          </select>
-          <div className="relative w-full sm:w-72"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input className="pl-9" value={search} onChange={(event) => { setSearch(event.target.value); setRequestedJobMessage(""); setPage(1); }} placeholder="Cari nomor Job, klien, atau nomor kontrak" aria-label="Cari antrean pembayaran" /></div>
-        </div>
+        <div><CardTitle>Daftar pembayaran di muka Retail</CardTitle><CardDescription className="mt-1">Lihat penerimaan yang sudah dicatat atau Job yang masih perlu dibayar. Filter awal menampilkan yang belum dicatat.</CardDescription></div>
       </CardHeader>
       <CardContent className="p-5">
         {user.isLoading || (canRecord && queueQuery.isLoading) ? <div role="status" className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" /> Memuat antrean pembayaran…</div> : null}
@@ -251,7 +243,14 @@ export default function RetailAdvancePaymentPage() {
           columns={columns}
           remoteSearch
           searchValue={search}
-          hideSearch
+          onSearchChange={(value) => { setSearch(value); setRequestedJobMessage(""); setPage(1); }}
+          searchPlaceholder="Cari nomor Job, klien, atau nomor kontrak"
+          filters={[{ field: "status_pembayaran_dimuka", label: "Status pencatatan", options: [
+            { label: "Belum dicatat", value: "BELUM_DICATAT" },
+            { label: "Sudah dicatat", value: "SUDAH_DICATAT" },
+          ] }]}
+          filterValues={{ status_pembayaran_dimuka: paymentFilter === "SEMUA" ? "__all" : paymentFilter }}
+          onFilterChange={(_field, value) => { setPaymentFilter(value === "__all" ? "SEMUA" : value as PaymentFilter); setPage(1); }}
           emptyMessage={paymentFilter === "BELUM_DICATAT" ? "Tidak ada Job yang menunggu pencatatan pembayaran." : paymentFilter === "SUDAH_DICATAT" ? "Belum ada penerimaan uang muka yang tercatat." : "Tidak ada Job pembayaran di muka yang sesuai."}
           tableClassName="min-w-[72rem]"
           pagination={{ page, pageSize, total, totalPages, onPageChange: setPage, onPageSizeChange: (size) => { setPageSize(size); setPage(1); } }}

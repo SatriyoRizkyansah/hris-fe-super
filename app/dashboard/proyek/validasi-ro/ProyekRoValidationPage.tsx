@@ -1,11 +1,10 @@
 ﻿"use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Check, ClipboardCheck, Eye, LoaderCircle, RefreshCw, Search, ShieldCheck } from "lucide-react";
+import { Check, ClipboardCheck, Eye, LoaderCircle, RefreshCw, ShieldCheck } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { DataTable } from "@/components/table";
 import { EmptyData } from "@/components/loading/EmptyData";
 import { Modal, ModalDetailGrid, ModalDetailItem, ModalSection } from "@/components/modal/Modal";
@@ -185,10 +184,6 @@ export default function ProyekRoValidationPage() {
     <Card>
       <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 border-b px-5 py-4">
         <div><CardTitle>Daftar yang menunggu pemeriksaan</CardTitle><CardDescription className="mt-1">Urut dari pengajuan terlama. Proyek tetap melewati tahap notulen setelah validasi teknis; Retail langsung ke Bagian Umum.</CardDescription></div>
-        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-          <label className="relative w-full sm:w-80"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input className="pl-9" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Cari proyek, KJL, Job, klien, kontrak" aria-label="Cari antrean validasi RO" /></label>
-          <select aria-label="Filter sumber" value={source} onChange={(event) => { setSource(event.target.value); setPage(1); }} className="h-10 rounded-md border border-input bg-background px-3 text-sm"><option value="SEMUA">Semua sumber</option><option value="PROYEK">Proyek</option><option value="RETAIL">Retail</option></select>
-        </div>
       </CardHeader>
       <CardContent className="space-y-4 p-5">
         {loading ? <div className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" /> Memuat antrean gabunganâ€¦</div> : null}
@@ -197,9 +192,16 @@ export default function ProyekRoValidationPage() {
           rows={queue.rows}
           rowKey={(row) => `${row.sumber}:${row.id}`}
           columns={columns}
-          hideSearch
           remoteSearch
           searchValue={search}
+          onSearchChange={(value) => { setSearch(value); setPage(1); }}
+          searchPlaceholder="Cari proyek, KJL, Job, klien, atau kontrak"
+          filters={[{ field: "sumber", label: "Sumber pengajuan", options: [
+            { label: "Proyek", value: "PROYEK" },
+            { label: "Retail · KJL", value: "RETAIL" },
+          ] }]}
+          filterValues={{ sumber: source === "SEMUA" ? "__all" : source }}
+          onFilterChange={(_field, value) => { setSource(value === "__all" ? "SEMUA" : value); setPage(1); }}
           emptyMessage="Tidak ada paket RO yang menunggu validasi Anda."
           tableClassName="min-w-[78rem]"
           pagination={{ page, pageSize, total: queue.total, totalPages: queue.totalPages, onPageChange: setPage, onPageSizeChange: (size) => { setPageSize(size); setPage(1); } }}

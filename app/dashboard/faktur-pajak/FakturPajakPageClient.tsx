@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertCircle, CheckCircle2, ExternalLink, FileText, LoaderCircle, Pencil, RefreshCw, Search } from "lucide-react";
+import { AlertCircle, CheckCircle2, ExternalLink, FileText, LoaderCircle, Pencil, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/input";
 import { Modal, ModalSection } from "@/components/modal/Modal";
@@ -216,15 +216,6 @@ export default function FakturPajakPageClient() {
       <Card>
         <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 border-b px-5 py-4">
           <div><CardTitle>Daftar Faktur Pajak</CardTitle><CardDescription className="mt-1">Antrean proforma menunggu pencatatan pajak dan arsip invoice yang sudah terbit.</CardDescription></div>
-          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-            <label className="relative w-full sm:w-80"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input className="pl-9" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Cari invoice, klien, kontrak, atau NSFP" aria-label="Cari Faktur Pajak" /></label>
-            <select aria-label="Filter status Faktur Pajak" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(1); }} className="h-10 rounded-md border border-input bg-background px-3 text-sm">
-              <option value="BELUM_DICATAT">Belum dicatat (prioritas)</option><option value="TERBIT">Faktur terbit</option><option value="TIDAK_DIPERLUKAN">Tidak diperlukan</option><option value="SEMUA">Semua status</option>
-            </select>
-            <select aria-label="Filter sumber invoice" value={sourceFilter} onChange={(event) => { setSourceFilter(event.target.value); setPage(1); }} className="h-10 rounded-md border border-input bg-background px-3 text-sm">
-              <option value="SEMUA">Semua sumber</option><option value="PROYEK">Proyek</option><option value="RETAIL">Retail</option><option value="PENYEWAAN">Penyewaan</option>
-            </select>
-          </div>
         </CardHeader>
         <CardContent className="space-y-4 p-5">
           {loadError && <div className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"><AlertCircle size={16} />{loadError}<Button size="sm" variant="outline" className="ml-auto" onClick={() => void load()}>Coba lagi</Button></div>}
@@ -233,9 +224,28 @@ export default function FakturPajakPageClient() {
             columns={columns}
             rows={pageRows}
             rowKey={(row) => String(row.id)}
-            hideSearch
             remoteSearch
             searchValue={search}
+            onSearchChange={(value) => { setSearch(value); setPage(1); }}
+            searchPlaceholder="Cari invoice, proforma, klien, kontrak, atau NSFP"
+            filters={[
+              { field: "status_faktur_pajak", label: "Status Faktur Pajak", options: [
+                { label: "Belum dicatat · prioritas", value: "BELUM_DICATAT" },
+                { label: "Faktur terbit", value: "TERBIT" },
+                { label: "Tidak diperlukan", value: "TIDAK_DIPERLUKAN" },
+              ] },
+              { field: "jenis", label: "Sumber tagihan", options: [
+                { label: "Proyek", value: "PROYEK" },
+                { label: "Retail", value: "RETAIL" },
+                { label: "Penyewaan", value: "PENYEWAAN" },
+              ] },
+            ]}
+            filterValues={{ status_faktur_pajak: statusFilter === "SEMUA" ? "__all" : statusFilter, jenis: sourceFilter === "SEMUA" ? "__all" : sourceFilter }}
+            onFilterChange={(field, value) => {
+              if (field === "status_faktur_pajak") setStatusFilter(value === "__all" ? "SEMUA" : value);
+              if (field === "jenis") setSourceFilter(value === "__all" ? "SEMUA" : value);
+              setPage(1);
+            }}
             emptyMessage={statusFilter === "BELUM_DICATAT" ? "Tidak ada Faktur Pajak yang menunggu pencatatan." : "Belum ada data Faktur Pajak yang cocok."}
             rowsPerPageOptions={[10, 25, 50]}
             tableClassName="min-w-[75rem]"

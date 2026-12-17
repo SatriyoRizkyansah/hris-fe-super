@@ -2,7 +2,7 @@
 
 import { useDeferredValue, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowUpRight, Check, CircleAlert, ClipboardCheck, Eye, LoaderCircle, RefreshCw, RotateCcw, Search, ShieldCheck, X } from "lucide-react";
+import { ArrowUpRight, Check, CircleAlert, ClipboardCheck, Eye, LoaderCircle, RefreshCw, RotateCcw, ShieldCheck, X } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -216,14 +216,6 @@ export default function RetailKjlValidationPage() {
       <Card>
         <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 border-b px-5 py-4">
           <div><CardTitle>Daftar validasi KJL</CardTitle><CardDescription className="mt-1">Pilih status untuk meninjau KJL yang menunggu pemeriksaan atau melihat keputusan yang sudah dicatat.</CardDescription></div>
-          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-            <select className="h-10 rounded-md border border-input bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/40" value={validationStatus} onChange={(event) => { setValidationStatus(event.target.value); setPage(1); }} aria-label="Filter status validasi KJL">
-              <option value="BELUM_DIVALIDASI">Belum divalidasi</option>
-              <option value="SUDAH_DIVALIDASI">Sudah divalidasi</option>
-              <option value="SEMUA">Semua status</option>
-            </select>
-            <div className="relative w-full sm:w-72"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input className="pl-9" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Cari nomor Job, klien, atau pekerjaan" aria-label="Cari antrean KJL" /></div>
-          </div>
         </CardHeader>
         <CardContent className="p-5">
           {userQuery.isLoading || (canReview && queueQuery.isLoading) ? <div role="status" className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" /> Memuat antrean KJL…</div> : null}
@@ -234,7 +226,14 @@ export default function RetailKjlValidationPage() {
             columns={columns}
             remoteSearch
             searchValue={search}
-            hideSearch
+            onSearchChange={(value) => { setSearch(value); setPage(1); }}
+            searchPlaceholder="Cari nomor Job, klien, atau pekerjaan"
+            filters={[{ field: "status_validasi_teknis", label: "Status validasi KJL", options: [
+              { label: "Belum divalidasi · prioritas", value: "BELUM_DIVALIDASI" },
+              { label: "Sudah divalidasi", value: "SUDAH_DIVALIDASI" },
+            ] }]}
+            filterValues={{ status_validasi_teknis: validationStatus === "SEMUA" ? "__all" : validationStatus }}
+            onFilterChange={(_field, value) => { setValidationStatus(value === "__all" ? "SEMUA" : value); setPage(1); }}
             emptyMessage={isPendingFilter ? "Tidak ada KJL yang menunggu validasi. Antrean akan terisi saat Pemtek mengirim penawaran." : validationStatus === "SUDAH_DIVALIDASI" ? "Belum ada keputusan validasi KJL yang tercatat." : "Tidak ada KJL yang sesuai dengan filter."}
             tableClassName="min-w-[68rem]"
             pagination={{ page, pageSize, total, totalPages, onPageChange: setPage, onPageSizeChange: (size) => { setPageSize(size); setPage(1); } }}

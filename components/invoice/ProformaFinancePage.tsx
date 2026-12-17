@@ -99,6 +99,7 @@ export function ProformaFinancePage({ view }: { view: View }) {
 
     {view === "validasi" && <InvoiceCheckpointQueue
       stageFilter={["PROFORMA_PENGUJI", "PROFORMA_SUBKOOR", "PROFORMA_VIP", "PROFORMA_PJU", "DOKUMEN_PNBP", "INVOICE_SUBKOOR", "INVOICE_VIP", "INVOICE_BENDAHARA", "PEMBAYARAN_PJU", "PEMBAYARAN_MO"]}
+      initialStatusFilter="MENUNGGU"
       title="Antrean validasi proforma & invoice"
       description="Antrean menampilkan tugas sesuai role aktif, dari draft proforma, pemeriksaan dokumen, validasi invoice, sampai verifikasi pembayaran. Item yang perlu tindakan muncul lebih dahulu; riwayat yang selesai tetap dapat dilihat."
     />}
