@@ -24,6 +24,7 @@ import { use_mutation } from "@/lib/api/use_mutation";
 import { apiQueryKeys } from "@/lib/api/query-keys";
 import { apiErrorMessage, requestHrisApi, uploadHrisFile } from "@/lib/hris/api";
 import { formatRupiah } from "@/lib/hris/format";
+import { displaySafe } from "@/lib/hris/display-safe";
 import type { CreatePengajuanBelanjaDto } from "@/lib/api/generated/api-generated";
 
 type Row = Record<string, any>;
@@ -46,9 +47,11 @@ function listRows(value: unknown): Row[] {
   return [];
 }
 function isLegacyRetailExpense(row: Row) {
-  // SLIP Retail baru adalah PengajuanBelanja yang terhubung ke RO Retail.
-  // Hanya catatan belanja langsung versi lama yang memakai modal OPS_KANTOR.
-  return row.jenis_sumber === "LAYANAN_RETAIL" && !row.ro?.id;
+  // Distinguish the old retail model from the newer SLIP model explicitly.
+  // The old model uses its own endpoints and OPS_KANTOR review modal.
+  if (row.record_model === "RETAIL_LEGACY") return true;
+  if (row.record_model === "SLIP") return false;
+  return row.jenis_sumber === "LAYANAN_RETAIL" && !row.ro;
 }
 function objectData(value: unknown): Row {
   let current: any = value;
@@ -59,10 +62,13 @@ function objectData(value: unknown): Row {
   return current && typeof current === "object" ? current : {};
 }
 function roDisplayName(ro: Row) {
-  return String(ro.nama_ro ?? "RO");
+  return displaySafe(ro.nama_ro, "Nama RO belum tersedia");
 }
 function roAccountingReference(ro: Row) {
-  return ro.kode_mak ? `MAK ${String(ro.kode_mak)}` : ro.nomor_job ? `Job ${String(ro.nomor_job)}` : null;
+  const makCode = displaySafe(ro.kode_mak, "");
+  if (makCode) return `MAK ${makCode}`;
+  const jobNumber = displaySafe(ro.nomor_job, "");
+  return jobNumber ? `Job ${jobNumber}` : null;
 }
 function formatDateTime(value: unknown) {
   if (!value) return "—";
@@ -499,23 +505,24 @@ export default function PengajuanBelanjaPageClient() {
   const filterUnits = Array.isArray(filterOptionData.unit_koordinator_list) ? (filterOptionData.unit_koordinator_list as Row[]) : [];
   const filterProjects = Array.isArray(filterOptionData.proyek_list) ? (filterOptionData.proyek_list as Row[]) : [];
   const filterRetailUnits = Array.isArray(filterOptionData.unit_pelaksana_list) ? (filterOptionData.unit_pelaksana_list as Row[]) : [];
-  const coordinatorOptions = useMemo(() => filterUnits.map((unit) => ({ value: String(unit.id), label: `${String(unit.kode_unit ?? "")} · ${String(unit.nama_unit ?? "Koordinator")}` })), [filterUnits]);
-  const retailUnitOptions = useMemo(() => filterRetailUnits.map((unit) => ({ value: String(unit.id), label: `${String(unit.kode_unit ?? "")} · ${String(unit.nama_unit ?? "Unit pelaksana")}` })), [filterRetailUnits]);
+  const coordinatorOptions = useMemo(() => filterUnits.map((unit) => ({ value: String(unit.id), label: [displaySafe(unit.kode_unit, ""), displaySafe(unit.nama_unit, "Koordinator")].filter(Boolean).join(" · ") })), [filterUnits]);
+  const retailUnitOptions = useMemo(() => filterRetailUnits.map((unit) => ({ value: String(unit.id), label: [displaySafe(unit.kode_unit, ""), displaySafe(unit.nama_unit, "Unit pelaksana")].filter(Boolean).join(" · ") })), [filterRetailUnits]);
   const filterProjectOptions = useMemo(() => {
     const coordinatorsByProject = new Map<string, Set<string>>();
     for (const ro of filterRos) {
       const projectId = ro.proyek?.id ? String(ro.proyek.id) : "";
       const unitName = ro.unit_koordinator?.nama_unit ? String(ro.unit_koordinator.nama_unit) : "";
-      if (!projectId || !unitName) continue;
+      const safeUnitName = displaySafe(unitName, "");
+      if (!projectId || !safeUnitName) continue;
       const coordinators = coordinatorsByProject.get(projectId) ?? new Set<string>();
-      coordinators.add(`Koor · ${unitName}`);
+      coordinators.add(`Koor · ${safeUnitName}`);
       coordinatorsByProject.set(projectId, coordinators);
     }
     return filterProjects.map((project) => {
       const badges = [...(coordinatorsByProject.get(String(project.id)) ?? [])];
       return {
         value: String(project.id),
-        label: `${String(project.no_kontrak ?? "")} · ${String(project.nama_proyek ?? "Proyek")}`,
+        label: [displaySafe(project.no_kontrak, ""), displaySafe(project.nama_proyek, "Proyek")].filter(Boolean).join(" · "),
         badges: badges.length ? badges : ["Belum ada RO"],
       };
     });
@@ -529,7 +536,7 @@ export default function PengajuanBelanjaPageClient() {
             (coordinatorFilter === "__all" || String(ro.unit_koordinator?.id) === coordinatorFilter) &&
             (fiscalYearFilter === "__all" || String(ro.tahun_fiscal) === fiscalYearFilter),
         )
-        .map((ro) => ({ value: String(ro.id), label: `${String(ro.kode_ro ?? "")} · ${String(ro.nama_ro ?? "RO")}` })),
+        .map((ro) => ({ value: String(ro.id), label: [displaySafe(ro.kode_ro, "RO"), displaySafe(ro.nama_ro, "Nama RO belum tersedia")].filter(Boolean).join(" · ") })),
     [filterRos, projectFilter, coordinatorFilter, fiscalYearFilter],
   );
   const fiscalYearOptions = useMemo(() => {
@@ -615,12 +622,12 @@ export default function PengajuanBelanjaPageClient() {
     const query = params.toString();
     window.history.replaceState(window.history.state, "", `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`);
   }, [mounted, canCreate, filterOptionsQuery.isLoading, filterRos]);
-  const projectOptions = projects.map((project) => ({ value: String(project.id), label: `${project.no_kontrak ?? ""} · ${project.nama_proyek ?? "Proyek"} · TA ${project.tahun_fiscal ?? "—"}` }));
+  const projectOptions = projects.map((project) => ({ value: String(project.id), label: [displaySafe(project.no_kontrak, ""), displaySafe(project.nama_proyek, "Proyek"), `TA ${project.tahun_fiscal ?? "—"}`].filter(Boolean).join(" · ") }));
   const retailRoRows = filterRos.filter((ro) => ro.tipe_ro === "RETAIL" || Boolean(ro.retail_job_alokasi));
   const roOptions = (selectedProjectId ? ros : retailRoRows).map((ro) => ({
     value: String(ro.id),
     label: ro.tipe_ro === "RETAIL" || ro.retail_job_alokasi
-      ? [`Retail ${ro.kode_ro}`, ro.retail_job_alokasi?.retail_job?.nomor_job, ro.retail_job_alokasi?.retail_job?.nama_pekerjaan, ro.unit_koordinator?.nama_unit, `pagu ${formatRupiah(ro.nilai_rencana ?? 0)}`].filter(Boolean).join(" · ")
+      ? [`Retail ${displaySafe(ro.kode_ro, "RO")}`, displaySafe(ro.retail_job_alokasi?.retail_job?.nomor_job, ""), displaySafe(ro.retail_job_alokasi?.retail_job?.nama_pekerjaan, ""), displaySafe(ro.unit_koordinator?.nama_unit, ""), `pagu ${formatRupiah(ro.nilai_rencana ?? 0)}`].filter(Boolean).join(" · ")
       : [roDisplayName(ro), roAccountingReference(ro), `sisa ${formatRupiah(ro.sisa_saldo ?? ro.total_plafon)}`].filter(Boolean).join(" · "),
   }));
   const selectedProject = projects.find((project) => String(project.id) === selectedProjectId);
@@ -633,7 +640,7 @@ export default function PengajuanBelanjaPageClient() {
     { value: NO_PBJ_REFERENCE, label: "Tanpa referensi PBJ", badges: ["Belanja berjalan / belum dicatat di PBJ"] },
     ...pbjOptions.map((item) => ({
       value: String(item.id),
-      label: `${item.nomor_internal ?? "PBJ"} · ${item.nama_kebutuhan ?? "Kebutuhan tanpa nama"}`,
+      label: `${displaySafe(item.nomor_internal, "PBJ")} · ${displaySafe(item.nama_kebutuhan, "Kebutuhan tanpa nama")}`,
       badges: [
         pbjStatusLabels[String(item.status)] ?? String(item.status ?? "Status belum dicatat"),
         item.nomor_spk ? `SPK ${item.nomor_spk}` : `Estimasi ${formatRupiah(item.nilai_estimasi ?? 0)} · SPK belum dicatat`,
@@ -1165,7 +1172,7 @@ export default function PengajuanBelanjaPageClient() {
                     className: "min-w-[11rem]",
                     render: (row) => (
                       <div>
-                        <p className="font-medium">{row.nomor_pengajuan ?? "—"}</p>
+                        <p className="font-medium">{displaySafe(row.nomor_pengajuan, "Nomor belum tersedia")}</p>
                         <span className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${row.jenis_sumber === "LAYANAN_RETAIL" ? "bg-violet-50 text-violet-700" : "bg-sky-50 text-sky-700"}`}>
                           {row.jenis_sumber === "LAYANAN_RETAIL" ? "Retail · KJL" : "Proyek"}
                         </span>
@@ -1178,8 +1185,8 @@ export default function PengajuanBelanjaPageClient() {
                     className: "min-w-[13rem]",
                     render: (row) => (
                       <div>
-                        <p className="font-medium">{row.nama_kegiatan ?? "—"}</p>
-                        {row.keterangan && <p className="mt-1 max-w-xs truncate text-xs text-muted-foreground">{row.keterangan}</p>}
+                        <p className="font-medium">{displaySafe(row.nama_kegiatan)}</p>
+                        {row.keterangan && <p className="mt-1 max-w-xs truncate text-xs text-muted-foreground">{displaySafe(row.keterangan)}</p>}
                       </div>
                     ),
                   },
@@ -1191,20 +1198,20 @@ export default function PengajuanBelanjaPageClient() {
                       row.jenis_sumber === "LAYANAN_RETAIL" ? (
                         <div>
                           <span className="font-medium">
-                            {row.retail_job?.nomor_job ?? "Order Retail"} · {row.retail_job?.nama_pelanggan ?? "Klien belum tercatat"}
+                            {displaySafe(row.retail_job?.nomor_job, "Order Retail")} · {displaySafe(row.retail_job?.nama_pelanggan, "Klien belum tercatat")}
                           </span>
                           <span className="mt-0.5 block text-xs text-muted-foreground">
-                            {row.retail_job?.unit_pelaksana?.nama_unit ?? "Unit belum tercatat"} · {row.retail_job?.nomor_lhu ? `LHU ${row.retail_job.nomor_lhu}` : "LHU belum dicatat"}
+                            {displaySafe(row.retail_job?.unit_pelaksana?.nama_unit, "Unit belum tercatat")} · {row.retail_job?.nomor_lhu ? `LHU ${displaySafe(row.retail_job.nomor_lhu, "belum dicatat")}` : "LHU belum dicatat"}
                           </span>
                         </div>
                       ) : row.ro ? (
                         <div>
                           <span>
-                            {row.ro.proyek?.no_kontrak ?? ""} · {row.ro.proyek?.nama_proyek ?? "Proyek"}
+                            {displaySafe(row.ro.proyek?.no_kontrak, "Kontrak belum tercatat")} · {displaySafe(row.ro.proyek?.nama_proyek, "Proyek")}
                           </span>
                           <span className="mt-0.5 block text-xs text-muted-foreground">
-                            {row.ro.kode_ro} · {row.ro.nama_ro} · {row.ro.unit_koordinator?.nama_unit ?? "—"}
-                            {row.permintaan_pbj?.nomor_internal ? <span className="mt-0.5 block text-xs text-primary">PBJ {row.permintaan_pbj.nomor_internal} · {row.permintaan_pbj.nama_kebutuhan}</span> : null}
+                            {displaySafe(row.ro.kode_ro, "RO")} · {displaySafe(row.ro.nama_ro, "Nama RO belum tersedia")} · {displaySafe(row.ro.unit_koordinator?.nama_unit)}
+                            {row.permintaan_pbj?.nomor_internal ? <span className="mt-0.5 block text-xs text-primary">PBJ {displaySafe(row.permintaan_pbj.nomor_internal, "Nomor belum tersedia")} · {displaySafe(row.permintaan_pbj.nama_kebutuhan, "Kebutuhan tanpa nama")}</span> : null}
                           </span>
                         </div>
                       ) : (

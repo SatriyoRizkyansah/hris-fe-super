@@ -10,6 +10,7 @@ import { StatusBadge } from "@/components/common/StatusBadge";
 import { DocumentLinks } from "@/components/common/DocumentLinks";
 import { MoneyFlow } from "@/components/common/MoneyFlow";
 import { formatRupiah } from "@/lib/hris/format";
+import { displaySafe } from "@/lib/hris/display-safe";
 
 type Row = Record<string, any>;
 type Step = { title: string; state: string; description: string };
@@ -89,7 +90,7 @@ export function PurchaseRequestDetailModals(props: Props) {
         open={Boolean(detailRequest)}
         onClose={() => setDetailRequest(null)}
         title="Detail Pengajuan Belanja"
-        description={detailRequest ? `${String(detailRequest.nomor_pengajuan ?? "")} · ${String(detailRequest.nama_kegiatan ?? "")}` : undefined}
+        description={detailRequest ? `${displaySafe(detailRequest.nomor_pengajuan, "Nomor belum tersedia")} · ${displaySafe(detailRequest.nama_kegiatan, "Pengajuan belanja")}` : undefined}
         size="lg"
         bodyClassName="space-y-4 bg-slate-50/60"
         footer={
@@ -114,25 +115,25 @@ export function PurchaseRequestDetailModals(props: Props) {
               </div>
               <dl className="grid grid-cols-1 divide-y sm:grid-cols-2 sm:divide-y-0 sm:gap-x-8">
                 {[
-                  ["Pemohon", detailRequest.pembuat?.nama ?? "—"],
+                  ["Pemohon", displaySafe(detailRequest.pembuat?.nama)],
                   ["Jenis pengajuan", detailRequest.jenis === "PANJAR_PERJALANAN" ? "Panjar perjalanan" : "Belanja langsung"],
                   ["Tanggal pengajuan", formatDateTime(detailRequest.diajukan_pada ?? detailRequest.created_at)],
-                  ["Nama kegiatan", detailRequest.nama_kegiatan ?? "—"],
+                  ["Nama kegiatan", displaySafe(detailRequest.nama_kegiatan)],
                   ["Nominal", formatRupiah(detailRequest.jumlah)],
                   ...(detailRequest.ro?.tipe_ro === "RETAIL"
                     ? [
-                        ["Order / Job Retail", `${detailRequest.retail_job?.nomor_job ?? detailRequest.ro?.retail_job?.nomor_job ?? "Nomor Job belum tersedia"} · ${detailRequest.retail_job?.nama_pekerjaan ?? detailRequest.ro?.retail_job?.nama_pekerjaan ?? detailRequest.nama_kegiatan ?? "Retail"}`],
+                        ["Order / Job Retail", `${displaySafe(detailRequest.retail_job?.nomor_job ?? detailRequest.ro?.retail_job?.nomor_job, "Nomor Job belum tersedia")} · ${displaySafe(detailRequest.retail_job?.nama_pekerjaan ?? detailRequest.ro?.retail_job?.nama_pekerjaan ?? detailRequest.nama_kegiatan, "Retail")}`],
                         ["Sumber kas", `OPS_KANTOR · TA ${detailRequest.ro?.tahun_fiscal ?? "—"}`],
                         ["Saldo OPS_KANTOR tersedia", detailRequest.saldo_ops_tersedia == null ? "Wallet OPS_KANTOR belum tersedia" : formatRupiah(detailRequest.saldo_ops_tersedia)],
                       ]
                     : []),
-                  ["Proyek", `${detailRequest.ro?.proyek?.no_kontrak ?? "—"} · ${detailRequest.ro?.proyek?.nama_proyek ?? "—"}`],
-                  ["RO", `${detailRequest.ro?.kode_ro ?? "—"} · ${detailRequest.ro?.nama_ro ?? "—"}`],
-                  ["Koordinator", detailRequest.ro?.unit_koordinator?.nama_unit ?? "—"],
-                  ["MAK", `${detailRequest.ro?.mak?.kode_mak ?? "—"} · ${detailRequest.ro?.mak?.nama_mak ?? "—"}`],
+                  ["Proyek", `${displaySafe(detailRequest.ro?.proyek?.no_kontrak, "Kontrak belum tercatat")} · ${displaySafe(detailRequest.ro?.proyek?.nama_proyek, "Nama proyek belum tersedia")}`],
+                  ["RO", `${displaySafe(detailRequest.ro?.kode_ro, "RO")} · ${displaySafe(detailRequest.ro?.nama_ro, "Nama RO belum tersedia")}`],
+                  ["Koordinator", displaySafe(detailRequest.ro?.unit_koordinator?.nama_unit)],
+                  ["MAK", `${displaySafe(detailRequest.ro?.mak?.kode_mak, "MAK belum terhubung")} · ${displaySafe(detailRequest.ro?.mak?.nama_mak, "Nama MAK belum tersedia")}`],
                   // Panjar perjalanan tidak memakai nomor kuitansi.
-                  ...(detailRequest.jenis === "PANJAR_PERJALANAN" ? [] : [["Nomor kuitansi", detailRequest.no_kuitansi || "Belum dicantumkan"]]),
-                  ["Keterangan", detailRequest.keterangan || "Tidak ada keterangan tambahan.", "sm:col-span-2"],
+                  ...(detailRequest.jenis === "PANJAR_PERJALANAN" ? [] : [["Nomor kuitansi", displaySafe(detailRequest.no_kuitansi, "Belum dicantumkan")]]),
+                  ["Keterangan", displaySafe(detailRequest.keterangan, "Tidak ada keterangan tambahan."), "sm:col-span-2"],
                 ].map(([label, value, className]) => (
                   <div key={String(label)} className={`min-w-0 py-3 sm:border-b ${className ?? ""}`}>
                     <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
@@ -161,10 +162,10 @@ export function PurchaseRequestDetailModals(props: Props) {
             {detailRequest.jenis !== "PANJAR_PERJALANAN" && detailRequest.permintaan_pbj && (
               <ModalSection title="Referensi PBJ / PPB / SPK" description="Referensi pengadaan ditautkan ke pencairan ini. Persetujuan pencairan tetap mengikuti alur Keuangan.">
                 <ModalDetailGrid>
-                  <ModalDetailItem label="Nomor PBJ internal" value={detailRequest.permintaan_pbj.nomor_internal} />
-                  <ModalDetailItem label="Nama kebutuhan" value={detailRequest.permintaan_pbj.nama_kebutuhan} />
-                  <ModalDetailItem label="Nomor PPB / PPJ" value={detailRequest.permintaan_pbj.nomor_ppb_ppj || "Belum dicatat"} />
-                  <ModalDetailItem label="SPK / Perikatan" value={detailRequest.permintaan_pbj.nomor_spk ? `${detailRequest.permintaan_pbj.nomor_spk} · ${formatRupiah(detailRequest.permintaan_pbj.nilai_spk ?? 0)}` : "Belum dicatat"} />
+                  <ModalDetailItem label="Nomor PBJ internal" value={displaySafe(detailRequest.permintaan_pbj.nomor_internal, "Nomor belum tersedia")} />
+                  <ModalDetailItem label="Nama kebutuhan" value={displaySafe(detailRequest.permintaan_pbj.nama_kebutuhan, "Kebutuhan tanpa nama")} />
+                  <ModalDetailItem label="Nomor PPB / PPJ" value={displaySafe(detailRequest.permintaan_pbj.nomor_ppb_ppj, "Belum dicatat")} />
+                  <ModalDetailItem label="SPK / Perikatan" value={detailRequest.permintaan_pbj.nomor_spk ? `${displaySafe(detailRequest.permintaan_pbj.nomor_spk, "Belum dicatat")} · ${formatRupiah(detailRequest.permintaan_pbj.nilai_spk ?? 0)}` : "Belum dicatat"} />
                 </ModalDetailGrid>
                 <Link href="/dashboard/pbj" className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
                   Buka daftar PBJ <ArrowUpRight size={14} />
@@ -296,7 +297,7 @@ export function PurchaseRequestDetailModals(props: Props) {
         open={Boolean(retailDetailRequest)}
         onClose={() => setRetailDetailRequest(null)}
         title="Detail Pengajuan Belanja Retail"
-        description={retailDetailRequest ? `${String(retailDetailRequest.nomor_pengajuan ?? "")} · ${String(retailDetailRequest.nama_kegiatan ?? "")}` : undefined}
+        description={retailDetailRequest ? `${displaySafe(retailDetailRequest.nomor_pengajuan, "Nomor belum tersedia")} · ${displaySafe(retailDetailRequest.nama_kegiatan, "Pengajuan belanja")}` : undefined}
         size="lg"
         bodyClassName="space-y-4 bg-slate-50/60"
         footer={
@@ -332,20 +333,20 @@ export function PurchaseRequestDetailModals(props: Props) {
               </div>
               <dl className="grid grid-cols-1 divide-y sm:grid-cols-2 sm:divide-y-0 sm:gap-x-8">
                 {[
-                  ["Nomor pengajuan", retailDetailRequest.nomor_pengajuan ?? "—"],
-                  ["Diajukan oleh", retailDetailRequest.pembuat?.nama ?? "—"],
+                  ["Nomor pengajuan", displaySafe(retailDetailRequest.nomor_pengajuan, "Nomor belum tersedia")],
+                  ["Diajukan oleh", displaySafe(retailDetailRequest.pembuat?.nama)],
                   ["Tanggal pengajuan", formatDateTime(retailDetailRequest.diajukan_pada ?? retailDetailRequest.created_at)],
                   ["Tanggal kebutuhan", formatDateTime(retailDetailRequest.tanggal)],
-                  ["Barang / kebutuhan", retailDetailRequest.nama_kegiatan ?? "—"],
+                  ["Barang / kebutuhan", displaySafe(retailDetailRequest.nama_kegiatan)],
                   ["Nominal pengajuan", formatRupiah(retailDetailRequest.jumlah)],
-                  ["Order retail", `${retailDetailJob.nomor_job ?? "—"} · ${retailDetailJob.nama_pelanggan ?? "Klien belum tercatat"}`],
-                  ["Unit pelaksana", retailDetailJob.unit_pelaksana?.nama_unit ?? "—"],
-                  ["Tanda terima perconto", retailDetailJob.nomor_tanda_terima_perconto ?? "Belum dicatat"],
-                  ["Nomor LHU", retailDetailJob.nomor_lhu ?? "Belum dicatat"],
-                  ["Sumber dana", `${retailDetailRequest.dana?.kategori_kamar ?? "OPS_KANTOR"} · TA ${retailDetailRequest.dana?.tahun_fiscal ?? retailDetailJob.tahun_fiscal ?? "—"}`],
-                  ["Saldo OPS_KANTOR tersedia", formatRupiah(retailDetailRequest.saldo_ops_tersedia)],
-                  ["Nomor kuitansi", retailDetailRequest.no_kuitansi || "Belum dicantumkan"],
-                  ["Keterangan", retailDetailRequest.keterangan || "Tidak ada keterangan tambahan.", "sm:col-span-2"],
+                  ["Order retail", `${displaySafe(retailDetailJob.nomor_job, "Nomor Order belum tersedia")} · ${displaySafe(retailDetailJob.nama_pelanggan, "Klien belum tercatat")}`],
+                  ["Unit pelaksana", displaySafe(retailDetailJob.unit_pelaksana?.nama_unit)],
+                  ["Tanda terima perconto", displaySafe(retailDetailJob.nomor_tanda_terima_perconto, "Belum dicatat")],
+                  ["Nomor LHU", displaySafe(retailDetailJob.nomor_lhu, "Belum dicatat")],
+                  ["Sumber dana", `${retailDetailRequest.ops_kantor?.kategori_kamar ?? "OPS_KANTOR"} · TA ${retailDetailRequest.ops_kantor?.tahun_fiscal ?? retailDetailJob.tahun_fiscal ?? "—"}`],
+                  ["Saldo OPS_KANTOR tersedia", retailDetailRequest.saldo_ops_tersedia == null ? "Saldo wallet belum dapat dibaca" : formatRupiah(retailDetailRequest.saldo_ops_tersedia)],
+                  ["Nomor kuitansi", displaySafe(retailDetailRequest.no_kuitansi, "Belum dicantumkan")],
+                  ["Keterangan", displaySafe(retailDetailRequest.keterangan, "Tidak ada keterangan tambahan."), "sm:col-span-2"],
                 ].map(([label, value, className]) => (
                   <div key={String(label)} className={`min-w-0 py-3 sm:border-b ${className ?? ""}`}>
                     <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
@@ -419,18 +420,26 @@ export function PurchaseRequestDetailModals(props: Props) {
             </ModalSection>
 
             <ModalSection title="Posisi dana OPS_KANTOR" description="Perkiraan saldo setelah pengajuan ini disetujui. Persetujuan Keuangan - Penguji akan mereservasi nominal pengajuan.">
-              <MoneyFlow
-                items={[
-                  { label: "Saldo tersedia", amount: retailDetailRequest.saldo_ops_tersedia },
-                  { label: "Pengajuan ini", amount: retailDetailRequest.jumlah, operator: "−", tone: "text-amber-700" },
-                  {
-                    label: "Sisa setelah pengajuan",
-                    amount: Math.max(0, Number(retailDetailRequest.saldo_ops_tersedia ?? 0) - Number(retailDetailRequest.jumlah ?? 0)),
-                    operator: "=",
-                    tone: Number(retailDetailRequest.saldo_ops_tersedia ?? 0) < Number(retailDetailRequest.jumlah ?? 0) ? "text-rose-700" : "text-emerald-700",
-                  },
-                ]}
-              />
+              {retailDetailRequest.saldo_ops_tersedia == null ? (
+                <Alert className="border-amber-200 bg-amber-50 text-amber-950">
+                  <AlertDescription>
+                    Saldo wallet OPS_KANTOR untuk tahun fiskal order ini belum dapat dimuat. Periksa konfigurasi OPS_KANTOR dan wallet tahun fiskalnya sebelum menyetujui atau membayar pengajuan.
+                  </AlertDescription>
+                </Alert>
+              ) : (
+                <MoneyFlow
+                  items={[
+                    { label: "Saldo tersedia", amount: retailDetailRequest.saldo_ops_tersedia },
+                    { label: "Pengajuan ini", amount: retailDetailRequest.jumlah, operator: "−", tone: "text-amber-700" },
+                    {
+                      label: "Sisa setelah pengajuan",
+                      amount: Math.max(0, Number(retailDetailRequest.saldo_ops_tersedia) - Number(retailDetailRequest.jumlah ?? 0)),
+                      operator: "=",
+                      tone: Number(retailDetailRequest.saldo_ops_tersedia) < Number(retailDetailRequest.jumlah ?? 0) ? "text-rose-700" : "text-emerald-700",
+                    },
+                  ]}
+                />
+              )}
             </ModalSection>
 
             <ModalSection title="Progress pengajuan" description="Tahapan pemeriksaan dan pembayaran pengajuan belanja retail.">

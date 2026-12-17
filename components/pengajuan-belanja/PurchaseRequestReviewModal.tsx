@@ -10,6 +10,7 @@ import { Modal, ModalDetailGrid, ModalDetailItem, ModalSection } from "@/compone
 import { DocumentLinks } from "@/components/common/DocumentLinks";
 import { MoneyFlow } from "@/components/common/MoneyFlow";
 import { formatRupiah } from "@/lib/hris/format";
+import { displaySafe } from "@/lib/hris/display-safe";
 
 type Row = Record<string, any>;
 type Props = {
@@ -64,7 +65,7 @@ export function PurchaseRequestReviewModal({
       title={reviewStage === "karwas" ? "Validasi Keuangan - Penguji" : reviewStage === "keuangan" ? "Validasi Subkoor Keuangan" : reviewStage === "kasubag" ? "Validasi Kasubag Keuangan" : "Persetujuan Kepala Bagian Umum"}
       description={
         reviewing
-          ? `${String(reviewRequest.nomor_pengajuan ?? reviewing.nomor_pengajuan ?? "")} · ${String(reviewRequest.nama_kegiatan ?? reviewing.nama_kegiatan)} · Tinjau rincian dan posisi anggaran sebelum memberi keputusan.`
+          ? `${displaySafe(reviewRequest.nomor_pengajuan ?? reviewing.nomor_pengajuan, "Nomor belum tersedia")} · ${displaySafe(reviewRequest.nama_kegiatan ?? reviewing.nama_kegiatan, "Pengajuan belanja")} · Tinjau rincian dan posisi anggaran sebelum memberi keputusan.`
           : "Review pengajuan belanja."
       }
       size="xl"
@@ -109,17 +110,17 @@ export function PurchaseRequestReviewModal({
           <ModalSection title="Rincian pengajuan" description="Informasi yang sama ditampilkan pada setiap tahap agar pemeriksa dapat meninjau dasar pengajuan secara lengkap.">
             <dl className="grid grid-cols-1 divide-y sm:grid-cols-2 sm:divide-y-0 sm:gap-x-8">
               {[
-                ["Nomor pengajuan", reviewRequest.nomor_pengajuan ?? "—"],
-                ["Diajukan oleh", reviewRequest.pembuat?.nama ?? "—"],
-                ["Kegiatan", reviewRequest.nama_kegiatan ?? "—"],
+                ["Nomor pengajuan", displaySafe(reviewRequest.nomor_pengajuan, "Nomor belum tersedia")],
+                ["Diajukan oleh", displaySafe(reviewRequest.pembuat?.nama)],
+                ["Kegiatan", displaySafe(reviewRequest.nama_kegiatan)],
                 ["Nilai pengajuan", formatRupiah(reviewRequest.jumlah)],
                 ["Tanggal transaksi", reviewRequest.tanggal ? new Date(reviewRequest.tanggal).toLocaleDateString("id-ID") : "—"],
                 // Panjar perjalanan tidak memakai nomor kuitansi.
-                ...(reviewRequest.jenis === "PANJAR_PERJALANAN" ? [] : [["No. kuitansi", reviewRequest.no_kuitansi || "Belum dicantumkan"]]),
+                ...(reviewRequest.jenis === "PANJAR_PERJALANAN" ? [] : [["No. kuitansi", displaySafe(reviewRequest.no_kuitansi, "Belum dicantumkan")]]),
                 ["Status reservasi", reviewRequest.reservasi?.status ?? "Belum direservasi"],
-                ["Unit koordinator", reviewRequest.ro?.unit_koordinator?.nama_unit ?? "—"],
-                ["MAK", `${reviewRequest.ro?.mak?.kode_mak ?? "—"} · ${reviewRequest.ro?.mak?.nama_mak ?? "Belum terhubung"}`],
-                ["Keterangan pemohon", reviewRequest.keterangan || "Tidak ada keterangan tambahan.", "sm:col-span-2"],
+                ["Unit koordinator", displaySafe(reviewRequest.ro?.unit_koordinator?.nama_unit)],
+                ["MAK", `${displaySafe(reviewRequest.ro?.mak?.kode_mak, "MAK belum terhubung")} · ${displaySafe(reviewRequest.ro?.mak?.nama_mak, "Nama MAK belum tersedia")}`],
+                ["Keterangan pemohon", displaySafe(reviewRequest.keterangan, "Tidak ada keterangan tambahan."), "sm:col-span-2"],
               ].map(([label, value, className]) => (
                 <div key={String(label)} className={`min-w-0 py-3 sm:border-b ${className ?? ""}`}>
                   <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
@@ -275,8 +276,8 @@ export function PurchaseRequestReviewModal({
 
           {reviewProject.id && (
             <ModalSection
-              title={`Gambaran proyek · ${String(reviewProject.no_kontrak ?? "")}`}
-              description={`${String(reviewProject.nama_proyek ?? "Proyek")}${reviewProject.nama_client ? ` · ${String(reviewProject.nama_client)}` : ""} · TA ${String(reviewProject.tahun_fiscal ?? "—")} · Status ${String(reviewProject.status_proyek ?? "—").replaceAll("_", " ")}`}
+              title={`Gambaran proyek · ${displaySafe(reviewProject.no_kontrak, "Kontrak belum tercatat")}`}
+              description={`${displaySafe(reviewProject.nama_proyek, "Proyek")}${reviewProject.nama_client ? ` · ${displaySafe(reviewProject.nama_client)}` : ""} · TA ${String(reviewProject.tahun_fiscal ?? "—")} · Status ${String(reviewProject.status_proyek ?? "—").replaceAll("_", " ")}`}
             >
               <dl className="grid grid-cols-1 divide-y sm:grid-cols-2 sm:divide-y-0 sm:gap-x-8">
                 {[
@@ -331,15 +332,15 @@ export function PurchaseRequestReviewModal({
                               <tr key={String(ro.id)} className={`border-t ${isCurrent ? "bg-amber-50/70" : ""}`}>
                                 <td className="p-2.5">
                                   <span className="font-semibold">
-                                    {String(ro.kode_ro)} · {String(ro.nama_ro)}
+                                    {displaySafe(ro.kode_ro, "RO")} · {displaySafe(ro.nama_ro, "Nama RO belum tersedia")}
                                   </span>
                                   <span className="mt-0.5 block text-muted-foreground">
-                                    {String(ro.nama_unit_koordinator ?? "Unit tidak diketahui")}
+                                    {displaySafe(ro.nama_unit_koordinator, "Unit tidak diketahui")}
                                     {isCurrent ? " · RO pengajuan ini" : ""}
                                   </span>
                                 </td>
                                 <td className="p-2.5">
-                                  {String(ro.mak?.kode_mak ?? "—")} · {String(ro.mak?.nama_mak ?? "—")}
+                                  {displaySafe(ro.mak?.kode_mak, "MAK belum terhubung")} · {displaySafe(ro.mak?.nama_mak, "Nama MAK belum tersedia")}
                                 </td>
                                 <td className="p-2.5 text-right tabular-nums">{formatRupiah(ro.balance?.pagu_disetujui)}</td>
                                 <td className="p-2.5 text-right tabular-nums">{formatRupiah(ro.balance?.realisasi)}</td>
@@ -374,12 +375,12 @@ export function PurchaseRequestReviewModal({
                             return (
                               <tr key={String(term.id)} className="border-t">
                                 <td className="p-2.5">
-                                  Termin {String(term.nomor_termin)} · {String(term.status).replaceAll("_", " ")}
+                                  Termin {displaySafe(term.nomor_termin, "—")} · {String(term.status).replaceAll("_", " ")}
                                 </td>
                                 <td className="p-2.5">
                                   {invoice ? (
                                     <>
-                                      {String(invoice.nomor_invoice)}
+                                      {displaySafe(invoice.nomor_invoice, "Nomor invoice belum tersedia")}
                                       <span className="mt-0.5 block text-muted-foreground">{String(invoice.status).replaceAll("_", " ")}</span>
                                     </>
                                   ) : (
@@ -424,10 +425,10 @@ export function PurchaseRequestReviewModal({
                           <tr key={String(transaction.id ?? index)} className="border-t">
                             <td className="whitespace-nowrap p-2.5">{transaction.tanggal ? new Date(transaction.tanggal).toLocaleDateString("id-ID") : "—"}</td>
                             <td className="p-2.5">
-                              <span className="font-medium">{String(transaction.nama_kegiatan ?? "Mutasi RO")}</span>
+                              <span className="font-medium">{displaySafe(transaction.nama_kegiatan, "Mutasi RO")}</span>
                               <span className="mt-0.5 block text-muted-foreground">
-                                {String(transaction.jenis_transaksi ?? "").replaceAll("_", " ")}
-                                {transaction.keterangan ? ` · ${String(transaction.keterangan)}` : ""}
+                                {displaySafe(String(transaction.jenis_transaksi ?? "").replaceAll("_", " "), "")}
+                                {transaction.keterangan ? ` · ${displaySafe(transaction.keterangan, "")}` : ""}
                               </span>
                             </td>
                             <td className="p-2.5 text-right tabular-nums">{Number(transaction.debit) ? formatRupiah(transaction.debit) : "—"}</td>
