@@ -641,7 +641,7 @@ export default function ProyekClientPage() {
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">Proyek &amp; RO</h1>
-          <p className="mt-1 max-w-3xl text-sm text-muted-foreground">Satu daftar untuk order Retail/KJL dan Proyek. Keduanya memakai nomor order, ruang kerja Job &amp; RO, serta antrean validasi yang sama; Retail tetap melalui proses KJL dan tidak memerlukan notulen.</p>
+          <p className="mt-1 max-w-3xl text-sm text-muted-foreground">Satu daftar untuk order Retail/KJL dan Proyek. Keduanya memakai nomor order, ruang kerja Job &amp; RO, serta antrean validasi yang sama; Retail tetap melalui proses KJL.</p>
         </div>
         {canCreate && (
           <Button render={<Link href="/dashboard/proyek/inisiasi" />}><Plus size={16} /> Buat order baru</Button>
@@ -691,7 +691,7 @@ export default function ProyekClientPage() {
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-muted/20 px-4 py-3">
                 <div>
                   <h2 className="font-semibold">Semua order</h2>
-                  <p className="mt-1 text-sm text-muted-foreground">Retail memakai KJL; Proyek memakai proses notulen. Setelah pembagian Job, keduanya masuk ke antrean validasi RO bersama.</p>
+                  <p className="mt-1 text-sm text-muted-foreground">Retail dimulai melalui KJL. Setelah pembagian Job, keduanya masuk ke antrean validasi RO bersama.</p>
                 </div>
                 <div className="flex flex-wrap gap-2 text-xs">
                   <span className="rounded-full border bg-background px-3 py-1.5">Total {unifiedOrders.length}</span>
@@ -747,7 +747,6 @@ export default function ProyekClientPage() {
                       <div className="space-y-1.5">
                         <StatusBadge status={row.source === "PROYEK" ? projectStatusTone(row.status as ProyekItemDto["status_proyek"]) : "neutral"}>{row.source === "PROYEK" ? projectStatusLabel(row.status as ProyekItemDto["status_proyek"]) : humanizeStatus(row.status)}</StatusBadge>
                         {row.source === "RETAIL" && row.service_status && <p className="text-xs text-muted-foreground">Status KJL · {humanizeStatus(row.service_status)}</p>}
-                        {row.source === "RETAIL" && <p className="text-[11px] text-cyan-800">KJL Retail · tanpa tahap notulen</p>}
                       </div>
                     ),
                   },

@@ -16,6 +16,7 @@ import { useCurrentUser } from "@/lib/api/hooks";
 import { use_query } from "@/lib/api/use_query";
 import { apiErrorMessage, requestHrisApi } from "@/lib/hris/api";
 import { formatRupiah } from "@/lib/hris/format";
+import { kjlAnalystTasks, kjlLineGroup, kjlLineMappings, kjlLineMethod, kjlReadiness } from "@/components/retail/kjl-readiness";
 
 type Row = Record<string, any>;
 type Decision = "DISETUJUI" | "PERLU_PERBAIKAN" | "DITOLAK" | "SUBKONTRAK";
@@ -168,7 +169,7 @@ export default function RetailKjlValidationPage() {
       key: "rincian",
       header: "Rincian penawaran",
       className: "min-w-[14rem] max-w-[22rem]",
-      render: (row: Row) => <div><p className="line-clamp-2 font-medium">{row.rincian_layanan?.[0]?.nama_layanan ?? row.detail_perconto ?? "Belum ada rincian layanan"}</p><p className="mt-1 text-xs text-muted-foreground">{row.rincian_layanan?.length ? `${row.rincian_layanan.length} item layanan` : "Menunggu rincian Pemtek"}{row.kategori_job ? ` · ${String(row.kategori_job).replaceAll("_", " ")}` : ""}</p></div>,
+      render: (row: Row) => { const readiness = kjlReadiness(row); return <div><p className="line-clamp-2 font-medium">{row.rincian_layanan?.[0]?.nama_layanan ?? row.detail_perconto ?? "Belum ada rincian layanan"}</p><p className="mt-1 text-xs text-muted-foreground">{readiness.itemCount ? `${readiness.itemCount} item · metode ${readiness.methodCount}/${readiness.itemCount}` : "Menunggu rincian Pemtek"}{row.kategori_job ? ` · ${String(row.kategori_job).replaceAll("_", " ")}` : ""}</p></div>; },
     },
     {
       key: "nilai_sebelum_diskon",
@@ -181,6 +182,12 @@ export default function RetailKjlValidationPage() {
       header: "Status",
       className: "min-w-[12rem]",
       render: (row: Row) => <StatusBadge status={decisionTone(row.status_validasi_teknis)}>{decisionLabel(row.status_validasi_teknis)}</StatusBadge>,
+    },
+    {
+      key: "kesiapan",
+      header: "Kesiapan KJL",
+      className: "min-w-[15rem] max-w-[20rem]",
+      render: (row: Row) => { const readiness = kjlReadiness(row); return <div><StatusBadge status={readiness.ready ? "ok" : "warn"}>{readiness.ready ? "Siap ditinjau" : "Perlu data"}</StatusBadge>{readiness.missing.length ? <p className="mt-1.5 text-xs leading-relaxed text-amber-800">{readiness.missing[0]}</p> : <p className="mt-1.5 text-xs text-muted-foreground">Kelompok dan metode tercatat untuk semua rincian.</p>}<p className="mt-1 text-xs text-muted-foreground">Analis: {readiness.assignedTaskCount ? `${readiness.assignedTaskCount} tugas · ${readiness.analysts.join(", ")}` : "belum ditugaskan"}</p></div>; },
     },
     {
       key: "aksi",
@@ -235,7 +242,7 @@ export default function RetailKjlValidationPage() {
             filterValues={{ status_validasi_teknis: validationStatus === "SEMUA" ? "__all" : validationStatus }}
             onFilterChange={(_field, value) => { setValidationStatus(value === "__all" ? "SEMUA" : value); setPage(1); }}
             emptyMessage={isPendingFilter ? "Tidak ada KJL yang menunggu validasi. Antrean akan terisi saat Pemtek mengirim penawaran." : validationStatus === "SUDAH_DIVALIDASI" ? "Belum ada keputusan validasi KJL yang tercatat." : "Tidak ada KJL yang sesuai dengan filter."}
-            tableClassName="min-w-[68rem]"
+            tableClassName="min-w-[82rem]"
             pagination={{ page, pageSize, total, totalPages, onPageChange: setPage, onPageSizeChange: (size) => { setPageSize(size); setPage(1); } }}
           /> : null}
         </CardContent>
@@ -257,11 +264,14 @@ export default function RetailKjlValidationPage() {
           <ModalSection title="Rincian penawaran Pemtek" description="Nilai ini ditinjau sebelum kontrak dicatat. Diskon hanya disimpan saat KJL disetujui.">
             {Array.isArray(detail.rincian_layanan) && detail.rincian_layanan.length ? <div className="divide-y rounded-lg border">
               {detail.rincian_layanan.map((line: Row, index: number) => <div key={line.id ?? index} className="flex flex-wrap items-start justify-between gap-3 p-3">
-                <div className="min-w-0"><p className="font-medium">{line.nama_layanan}</p><p className="mt-1 text-xs text-muted-foreground">{line.jumlah} {line.satuan}{line.parameter_uji ? ` · ${line.parameter_uji}` : ""}{line.metode_uji ? ` · ${line.metode_uji}` : ""}</p></div>
+                <div className="min-w-0"><p className="font-medium">{line.nama_layanan}</p><p className="mt-1 text-xs text-muted-foreground">{line.jumlah} {line.satuan}{line.parameter_uji || line.tarif_master?.parameter_uji ? ` · Analisis: ${line.parameter_uji || line.tarif_master.parameter_uji}` : ""}</p><p className="mt-1 text-xs text-muted-foreground">Kelompok/unit: {kjlLineGroup(line) || "Belum dipetakan"} · Metode: {kjlLineMethod(line) || "Belum dicatat"}</p>{kjlLineMappings(line).some((mapping) => mapping.bahan_produk) ? <p className="mt-1 text-xs text-muted-foreground">Bahan: {kjlLineMappings(line).filter((mapping) => mapping.bahan_produk).map((mapping) => mapping.bahan_produk).join("; ")}</p> : null}</div>
                 <div className="text-right text-sm"><p>{formatRupiah(line.tarif)} / unit</p><p className="mt-1 font-semibold tabular-nums">Subtotal {formatRupiah(line.subtotal)}</p></div>
               </div>)}
               <div className="flex justify-between gap-3 bg-muted/30 p-3 text-sm"><span>Total sebelum diskon</span><strong className="tabular-nums">{formatRupiah(detail.nilai_sebelum_diskon || detail.nilai_layanan)}</strong></div>
             </div> : <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">Belum ada rincian tarif yang dikirim Pemtek.</p>}
+          </ModalSection>
+          <ModalSection title="Kesiapan dan penugasan analis" description="Kelengkapan KJL merangkum kelompok dan metode. Penugasan analis ditampilkan terpisah sebagai informasi pelaksanaan teknis.">
+            {(() => { const readiness = kjlReadiness(detail); const tasks = kjlAnalystTasks(detail); return <div className="space-y-3"><div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/20 p-3"><span className="font-medium">Kesiapan spesifikasi</span><StatusBadge status={readiness.ready ? "ok" : "warn"}>{readiness.ready ? "Siap ditinjau" : "Perlu data"}</StatusBadge></div>{readiness.missing.length ? <ul className="list-inside list-disc space-y-1 rounded-lg border border-amber-200 bg-amber-50/60 p-3 text-sm text-amber-900">{readiness.missing.map((item) => <li key={item}>{item}</li>)}</ul> : <p className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-3 text-sm text-emerald-900">Kelompok dan metode tercatat untuk semua rincian KJL.</p>}{tasks.length ? <div className="divide-y rounded-lg border">{tasks.map((task: Row) => <div key={task.id} className="flex flex-wrap justify-between gap-2 p-3 text-sm"><span><strong>{task.nama_tugas}</strong><span className="block text-xs text-muted-foreground">Metode: {task.metode_uji_master?.nama || task.metode_uji || "Belum dicatat"} · Status: {String(task.status ?? "-").replaceAll("_", " ")}</span></span><span className="text-right">{task.analis?.nama ?? "Analis belum ditugaskan"}</span></div>)}</div> : <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">Belum ada tugas analis yang tercatat untuk Job ini. Penugasan analis mengikuti tahap pelaksanaan teknis.</p>}</div>; })()}
           </ModalSection>
           {Array.isArray(detail.validasi_teknis) && detail.validasi_teknis.length ? <ModalSection title="Riwayat keputusan" description="Keputusan sebelumnya tetap tersimpan bersama Job.">
             <ol className="space-y-2">{detail.validasi_teknis.map((entry: Row) => <li key={entry.id} className="flex flex-wrap items-start justify-between gap-3 rounded-lg bg-muted/30 p-3"><div><StatusBadge status={decisionTone(entry.keputusan)}>{decisionLabel(entry.keputusan)}</StatusBadge>{entry.catatan ? <p className="mt-2 text-sm">{entry.catatan}</p> : null}{entry.nama_pekerjaan ? <p className="mt-1 text-xs text-muted-foreground">Nama pekerjaan: {entry.nama_pekerjaan}</p> : null}</div><p className="text-right text-xs text-muted-foreground">{entry.reviewer?.nama ?? "Pemeriksa"}<br />{displayDate(entry.created_at)}</p></li>)}</ol>
@@ -280,8 +290,9 @@ export default function RetailKjlValidationPage() {
               <ModalDetailItem label="Nilai sebelum diskon" value={formatRupiah(beforeDiscount)} />
               <ModalDetailItem label="Tanggal permohonan" value={displayDate(validationTarget.tanggal_permohonan)} />
             </ModalDetailGrid>
-            {validationTarget.rincian_layanan?.length ? <div className="space-y-2 rounded-lg border p-3">{validationTarget.rincian_layanan.map((line: Row, index: number) => <div key={line.id ?? index} className="flex justify-between gap-3 text-sm"><span className="min-w-0 truncate">{line.nama_layanan} · {line.jumlah} {line.satuan}</span><span className="shrink-0 font-medium tabular-nums">{formatRupiah(line.subtotal)}</span></div>)}</div> : null}
+            {validationTarget.rincian_layanan?.length ? <div className="space-y-2 rounded-lg border p-3">{validationTarget.rincian_layanan.map((line: Row, index: number) => <div key={line.id ?? index} className="flex flex-wrap justify-between gap-3 text-sm"><span className="min-w-0"><strong>{line.nama_layanan}</strong><span className="block text-xs text-muted-foreground">{line.jumlah} {line.satuan} · {kjlLineGroup(line) || "Kelompok belum dipetakan"} · Metode: {kjlLineMethod(line) || "Belum dicatat"}</span></span><span className="shrink-0 font-medium tabular-nums">{formatRupiah(line.subtotal)}</span></div>)}</div> : null}
           </ModalSection>
+          {(() => { const readiness = kjlReadiness(validationTarget); const tasks = kjlAnalystTasks(validationTarget); return <Alert className={readiness.ready ? "border-emerald-200 bg-emerald-50 text-emerald-950" : "border-amber-200 bg-amber-50 text-amber-950"}><CircleAlert /><AlertDescription><strong>{readiness.ready ? "Spesifikasi siap ditinjau." : "Kelengkapan KJL perlu diperiksa."}</strong>{readiness.missing.length ? <ul className="mt-1 list-inside list-disc">{readiness.missing.map((item) => <li key={item}>{item}</li>)}</ul> : null}<p className="mt-1">Analis: {tasks.length ? tasks.map((task: Row) => `${task.nama_tugas} — ${task.analis?.nama ?? "belum ditugaskan"}`).join("; ") : "belum ditugaskan pada tahap ini"}. Informasi analis tidak menghalangi validasi KJL.</p></AlertDescription></Alert>; })()}
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="grid gap-1.5 text-sm font-medium">Nama pekerjaan yang disepakati *<Input value={workName} onChange={(event) => setWorkName(event.target.value)} maxLength={200} placeholder="Nama pada kontrak / KJL" /></label>
             <label className="grid gap-1.5 text-sm font-medium">Diskon nominal<MoneyInput value={discount} onValueChange={setDiscount} placeholder="Rp0" /><span className="text-xs font-normal text-muted-foreground">Masukkan 0 jika tidak ada diskon.</span></label>

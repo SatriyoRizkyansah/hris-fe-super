@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ArrowLeft, Check, CircleDollarSign, Eye, FileCheck2, FileText, LoaderCircle, PackageCheck, Paperclip, Printer, Wallet, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, ChevronDown, CircleDollarSign, Eye, FileCheck2, FileText, LoaderCircle, Paperclip, Printer, Wallet, X } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -22,7 +22,7 @@ import { formatRupiah } from "@/lib/hris/format";
 import { RetailJobEvidenceWorkflow } from "@/components/retail/RetailJobEvidenceWorkflow";
 import { RetailCommercialWorkflow } from "@/components/retail/RetailCommercialWorkflow";
 import { RetailInvoiceRequestWorkflow } from "@/components/retail/RetailInvoiceRequestWorkflow";
-import { inferJobOutput, jobNeedsSampleAnswer, jobOutputLabel } from "@/lib/pengujian/job-workflow";
+import { inferJobOutput, jobOutputLabel } from "@/lib/pengujian/job-workflow";
 
 type Row = Record<string, any>;
 type RetailDetailTab = "ringkasan" | "commercial" | "pekerjaan" | "keuangan";
@@ -108,7 +108,7 @@ const jltRetailSteps = [
 
 const retailDetailTabs: { id: RetailDetailTab; label: string; description: string }[] = [
   { id: "ringkasan", label: "Ringkasan & alur", description: "Lihat posisi order, nilai, dan informasi pokok." },
-  { id: "commercial", label: "KJL, kontrak & uang muka", description: "Susun layanan, validasi KJL, catat kontrak, dan pembayaran awal." },
+  { id: "commercial", label: "Ringkasan & KJL", description: "Lihat alur order, susun KJL, catat kontrak, dan pembayaran di muka." },
   { id: "pekerjaan", label: "Pekerjaan & hasil", description: "Lihat perconto, proses teknis, laporan, dan serah terima." },
   { id: "keuangan", label: "Keuangan & belanja", description: "Kelola pengajuan invoice dan kebutuhan belanja order." },
 ];
@@ -183,10 +183,13 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
   const handoverDocumentType = expectedReport === "LHU" ? "BUKTI_SERAH_TERIMA_LHU" : expectedReport === "LHS" ? "BUKTI_SERAH_TERIMA_LHS" : "BUKTI_SERAH_TERIMA_HASIL";
   const handoverDocument = documents.find((document) => document.jenis === "BUKTI_SERAH_TERIMA_HASIL" || document.jenis === handoverDocumentType) ?? null;
   const paid = Number(invoice.nominal_dibayar ?? 0);
-  const invoiceAmount = Number(invoice.nominal ?? 0);
-  const receivable = Math.max(0, invoiceAmount - paid);
   const isInvoicePaid = invoice.status === "LUNAS";
   const isJltFlow = job.mengikuti_flow_jlt === true;
+  useEffect(() => {
+    if (!job.id) return;
+    if (isJltFlow && activeTab === "ringkasan") setActiveTab("commercial");
+    if (!isJltFlow && activeTab === "commercial") setActiveTab("ringkasan");
+  }, [activeTab, isJltFlow, job.id]);
   const advanceRows: Row[] = Array.isArray(job.pembayaran_dimuka) ? job.pembayaran_dimuka : [];
   const activeAdvances = advanceRows.filter((payment) => payment.status === "TERCATAT");
   const advanceReceived = activeAdvances.reduce((sum, payment) => sum + Number(payment.nominal_bruto ?? 0), 0);
@@ -401,6 +404,54 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
 
   const progressIndex = currentFlowIndex(status, Boolean(handoverDocument), isInvoicePaid);
   const currentStatus = statusInfo(isInvoicePaid && ["INVOICE_DITERBITKAN", "LUNAS"].includes(status) ? "LUNAS" : status);
+  const retailActionTargets = [
+    { label: "Buka aksi susun layanan", tab: "commercial" as const, target: "retail-commercial-actions", roles: ["pilt_pemtek"] },
+    { label: "Buka validasi KJL", tab: "commercial" as const, target: "retail-commercial-actions", roles: ["ketua_kelompok"] },
+    { label: "Buka pencatatan kontrak", tab: "commercial" as const, target: "retail-commercial-actions", roles: ["pilt_cs"] },
+    { label: "Buka pembayaran di muka", href: `/dashboard/retail/pembayaran?job=${encodeURIComponent(String(job.nomor_job ?? ""))}`, roles: ["pilt_kasir"] },
+    { label: "Buka pekerjaan dan dokumen hasil", tab: "pekerjaan" as const, target: "retail-evidence-actions", roles: ["pju_admin", "ketua_kelompok", "koordinator", "pimpinan", "laboratorium", "analis"] },
+    { label: "Buka pengajuan proforma", tab: "keuangan" as const, target: "retail-invoice-request-actions", roles: ["pju_admin"] },
+    { label: "Buka serah terima hasil", tab: "pekerjaan" as const, target: "retail-handover-actions", roles: ["pilt_cs", "pilt_manager_operasional"] },
+  ];
+  const latestInvoiceStatus = String(latestInvoiceRequest?.status ?? "");
+  const invoiceAction = retailFlowIndex !== 5
+    ? undefined
+    : role === "superadmin" && latestInvoiceStatus === "DIAJUKAN"
+      ? { label: "Lihat validasi proforma", href: "/dashboard/proforma/validasi", roles: ["superadmin"] }
+      : role === "superadmin" && latestInvoiceStatus === "PROFORMA_TERBIT" && latestInvoiceRequest?.proforma_customer_approved !== true
+        ? { label: "Konfirmasi proforma pelanggan", href: "/dashboard/proforma/validasi", roles: ["superadmin"] }
+        : role === "superadmin"
+          ? { label: latestInvoiceStatus === "PROFORMA_TERBIT" ? "Lihat proses invoice" : "Buka pengajuan proforma", tab: "keuangan" as const, target: "retail-invoice-request-actions", roles: ["superadmin"] }
+      : role === "pju_admin"
+      ? latestInvoiceStatus === "PROFORMA_TERBIT" && latestInvoiceRequest?.proforma_customer_approved !== true
+        ? { label: "Konfirmasi proforma pelanggan", href: "/dashboard/proforma/validasi", roles: ["pju_admin"] }
+        : latestInvoiceStatus === "DIAJUKAN" || (latestInvoiceStatus === "PROFORMA_TERBIT" && latestInvoiceRequest?.proforma_customer_approved === true)
+          ? undefined
+          : { label: latestInvoiceStatus === "PERLU_PERBAIKAN" ? "Perbaiki pengajuan proforma" : "Ajukan proforma", tab: "keuangan" as const, target: "retail-invoice-request-actions", roles: ["pju_admin"] }
+      : ["keu_subkoor", "kepala_bagian_umum"].includes(role) && latestInvoiceStatus === "DIAJUKAN"
+        ? { label: "Validasi proforma", href: "/dashboard/proforma/validasi", roles: [role] }
+        : role === "keu_billing" && latestInvoiceStatus === "DIAJUKAN"
+          ? { label: "Buka antrean Billing", href: "/dashboard/proforma", roles: [role] }
+          : role === "keu_billing" && latestInvoiceStatus === "PROFORMA_TERBIT" && latestInvoiceRequest?.proforma_customer_approved === true
+            ? { label: "Lanjutkan pemeriksaan tagihan", href: "/dashboard/proforma/validasi", roles: [role] }
+            : role === "keu_penguji" && latestInvoiceStatus === "PROFORMA_TERBIT" && latestInvoiceRequest?.proforma_customer_approved === true
+              ? { label: "Terbitkan invoice akhir", href: "/dashboard/proforma/penguji", roles: [role] }
+              : undefined;
+  const currentRetailAction = retailFlowIndex === 5 ? invoiceAction : retailActionTargets[retailFlowIndex];
+  const currentActionAvailable = Boolean(currentRetailAction && (
+    role === "superadmin" || currentRetailAction.roles.includes(role) ||
+    (retailFlowIndex === 4 && (job.can_upload_bukti_hasil || job.can_checkpoint_bukti_hasil || job.can_review_l1_bukti_hasil || job.can_review_l2_bukti_hasil)) ||
+    (retailFlowIndex === 6 && canRecordHandover)
+  ));
+  function openCurrentRetailAction() {
+    if (!currentRetailAction) return;
+    if ("href" in currentRetailAction) {
+      window.location.assign(currentRetailAction.href);
+      return;
+    }
+    setActiveTab(currentRetailAction.tab);
+    window.setTimeout(() => document.getElementById(currentRetailAction.target)?.scrollIntoView({ behavior: "smooth", block: "center" }), 100);
+  }
 
   return (
     <section className="hris-page space-y-6">
@@ -422,7 +473,7 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
 
       <section className="overflow-hidden rounded-2xl border bg-background shadow-sm">
         <div className="flex gap-2 overflow-x-auto p-2" role="tablist" aria-label="Bagian detail order retail">
-          {retailDetailTabs.filter((tab) => isJltFlow || tab.id !== "commercial").map((tab) => (
+          {retailDetailTabs.filter((tab) => isJltFlow ? tab.id !== "ringkasan" : tab.id !== "commercial").map((tab) => (
             <button
               key={tab.id}
               id={`retail-detail-tab-${tab.id}`}
@@ -441,9 +492,14 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
 
       <div id="retail-detail-panel" role="tabpanel" aria-labelledby={`retail-detail-tab-${activeTab}`} className="space-y-6">
         <p className="sr-only">{retailDetailTabs.find((tab) => tab.id === activeTab)?.description}</p>
-      {isJltFlow && <section hidden={activeTab !== "ringkasan"} style={{ display: activeTab === "ringkasan" ? undefined : "none" }} className="overflow-hidden rounded-2xl border bg-background shadow-sm">
-        <div className="border-b bg-sky-50/60 px-5 py-4 sm:px-6">
-          <p className="text-xs font-semibold uppercase tracking-wide text-sky-800">Panduan proses order retail</p>
+      {isJltFlow && <section hidden={activeTab !== "commercial"} style={{ display: activeTab === "commercial" ? undefined : "none" }} className="overflow-hidden rounded-2xl border bg-background shadow-sm">
+        <details className="group">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-4 bg-sky-50/60 px-5 py-4 marker:hidden [&::-webkit-details-marker]:hidden sm:px-6">
+            <span className="min-w-0"><span className="block font-semibold">Panduan proses order retail</span><span className="mt-1 block text-sm text-muted-foreground">{status === "DIBATALKAN" ? "Order dibatalkan." : `Tahap saat ini: ${jltRetailSteps[retailFlowIndex]?.title ?? "Order selesai"} · ${jltRetailSteps[retailFlowIndex]?.role ?? "PILT"}.`}</span></span>
+            <span className="flex shrink-0 items-center gap-2 text-sm font-medium text-sky-800"><span className="hidden sm:inline">Lihat alur lengkap</span><ChevronDown size={18} className="transition-transform group-open:rotate-180" /></span>
+          </summary>
+          <div className="border-t">
+        <div className="px-5 py-4 sm:px-6">
           <h2 className="mt-1 text-lg font-semibold">Urutan kerja dan penanggung jawab</h2>
           <p className="mt-1 text-sm text-muted-foreground">Ikuti tahap dari penawaran sampai hasil diserahkan. Status berwarna menunjukkan posisi order ini sekarang.</p>
         </div>
@@ -461,25 +517,31 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
             })}
           </ol>
           <div className="border-t bg-muted/20 px-5 py-4 sm:px-6">
-            {retailFlowIndex >= jltRetailSteps.length ? <p className="text-sm font-semibold text-emerald-800">Order selesai. Laporan hasil sudah diserahkan kepada klien.</p> : <>
-              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Yang perlu dilakukan sekarang</p>
-              <p className="mt-1 text-sm font-semibold">{jltRetailSteps[retailFlowIndex]?.role}: {[
+            {retailFlowIndex >= jltRetailSteps.length ? <p className="text-sm font-semibold text-emerald-800">Order selesai. Laporan hasil sudah diserahkan kepada klien.</p> : <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+              <div className="min-w-0">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Yang perlu dilakukan sekarang</p>
+                <p className="mt-1 text-sm font-semibold">{jltRetailSteps[retailFlowIndex]?.role}: {[
                 "Pilih tarif/layanan pada katalog, lengkapi jumlah, lalu kirim penawaran teknis.",
                 "Tetapkan nama pekerjaan dan diskon, lalu setujui KJL atau minta perbaikan.",
                 "PILT Customer Service isi nomor, tanggal, masa, dan mata uang kontrak; setelah disimpan kontrak dapat dicetak.",
                 "Catat pembayaran di muka beserta bukti sampai seluruh nilai bruto lunas.",
                 `Selesaikan pengujian dan ajukan ${expectedReport} untuk pemeriksaan teknis.`,
-                latestInvoiceRequest?.status === "DIAJUKAN" ? "Tunggu pemeriksaan Billing; jika dikembalikan, PJU Admin memperbaiki dan mengirim ulang." : latestInvoiceRequest?.status === "PERLU_PERBAIKAN" ? "Billing meminta perbaikan. PJU Admin lengkapi koreksi lalu kirim ulang pengajuan proforma." : "PJU Admin ajukan proforma; Billing memeriksa dan menerbitkan invoice akhir.",
+                latestInvoiceStatus === "DIAJUKAN" ? "Pengajuan sudah dikirim dan sedang menunggu validasi berjenjang." : latestInvoiceStatus === "PROFORMA_TERBIT" && latestInvoiceRequest?.proforma_customer_approved !== true ? "Proforma sudah terbit. PJU Admin mencatat konfirmasi pelanggan sebelum proses invoice dilanjutkan." : latestInvoiceStatus === "PROFORMA_TERBIT" ? "Konfirmasi pelanggan sudah dicatat. Keuangan melanjutkan pemeriksaan pajak dan penerbitan invoice akhir." : latestInvoiceStatus === "PERLU_PERBAIKAN" ? "Pengajuan perlu diperbaiki. PJU Admin lengkapi koreksi lalu kirim ulang." : "PJU Admin ajukan proforma untuk diproses Keuangan.",
                 `Catat serah terima ${expectedReport} kepada klien setelah tagihan dinyatakan selesai.`,
-              ][retailFlowIndex]}</p>
-            </>}
+                ][retailFlowIndex]}</p>
+                {!currentActionAvailable && <p className="mt-1 text-xs text-muted-foreground">{retailFlowIndex === 5 && latestInvoiceStatus === "DIAJUKAN" ? "Pengajuan menunggu validasi berjenjang oleh Keuangan." : retailFlowIndex === 5 && latestInvoiceStatus === "PROFORMA_TERBIT" && latestInvoiceRequest?.proforma_customer_approved !== true ? "Menunggu PJU Admin mencatat persetujuan pelanggan atas proforma." : retailFlowIndex === 5 && latestInvoiceStatus === "PROFORMA_TERBIT" ? "Keuangan melanjutkan pemeriksaan dokumen, pajak, dan penerbitan invoice." : retailFlowIndex === 5 ? "Tahap ini dimulai oleh PJU Admin setelah dokumen hasil final." : `Aksi tahap ini ditangani oleh ${jltRetailSteps[retailFlowIndex]?.role}.`}</p>}
+              </div>
+              {currentActionAvailable && currentRetailAction && <Button type="button" className="shrink-0" onClick={openCurrentRetailAction}><ArrowRight size={15} /> {currentRetailAction.label}</Button>}
+            </div>}
           </div>
         </>}
+          </div>
+        </details>
       </section>}
 
-      {isJltFlow && <div hidden={activeTab !== "commercial"} style={{ display: activeTab === "commercial" ? undefined : "none" }}><RetailCommercialWorkflow job={job} role={role} onChanged={() => detail.refetch()} /></div>}
-      <div hidden={activeTab !== "pekerjaan"} style={{ display: activeTab === "pekerjaan" ? undefined : "none" }}><RetailJobEvidenceWorkflow job={job} onChanged={() => detail.refetch()} /></div>
-      {isJltFlow && <div hidden={activeTab !== "keuangan"} style={{ display: activeTab === "keuangan" ? undefined : "none" }} className="space-y-5">
+      {isJltFlow && <div id="retail-commercial-actions" hidden={activeTab !== "commercial"} style={{ display: activeTab === "commercial" ? undefined : "none" }}><RetailCommercialWorkflow job={job} role={role} onChanged={() => detail.refetch()} /></div>}
+      <div id="retail-evidence-actions" hidden={activeTab !== "pekerjaan"} style={{ display: activeTab === "pekerjaan" ? undefined : "none" }}><RetailJobEvidenceWorkflow job={job} onChanged={() => detail.refetch()} /></div>
+      {isJltFlow && <div id="retail-invoice-request-actions" hidden={activeTab !== "keuangan"} style={{ display: activeTab === "keuangan" ? undefined : "none" }} className="space-y-5">
         <Card className="border-sky-200 bg-sky-50/40">
           <CardContent className="flex flex-wrap items-center justify-between gap-4 !p-4 sm:!p-5">
             <div className="min-w-0">
@@ -492,7 +554,7 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
         <RetailInvoiceRequestWorkflow job={job} role={role} onChanged={async () => { await detail.refetch(); }} />
       </div>}
 
-      {isJltFlow && <section hidden={activeTab !== "pekerjaan"} style={{ display: activeTab === "pekerjaan" ? undefined : "none" }} className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border bg-background p-5 shadow-sm sm:p-6">
+      {isJltFlow && <section id="retail-handover-actions" hidden={activeTab !== "pekerjaan"} style={{ display: activeTab === "pekerjaan" ? undefined : "none" }} className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border bg-background p-5 shadow-sm sm:p-6">
         <div className="min-w-0">
           <h2 className="font-semibold">Serah terima hasil kepada klien</h2>
           <p className="mt-1 text-sm text-muted-foreground">PILT mencatat penerima dan bukti penyerahan {expectedReportLabel} setelah dokumen final dan invoice lunas. Setelah dicatat, order otomatis selesai.</p>
@@ -577,11 +639,11 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
         </div>
       </section>}
 
-      <div hidden={activeTab !== "ringkasan"} style={{ display: activeTab === "ringkasan" ? undefined : "none" }} className="grid gap-3 sm:grid-cols-3">
+      {!isJltFlow && <div hidden={activeTab !== "ringkasan"} style={{ display: activeTab === "ringkasan" ? undefined : "none" }} className="grid gap-3 sm:grid-cols-3">
         {[
-          { label: "Nilai layanan", value: formatRupiah(job.nilai_layanan), icon: PackageCheck, accent: "bg-sky-50 text-sky-700" },
-          { label: isJltFlow ? "Uang muka diterima" : "Penerimaan tercatat", value: formatRupiah(isJltFlow ? advanceReceived : paid), icon: CircleDollarSign, accent: "bg-emerald-50 text-emerald-700" },
-          { label: isJltFlow ? "Sisa uang muka" : "Sisa piutang", value: formatRupiah(isJltFlow ? Math.max(0, advanceRequiredGross - advanceReceived) : receivable), icon: Wallet, accent: "bg-amber-50 text-amber-700" },
+          { label: "Nilai layanan", value: formatRupiah(job.nilai_layanan), icon: CircleDollarSign, accent: "bg-sky-50 text-sky-700" },
+          { label: "Penerimaan tercatat", value: formatRupiah(paid), icon: CircleDollarSign, accent: "bg-emerald-50 text-emerald-700" },
+          { label: "Sisa piutang", value: formatRupiah(Math.max(0, Number(invoice.nominal ?? 0) - paid)), icon: Wallet, accent: "bg-amber-50 text-amber-700" },
         ].map(({ label, value, icon: Icon, accent }) => (
           <Card key={label}>
             <CardContent className="flex min-h-[112px] items-center justify-between gap-4 !p-5 sm:!p-6">
@@ -596,8 +658,9 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
           </Card>
         ))}
       </div>
+      }
 
-      <details hidden={activeTab !== "ringkasan"} style={{ display: activeTab === "ringkasan" ? undefined : "none" }} className="group overflow-hidden rounded-2xl border bg-background shadow-sm">
+      {!isJltFlow && <details hidden={activeTab !== "ringkasan"} style={{ display: activeTab === "ringkasan" ? undefined : "none" }} className="group overflow-hidden rounded-2xl border bg-background shadow-sm">
         <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 px-5 py-4 marker:hidden [&::-webkit-details-marker]:hidden sm:px-6">
           <span><span className="block font-semibold">Informasi order dan pekerjaan</span><span className="mt-1 block text-sm text-muted-foreground">Identitas order, kategori, keluaran hasil, sampel bila berlaku, dan dokumen pendukung.</span></span>
           <span className="rounded-full border bg-muted/30 px-3 py-1 text-xs font-medium">{expectedReport} · {latestReport?.nomor_laporan ?? "belum diajukan"}</span>
@@ -610,7 +673,7 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
             ["Unit pelaksana", job.unit_pelaksana?.nama_unit ?? "—"],
             ["Jenis pekerjaan", job.kategori_job ? String(job.kategori_job).replaceAll("_", " ") : "Belum ditetapkan"],
             ["Keluaran hasil", expectedReportLabel],
-            ...(jobNeedsSampleAnswer(job.kategori_job) && job.ada_sampel == null ? [["Kebutuhan sampel", "Belum ditentukan"]] : []),
+            ...(job.ada_sampel == null ? [["Kebutuhan sampel", "Belum ditentukan"]] : []),
             ...(job.ada_sampel === true ? [["Status perconto", job.perconto_list?.length ? `${job.perconto_list.length} perconto diterima` : job.nomor_tanda_terima_perconto ? "Tanda terima lama tercatat" : "Menunggu penerimaan PILT"]] : []),
             [`Nomor ${expectedReport}`, latestReport?.nomor_laporan ?? job.nomor_lhu ?? "Belum diajukan"],
             ["Tanggal laporan", dateLabel(latestReport?.tanggal_laporan ?? job.tanggal_lhu)],
@@ -633,6 +696,7 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
         </div>
         </div>
       </details>
+      }
 
       <details hidden={activeTab !== "pekerjaan"} style={{ display: activeTab === "pekerjaan" ? undefined : "none" }} className="group overflow-hidden rounded-2xl border bg-background shadow-sm">
         <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 px-5 py-4 marker:hidden [&::-webkit-details-marker]:hidden sm:px-6">

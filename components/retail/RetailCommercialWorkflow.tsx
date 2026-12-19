@@ -123,7 +123,7 @@ export function RetailCommercialWorkflow({ job, role, onChanged }: { job: Row; r
   const canPemtek = isSuperadmin || role === "pilt_pemtek";
   const canKetua = isSuperadmin || role === "ketua_kelompok";
   const canKasir = isSuperadmin || role === "pilt_kasir";
-  const canPilt = isSuperadmin || role === "pilt";
+  const canPilt = isSuperadmin || role === "pilt_cs" || role === "pilt";
   const canRefundVerify = isSuperadmin || role === "keu_bendahara_pendapatan";
   const techStatus = String(job.status_validasi_teknis ?? "LEGACY");
   const paymentStatus = String(job.status_pembayaran_dimuka ?? "TIDAK_BERLAKU");
@@ -324,15 +324,15 @@ export function RetailCommercialWorkflow({ job, role, onChanged }: { job: Row; r
       </section>}
       {canKasir && ["DISETUJUI", "SUBKONTRAK"].includes(techStatus) && !contractSaved && paymentStatus !== "LUNAS" && <Alert><AlertDescription>Menunggu PILT Customer Service membuat kontrak di menu Kontrak. Kasir PILT baru dapat mencatat pembayaran dimuka setelah kontrak tercatat.</AlertDescription></Alert>}
 
-      <section className="space-y-3 rounded-xl border p-4">
+      {payments.length > 0 && <section className="space-y-3 rounded-xl border p-4">
         <div><h3 className="font-semibold">Riwayat uang muka</h3><p className="mt-1 text-sm text-muted-foreground">Nomor kwitansi dibuat otomatis. Nilai masuk kas dicatat sekali saat diterima.</p></div>
-        {payments.length ? <div className="divide-y rounded-lg border">{payments.map((payment) => <div key={payment.id} className="space-y-2 p-3">
+        <div className="divide-y rounded-lg border">{payments.map((payment) => <div key={payment.id} className="space-y-2 p-3">
           <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="font-medium">{payment.nomor_kwitansi} · {payment.metode === "EDC" ? "EDC" : "Transfer bank"}</p><p className="mt-1 text-xs text-muted-foreground">{new Date(String(payment.tanggal)).toLocaleDateString("id-ID")} · dicatat {payment.pencatat?.nama ?? "—"}{payment.referensi ? ` · ${payment.referensi}` : ""}</p></div><div className="text-right"><p className="font-semibold">{formatRupiah(payment.nominal_bruto)}</p><p className="text-xs text-muted-foreground">Jasa {formatRupiah(payment.nominal_netto)} · PPN {formatRupiah(payment.ppn)}</p></div><StatusBadge status={payment.status === "TERCATAT" ? "ok" : payment.status === "REFUND_DIAJUKAN" ? "warn" : "neutral"}>{roleStatus(payment.status)}</StatusBadge></div>
           {payment.path_bukti && <a className="text-xs font-medium text-primary underline" href={`${(process.env.NEXT_PUBLIC_API_BASE_URL ?? "").replace(/\/$/, "")}/api/uploaded/${String(payment.path_bukti).replace(/^\/+|^uploads\//g, "")}`} target="_blank" rel="noreferrer">Lihat bukti</a>}
           {payment.status === "TERCATAT" && canKasir && !payment.invoice_id && <div className="flex flex-wrap items-end gap-2"><Button size="sm" variant="outline" onClick={() => { setRefundTarget(refundTarget === payment.id ? null : String(payment.id)); setError(""); }}>Ajukan refund</Button>{refundTarget === payment.id && <><Input className="max-w-md" value={refundReason} onChange={(event) => setRefundReason(event.target.value)} placeholder="Alasan refund" /><Button size="sm" disabled={busy} onClick={() => void requestRefund(String(payment.id))}>Kirim permohonan</Button></>}</div>}
           {payment.status === "REFUND_DIAJUKAN" && canRefundVerify && <div className="flex flex-wrap items-center justify-between gap-2 rounded bg-amber-50 p-2 text-sm"><span>Menunggu validasi Bendahara Penerimaan · {payment.alasan_refund}</span><Button size="sm" disabled={busy} onClick={() => void verifyRefund(String(payment.id))}>Validasi refund</Button></div>}
-        </div>)}</div> : <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">Belum ada pembayaran dimuka yang dicatat.</p>}
-      </section>
+        </div>)}</div>
+      </section>}
 
       {paymentStatus === "LUNAS" && <Alert><AlertDescription>Uang muka telah lunas. PJU dapat memulai pekerjaan teknis. Setelah {jobOutputLabel(inferJobOutput(job.kategori_job, job.ada_sampel) ?? job.jenis_bukti_hasil)} final, Billing menerbitkan invoice yang direkonsiliasi dengan penerimaan ini.</AlertDescription></Alert>}
       {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
