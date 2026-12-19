@@ -2238,23 +2238,58 @@ function SampleIntakeCard({ group, busy, execute, compact = false }: { group: Jo
   const intakeItemLabel = group.every((job) => job.kategori_job === "KALIBRASI") ? "alat" : group.some((job) => job.kategori_job === "KALIBRASI") ? "item" : "perconto";
   const catalogQuery = useQuery({
     queryKey: ["master-pengujian", receiptCatalogType, new Date().getFullYear()],
-    queryFn: async () => requestHrisApi(`/api/master-pengujian/referensi?jenis=${receiptCatalogType}&tahun_periode=${new Date().getFullYear()}&page=1&limit=100`),
+    queryFn: async () => receiptCatalogType === "ALAT"
+      ? requestHrisApi("/api/master-pengujian/referensi?jenis=PERCONTO&status=AKTIF&page=1&limit=100")
+      : requestHrisApi("/api/master-pengujian/pilihan-perconto"),
     staleTime: 60_000,
   });
-  const masterCatalog = rowsOf(catalogQuery.data);
+  const masterCatalog = receiptCatalogType === "ALAT"
+    ? rowsOf(catalogQuery.data).filter((row) => row.jenis === "ALAT")
+    : [];
+  const mappingOptions = useMemo(
+    () => receiptCatalogType === "ALAT" ? [] : rowsOf(catalogQuery.data),
+    [catalogQuery.data, receiptCatalogType],
+  );
+  const scopedMappingOptions = useMemo(() => {
+    if (receiptCatalogType === "ALAT") return [];
+    if (receiveTarget?.sumber !== "RETAIL") return mappingOptions;
+
+    const serviceLines = receiveTarget.nama_layanan_list ?? [];
+    const tariffIds = new Set(serviceLines.map((line) => String(line.tarif_retail_id ?? "")).filter(Boolean));
+    const tariffMatches = mappingOptions.filter((row) => tariffIds.has(String(row.tarif_retail_id ?? "")));
+    if (tariffMatches.length) return tariffMatches;
+
+    const methodIds = new Set(serviceLines.map((line) => String(line.metode_uji_id ?? "")).filter(Boolean));
+    const methodMatches = mappingOptions.filter((row) => methodIds.has(String(row.metode_uji_id ?? "")));
+    if (methodMatches.length) return methodMatches;
+
+    const normalize = (value: unknown) => String(value ?? "").trim().toLocaleLowerCase("id-ID");
+    return mappingOptions.filter((row) => serviceLines.some((line) =>
+      (normalize(line.parameter_uji) && normalize(line.parameter_uji) === normalize(row.nama_pengujian)) ||
+      (normalize(line.metode_uji) && normalize(line.metode_uji) === normalize(row.metode)),
+    ));
+  }, [mappingOptions, receiveTarget, receiptCatalogType]);
   const [masterPercontoId, setMasterPercontoId] = useState("");
+  const [mappingPengujianId, setMappingPengujianId] = useState("");
   const [sifat, setSifat] = useState("");
   const [jumlah, setJumlah] = useState("1");
   const [satuan, setSatuan] = useState(receiptCatalogType === "ALAT" ? "Unit" : "Sampel");
-  const [tanggal, setTanggal] = useState(dateToday());
-  const [keterangan, setKeterangan] = useState("");
   const [sampleSearch, setSampleSearch] = useState("");
   const [showReceiveForm, setShowReceiveForm] = useState(!compact);
+  const selectedMapping = scopedMappingOptions.find((row) => String(row.id) === mappingPengujianId);
   useEffect(() => {
     setMasterPercontoId("");
+    setMappingPengujianId("");
     setSifat("");
     setSatuan(receiptCatalogType === "ALAT" ? "Unit" : "Sampel");
   }, [receiptCatalogType]);
+  useEffect(() => {
+    if (receiptCatalogType === "ALAT") return;
+    setMappingPengujianId((current) => {
+      if (current && scopedMappingOptions.some((row) => String(row.id) === current)) return current;
+      return scopedMappingOptions.length === 1 ? String(scopedMappingOptions[0].id) : "";
+    });
+  }, [receiveTarget?.id, receiptCatalogType, scopedMappingOptions]);
   const samples = [...new Map(group.flatMap((job) => job.perconto_list ?? []).map((sample: AnyRow) => [String(sample.id), sample])).values()];
   const visibleSamples = samples.filter((sample: AnyRow) =>
     `${sample.nomor_perconto ?? ""} ${sample.sifat_perconto ?? ""}`
@@ -2269,22 +2304,20 @@ function SampleIntakeCard({ group, busy, execute, compact = false }: { group: Jo
         requestHrisApi(`/api/pengujian/jobs/${(receiveTarget ?? parent).sumber}/${(receiveTarget ?? parent).id}/perconto`, {
           method: "POST",
           body: JSON.stringify({
-            master_perconto_id: masterPercontoId || undefined,
-            sifat_perconto: sifat,
+            ...(receiptCatalogType === "ALAT"
+              ? { master_perconto_id: masterPercontoId || undefined }
+              : { mapping_pengujian_id: mappingPengujianId }),
             jumlah: Number(jumlah),
             satuan,
-            tanggal_diterima: tanggal,
-            keterangan,
           }),
         }),
       "Perconto diterima dan ID/QR dibuat.",
     );
     setMasterPercontoId("");
+    setMappingPengujianId("");
     setSifat("");
     setJumlah("1");
     setSatuan(receiptCatalogType === "ALAT" ? "Unit" : "Sampel");
-    setTanggal(dateToday());
-    setKeterangan("");
     if (compact) setShowReceiveForm(false);
   }
   return (
@@ -2319,10 +2352,10 @@ function SampleIntakeCard({ group, busy, execute, compact = false }: { group: Jo
           Catat perconto baru
         </Button>
       )}
-      {receiveTarget && (!compact || showReceiveForm) && <form onSubmit={receive} className={`${compact ? "" : "mt-4"} grid items-start gap-x-4 gap-y-3 rounded-xl border bg-white p-4 md:grid-cols-2 xl:grid-cols-4`}>
-        <div className="md:col-span-2 xl:col-span-4">
+      {receiveTarget && (!compact || showReceiveForm) && <form onSubmit={receive} className={`${compact ? "" : "mt-4"} space-y-4 rounded-xl border bg-white p-4`}>
+        <div>
           <h3 className="font-semibold">{receiptCatalogType === "ALAT" ? "Catat alat eksternal diterima" : "Catat perconto diterima"}</h3>
-          <p className="mt-1 text-sm text-muted-foreground">{receiptCatalogType === "ALAT" ? "Catat alat milik pelanggan yang akan dikalibrasi. Alat ini bukan inventaris Lemigas." : "Satu proyek/order dapat memiliki beberapa perconto. Setiap catatan memperoleh ID dan QR sendiri."}</p>
+          <p className="mt-1 text-sm text-muted-foreground">{receiptCatalogType === "ALAT" ? "Pilih alat pelanggan yang akan dikalibrasi, lalu masukkan jumlah dan satuannya." : "Produk dan sifat uji mengikuti layanan/metode yang sudah dipilih pada KJL. Tanggal penerimaan dicatat otomatis saat disimpan."}</p>
         </div>
         {eligibleReceiveTargets.length > 1 && <label className="grid content-start gap-1 text-sm md:col-span-2 xl:col-span-4">
           Job tujuan penerimaan alat/perconto
@@ -2333,45 +2366,74 @@ function SampleIntakeCard({ group, busy, execute, compact = false }: { group: Jo
             label="Pilih Job tujuan"
           />
         </label>}
-        <label className="grid content-start gap-1 text-sm">
-          {receiptCatalogType === "ALAT" ? "Katalog alat eksternal *" : "Katalog jenis perconto"}
-          <select value={masterPercontoId} onChange={(event) => {
-            const id = event.target.value;
-            setMasterPercontoId(id);
-            const selectedMaster = masterCatalog.find((row) => row.id === id);
-            setSifat(selectedMaster?.nama ?? "");
-          }} className={selectControlClass} required={receiptCatalogType === "ALAT"} disabled={masterCatalog.length === 0}>
-            <option value="">{masterCatalog.length ? receiptCatalogType === "ALAT" ? "Pilih jenis alat" : "Pilih katalog atau isi manual" : "Belum ada master aktif"}</option>
-            {masterCatalog.map((row) => <option key={row.id} value={row.id}>{row.kode} · {row.nama}</option>)}
-          </select>
-          {masterCatalog.length === 0 && <span className="text-xs leading-5 text-muted-foreground">{receiptCatalogType === "ALAT" ? "Tambahkan jenis alat ke master Alat terlebih dahulu agar penerimaan dapat dicatat." : "Belum ada katalog aktif. Sementara catat jenis perconto secara manual."}</span>}
-        </label>
-        {!masterPercontoId && receiptCatalogType !== "ALAT" ? <label className="grid content-start gap-1 text-sm">
-          Jenis / sifat perconto *
-          <Input required maxLength={500} value={sifat} onChange={(event) => setSifat(event.target.value)} className="h-10" placeholder="Contoh: minyak mentah" />
-          <span className="text-xs leading-5 text-muted-foreground">Tulis sesuai label atau permohonan bila jenis belum ada di katalog.</span>
-        </label> : <div className="grid content-start gap-1 text-sm">
-          <span>{receiptCatalogType === "ALAT" ? "Jenis alat terpilih" : "Jenis perconto terpilih"}</span>
-          <div className="flex h-10 items-center rounded-md border bg-muted/30 px-3 font-medium">{sifat}</div>
-        </div>}
-        <label className="grid content-start gap-1 text-sm">
-          Jumlah diterima *
-          <Input required type="number" min="0.001" step="0.001" value={jumlah} onChange={(event) => setJumlah(event.target.value)} className="h-10" />
-        </label>
-        <label className="grid content-start gap-1 text-sm">
-          Satuan *
-          <SatuanSelect required value={satuan} onChange={setSatuan} className={selectControlClass} />
-        </label>
-        <label className="grid content-start gap-1 text-sm">
-          Tanggal diterima *
-          <Input required type="date" value={tanggal} onChange={(event) => setTanggal(event.target.value)} className="h-10" />
-        </label>
-        <label className="grid content-start gap-1 text-sm md:col-span-2 xl:col-span-3">
-          Keterangan / kondisi
-          <textarea maxLength={5000} rows={2} value={keterangan} onChange={(event) => setKeterangan(event.target.value)} className={textareaControlClass} />
-        </label>
-        <div className="flex items-end justify-end md:col-span-2 xl:col-span-1">
-          <Button type="submit" disabled={busy === `perconto:${(receiveTarget ?? parent).parent_id ?? (receiveTarget ?? parent).id}` || (receiptCatalogType === "ALAT" && !masterPercontoId)}>
+        {receiptCatalogType === "ALAT" ? (
+          <section className="rounded-xl border border-sky-100 bg-sky-50/50 p-4">
+            <label className="grid content-start gap-2 text-sm font-medium">
+              Alat eksternal yang diterima *
+              <select value={masterPercontoId} onChange={(event) => {
+                const id = event.target.value;
+                setMasterPercontoId(id);
+                const selectedMaster = masterCatalog.find((row) => row.id === id);
+                setSifat(selectedMaster?.nama ?? "");
+              }} className={selectControlClass} required disabled={catalogQuery.isLoading || masterCatalog.length === 0}>
+                <option value="">{catalogQuery.isLoading ? "Memuat pilihan alat..." : masterCatalog.length ? "Pilih alat" : "Belum ada master alat aktif"}</option>
+                {masterCatalog.map((row) => <option key={row.id} value={row.id}>{row.kode} · {row.nama}</option>)}
+              </select>
+              {sifat && <span className="text-xs text-muted-foreground">Alat terpilih: <strong className="font-medium text-foreground">{sifat}</strong></span>}
+              {!catalogQuery.isLoading && masterCatalog.length === 0 && <span className="text-xs text-amber-700">Tambahkan alat ke Master Perconto dengan jenis ALAT sebelum mencatat penerimaan.</span>}
+            </label>
+          </section>
+        ) : (
+          <section className="rounded-xl border border-sky-100 bg-sky-50/50 p-4">
+            <div className="grid gap-2 text-sm font-medium">
+              <span>Perconto &amp; sifat yang diuji</span>
+              {scopedMappingOptions.length > 1 && <FilterCombobox
+                options={scopedMappingOptions.map((row) => ({
+                  value: String(row.id),
+                  label: `${row.bahan_produk} — ${row.nama_pengujian}`,
+                  badges: row.metode ? [String(row.metode)] : [],
+                }))}
+                value={mappingPengujianId}
+                onValueChange={setMappingPengujianId}
+                label="Cari perconto dari KJL ini"
+                disabled={catalogQuery.isLoading}
+              />}
+              {selectedMapping ? (
+                <div className="grid gap-2 rounded-lg border border-sky-100 bg-white p-3 sm:grid-cols-2">
+                  {scopedMappingOptions.length === 1 && <span className="text-xs font-medium text-emerald-700 sm:col-span-2">Otomatis dari pemetaan KJL</span>}
+                  <div className="min-w-0">
+                    <span className="block text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Produk / perconto</span>
+                    <span className="mt-1 block break-words text-sm font-semibold">{selectedMapping.bahan_produk}</span>
+                  </div>
+                  <div className="min-w-0">
+                    <span className="block text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Sifat yang diuji</span>
+                    <span className="mt-1 block break-words text-sm font-semibold">{selectedMapping.nama_pengujian}</span>
+                  </div>
+                </div>
+              ) : (
+                <span className="text-xs font-normal text-muted-foreground">
+                  {catalogQuery.isLoading ? "Memuat produk dan sifat uji dari Mapping Pengujian..." : catalogQuery.isError ? "Pilihan Mapping Pengujian gagal dimuat. Muat ulang halaman untuk mencoba lagi." : receiveTarget?.sumber === "RETAIL" && !scopedMappingOptions.length ? "Belum ada pemetaan perconto yang cocok dengan metode uji pada KJL ini. Lengkapi metode uji di KJL agar pilihan perconto terfilter otomatis." : scopedMappingOptions.length ? "Pilih salah satu perconto dan sifat uji yang tercantum pada KJL ini." : "Belum ada pilihan produk dan sifat uji yang aktif di Mapping Pengujian."}
+                </span>
+              )}
+            </div>
+          </section>
+        )}
+        <section className="rounded-xl border p-4">
+          <h4 className="font-medium">Detail penerimaan</h4>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <label className="grid content-start gap-1.5 text-sm font-medium">
+              Jumlah perconto *
+              <Input required type="number" min="0.001" step="0.001" value={jumlah} onChange={(event) => setJumlah(event.target.value)} className="h-10" placeholder="Masukkan jumlah perconto" />
+            </label>
+            <label className="grid content-start gap-1.5 text-sm font-medium">
+              Satuan *
+              <SatuanSelect required value={satuan} onChange={setSatuan} className={selectControlClass} />
+            </label>
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">Tanggal penerimaan dicatat otomatis saat perconto disimpan.</p>
+        </section>
+        <div className="flex justify-end">
+          <Button type="submit" disabled={busy === `perconto:${(receiveTarget ?? parent).parent_id ?? (receiveTarget ?? parent).id}` || (receiptCatalogType === "ALAT" ? !masterPercontoId : !mappingPengujianId)}>
             <PackageCheck className="mr-2 h-4 w-4" /> {receiptCatalogType === "ALAT" ? "Catat alat diterima" : "Catat perconto"}
           </Button>
         </div>

@@ -301,6 +301,7 @@ export default function MasterPengujianPage() {
       />
     </label>
   );
+  const draftStatusLabel = kind === "MAPPING_PENGUJIAN" ? "Perlu review" : "Draft";
   const statusField = ["KELOMPOK", "LABORATORIUM", "TARIF"].includes(kind) ? (
     <label className="flex items-center gap-2 pb-2 text-sm">
       <input type="checkbox" checked={Boolean(draft.status_aktif)} onChange={(event) => setDraft((current) => ({ ...current, status_aktif: event.target.checked }))} /> Aktif
@@ -309,7 +310,7 @@ export default function MasterPengujianPage() {
     <label className="grid gap-1 text-sm">
       Status
       <FilterCombobox
-        options={[{ value: "AKTIF", label: "Aktif" }, { value: "NONAKTIF", label: "Nonaktif" }, { value: "DRAFT", label: "Draft" }]}
+        options={[{ value: "AKTIF", label: "Aktif" }, { value: "NONAKTIF", label: "Nonaktif" }, { value: "DRAFT", label: draftStatusLabel }]}
         value={String(draft.status)}
         onValueChange={(value) => setDraft((current) => ({ ...current, status: value }))}
         label="Status"
@@ -328,7 +329,7 @@ export default function MasterPengujianPage() {
         { label: "Semua status", value: "" },
         { label: "Aktif", value: "AKTIF" },
         { label: "Nonaktif", value: "NONAKTIF" },
-        { label: "Draft", value: "DRAFT" },
+        { label: draftStatusLabel, value: "DRAFT" },
       ];
   const currentYear = new Date().getFullYear();
   const periodOptions = Array.from({ length: 16 }, (_, index) => currentYear - 10 + index);
@@ -348,7 +349,7 @@ export default function MasterPengujianPage() {
     key: "status",
     header: "Status",
     className: "w-24 whitespace-nowrap",
-    render: (row: Row) => <StatusBadge status={isActive(kind, row) ? "ok" : statusText(kind, row) === "DRAFT" ? "warn" : "neutral"}>{isActive(kind, row) ? "Aktif" : statusText(kind, row) === "DRAFT" ? "Draft" : "Nonaktif"}</StatusBadge>,
+    render: (row: Row) => <StatusBadge status={isActive(kind, row) ? "ok" : statusText(kind, row) === "DRAFT" ? "warn" : "neutral"}>{isActive(kind, row) ? "Aktif" : statusText(kind, row) === "DRAFT" ? draftStatusLabel : "Nonaktif"}</StatusBadge>,
   };
   const actionsColumn = {
     key: "actions",
