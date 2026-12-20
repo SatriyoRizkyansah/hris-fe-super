@@ -26,7 +26,7 @@ import { useCurrentUser } from "@/lib/api/hooks";
 import { use_query } from "@/lib/api/use_query";
 import { apiErrorMessage, requestHrisApi } from "@/lib/hris/api";
 import { formatRupiah } from "@/lib/hris/format";
-import { kategoriJobOptions, jobOutputLabel } from "@/lib/pengujian/job-workflow";
+import { jobSampleRequirementLabel, kategoriJobOptions, jobOutputLabel } from "@/lib/pengujian/job-workflow";
 
 type Row = Record<string, any>;
 type ServiceLine = { tarif_retail_id: string; jumlah: string; tarif_disepakati: string; catatan: string };
@@ -289,7 +289,7 @@ export default function RetailKjlCommercialPage() {
       key: "kategori_job",
       header: "JENIS KAJIAN / LAYANAN",
       className: "min-w-[13rem]",
-      render: (row: Row) => <div><span className="inline-flex max-w-full rounded-full border border-sky-200 bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-900">{jobCategoryLabel(row.kategori_job)}</span><p className="mt-1.5 text-xs text-muted-foreground">{row.jenis_bukti_hasil ? jobOutputLabel(row.jenis_bukti_hasil) : row.ada_sampel === true ? "Dengan sampel" : row.ada_sampel === false ? "Tanpa sampel" : "Keluaran belum ditetapkan"}</p></div>,
+      render: (row: Row) => { const sampleRequirement = jobSampleRequirementLabel(row.kategori_job, row.ada_sampel); return <div><span className="inline-flex max-w-full rounded-full border border-sky-200 bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-900">{jobCategoryLabel(row.kategori_job)}</span>{row.jenis_bukti_hasil ? <p className="mt-1.5 text-xs text-muted-foreground">{jobOutputLabel(row.jenis_bukti_hasil)}</p> : !sampleRequirement && row.ada_sampel !== null && row.ada_sampel !== undefined ? <p className="mt-1.5 text-xs text-muted-foreground">{row.ada_sampel ? "Dengan sampel" : "Tanpa sampel"}</p> : null}{sampleRequirement && <p className="mt-1.5 text-xs text-muted-foreground">Sampel: {sampleRequirement}</p>}</div>; },
     },
     {
       key: "kebutuhan",
@@ -365,7 +365,7 @@ export default function RetailKjlCommercialPage() {
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <div className="rounded-xl border bg-background p-3"><p className="text-xs text-muted-foreground">Permohonan</p><p className="mt-1 font-medium">{selected.nomor_job ?? "Job"}</p></div>
           <div className="rounded-xl border bg-background p-3"><p className="text-xs text-muted-foreground">Klien</p><p className="mt-1 font-medium">{selected.nama_pelanggan ?? selected.client?.nama ?? "Belum tercatat"}</p></div>
-          <div className="rounded-xl border bg-background p-3"><p className="text-xs text-muted-foreground">Jenis kajian / layanan</p><p className="mt-1 font-medium">{jobCategoryLabel(selected.kategori_job)}</p></div>
+          <div className="rounded-xl border bg-background p-3"><p className="text-xs text-muted-foreground">Jenis kajian / layanan</p><p className="mt-1 font-medium">{jobCategoryLabel(selected.kategori_job)}</p>{jobSampleRequirementLabel(selected.kategori_job, selected.ada_sampel) && <p className="mt-1 text-xs text-muted-foreground">Sampel: {jobSampleRequirementLabel(selected.kategori_job, selected.ada_sampel)}</p>}</div>
           <div className="rounded-xl border bg-background p-3"><p className="text-xs text-muted-foreground">Tahap sesudah dikirim</p><p className="mt-1 font-medium text-sky-800">Verifikasi kebutuhan oleh Pemtek</p></div>
         </div>
 

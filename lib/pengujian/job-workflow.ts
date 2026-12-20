@@ -15,6 +15,26 @@ export const kategoriJobOptions: Array<{ value: KategoriJob; label: string }> = 
   { value: "SPECIAL_CASE", label: "Special Case" },
 ];
 
+export function jobCategoryLabel(value?: string | null) {
+  const category = String(value ?? "").trim();
+  const label = kategoriJobOptions.find((option) => option.value === category)?.label;
+  if (label) return label;
+  const legacyLabels: Record<string, string> = {
+    KAJIAN: "Kajian",
+    DOMINAN_LAB: "Dominan Laboratorium",
+    DOMINAN_STUDI: "Dominan Jasa Studi",
+  };
+  return legacyLabels[category] ?? "Jenis layanan belum ditetapkan";
+}
+
+export function jobSampleRequirementLabel(categoryValue?: string | null, adaSampel?: boolean | null) {
+  const category = String(categoryValue ?? "").trim();
+  if (category !== "STUDI" && category !== "DOMINAN_STUDI") return null;
+  if (adaSampel === true) return "Dengan sampel";
+  if (adaSampel === false) return "Tanpa sampel";
+  return "Kebutuhan sampel belum ditentukan";
+}
+
 export const jobOutputOptions: Array<{ value: JenisBuktiHasilJob; label: string }> = [
   { value: "LHU", label: "Laporan Hasil Uji (LHU)" },
   { value: "LHS", label: "Laporan Hasil Studi (LHS)" },

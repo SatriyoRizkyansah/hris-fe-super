@@ -88,6 +88,100 @@ function rowsOf(value: unknown): AnyRow[] {
   return [];
 }
 
+function calibrationServiceLine(line: AnyRow) {
+  const calibrationDetails = [line.kalibrasi_rentang_ukur, line.kalibrasi_peralatan_standar, line.kalibrasi_acuan_metode]
+    .some((value) => value != null && value !== "" && (!Array.isArray(value) || value.length > 0));
+  const servicePath = [line.kategori_layanan, line.kategori, line.katalog_layanan_path, line.katalog_layanan?.nama, line.nama_layanan]
+    .filter(Boolean)
+    .join(" ");
+  return calibrationDetails || /kalibrasi/i.test(servicePath);
+}
+
+function isCalibrationJob(job?: Partial<Job> | null) {
+  if (!job) return false;
+  return job.kategori_job === "KALIBRASI"
+    || outputOfJob(job as Pick<Job, "kategori_job" | "ada_sampel" | "jenis_bukti_hasil">) === "SERTIFIKAT_KALIBRASI"
+    || Boolean(job.nama_layanan_list?.length && job.nama_layanan_list.every(calibrationServiceLine));
+}
+
+function jobCategoryDisplay(job: Job) {
+  if (isCalibrationJob(job)) return "Jasa Kalibrasi";
+  if (job.kategori_job) return categoryJobLabel(job.kategori_job);
+  if (job.jenis_bukti_hasil === "LHU") return "Pengujian Laboratorium";
+  if (job.jenis_bukti_hasil === "LHS") return "Jasa Studi";
+  return categoryJobLabel(job.kategori_job);
+}
+
+const mappingStopWords = new Set([
+  "analisa", "analisis", "kandungan", "pengujian", "pengukuran", "uji", "dalam", "pada", "untuk", "dengan", "yang", "dan", "dari", "atau", "serta", "terhadap", "secara", "jenis", "sifat", "parameter", "sample", "sampel",
+]);
+
+function mappingTokens(value: unknown) {
+  return String(value ?? "")
+    .normalize("NFKD")
+    .toLocaleLowerCase("id-ID")
+    .match(/[a-z0-9]+/g)
+    ?.filter((token) => token.length > 2 && !mappingStopWords.has(token)) ?? [];
+}
+
+function mappingConflictsWithLine(mapping: AnyRow, line: AnyRow) {
+  const lineMethodId = String(line.metode_uji_id ?? "");
+  const mappingMethodId = String(mapping.metode_uji_id ?? mapping.metode_uji?.id ?? "");
+  if (mapping.tarif_retail_id && line.tarif_retail_id && String(mapping.tarif_retail_id) !== String(line.tarif_retail_id)) return true;
+  if (mapping.unit_kerja_id && line.unit_kerja_id && String(mapping.unit_kerja_id) !== String(line.unit_kerja_id)) return true;
+  if (mappingMethodId && lineMethodId && mappingMethodId !== lineMethodId) return true;
+  const lineMethod = String(line.metode_uji ?? line.metode_uji_master?.deskripsi ?? line.metode_uji_master?.nama ?? "").trim().toLocaleLowerCase("id-ID");
+  const mappingMethod = String(mapping.metode ?? mapping.metode_uji?.deskripsi ?? mapping.metode_uji?.nama ?? "").trim().toLocaleLowerCase("id-ID");
+  return Boolean(lineMethod && mappingMethod && lineMethod !== mappingMethod && !lineMethod.includes(mappingMethod) && !mappingMethod.includes(lineMethod));
+}
+
+function mappingMatchesLine(mapping: AnyRow, line: AnyRow) {
+  if (mappingConflictsWithLine(mapping, line)) return false;
+  const lineMethodId = String(line.metode_uji_id ?? "");
+  const mappingMethodId = String(mapping.metode_uji_id ?? mapping.metode_uji?.id ?? "");
+  const lineMethod = String(line.metode_uji ?? line.metode_uji_master?.deskripsi ?? line.metode_uji_master?.nama ?? "").trim().toLocaleLowerCase("id-ID");
+  const mappingMethod = String(mapping.metode ?? mapping.metode_uji?.deskripsi ?? mapping.metode_uji?.nama ?? "").trim().toLocaleLowerCase("id-ID");
+
+  const explicitLink = Boolean(
+    (mapping.tarif_retail_id && line.tarif_retail_id && String(mapping.tarif_retail_id) === String(line.tarif_retail_id))
+    || (mapping.unit_kerja_id && line.unit_kerja_id && String(mapping.unit_kerja_id) === String(line.unit_kerja_id))
+    || (mappingMethodId && lineMethodId && mappingMethodId === lineMethodId)
+    || (lineMethod && mappingMethod && (lineMethod === mappingMethod || lineMethod.includes(mappingMethod) || mappingMethod.includes(lineMethod))),
+  );
+  return explicitLink;
+}
+
+function semanticMappingScore(mapping: AnyRow, line: AnyRow) {
+  const queryTokens = new Set(mappingTokens([line.nama_layanan, line.parameter_uji, line.metode_uji, line.metode_uji_master?.nama, line.metode_uji_master?.deskripsi].filter(Boolean).join(" ")));
+  if (!queryTokens.size) return 0;
+  const mappingText = [mapping.bahan_produk, mapping.nama_pengujian, mapping.metode, mapping.metode_uji?.nama, mapping.metode_uji?.deskripsi].filter(Boolean).join(" ");
+  const candidateTokens = new Set(mappingTokens(mappingText));
+  let score = 0;
+  for (const token of queryTokens) if (candidateTokens.has(token)) score += token.length >= 7 ? 2 : 1;
+  const minimum = queryTokens.size >= 3 ? 2 : 1;
+  return score >= minimum ? score : 0;
+}
+
+function mappingOptionsForJob(mappingOptions: AnyRow[], job?: Job) {
+  if (!job || job.sumber !== "RETAIL") return { options: mappingOptions, mode: "general" as const };
+  const serviceLines = job.nama_layanan_list ?? [];
+  const explicitlyLinked = mappingOptions.filter((mapping) => serviceLines.some((line) => mappingMatchesLine(mapping, line)));
+  const unresolvedLines = serviceLines.filter((line) => !mappingOptions.some((mapping) => mappingMatchesLine(mapping, line)));
+
+  const semantic = mappingOptions
+    .map((mapping) => ({ mapping, score: unresolvedLines.reduce((best, line) => mappingConflictsWithLine(mapping, line) ? best : Math.max(best, semanticMappingScore(mapping, line)), 0) }))
+    .filter((item) => item.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .map((item) => item.mapping);
+  if (explicitlyLinked.length) {
+    const options = [...new Map([...explicitlyLinked, ...semantic].map((mapping) => [String(mapping.id), mapping])).values()];
+    return { options, mode: semantic.length ? "mixed" as const : "linked" as const };
+  }
+  if (semantic.length) return { options: semantic, mode: "semantic" as const };
+
+  return { options: mappingOptions, mode: "search" as const };
+}
+
 function dataOf<T>(value: unknown): T | null {
   let current: any = value;
   for (let i = 0; i < 5 && current && typeof current === "object"; i += 1) {
@@ -111,6 +205,15 @@ function paginationOf(value: unknown) {
     break;
   }
   return { page: 1, limit: 25, total_datas: 0, total_pages: 1 };
+}
+
+async function fetchMasterPercontoCatalog() {
+  const path = (page: number) => `/api/master-pengujian/referensi?jenis=PERCONTO&status=AKTIF&page=${page}&limit=100`;
+  const firstPage = await requestHrisApi(path(1));
+  const totalPages = Math.max(1, Number(paginationOf(firstPage).total_pages) || 1);
+  if (totalPages === 1) return rowsOf(firstPage);
+  const remaining = await Promise.all(Array.from({ length: totalPages - 1 }, (_, index) => requestHrisApi(path(index + 2))));
+  return [firstPage, ...remaining].flatMap(rowsOf);
 }
 
 function queueStage(view: View) {
@@ -198,7 +301,7 @@ function sampleReceived(job: Job) {
 }
 
 function needsPhysicalReceipt(job: Job) {
-  return Boolean(job.ada_sampel) || job.kategori_job === "KALIBRASI";
+  return Boolean(job.ada_sampel) || isCalibrationJob(job);
 }
 
 function latestCalibrationCertificates(job: Job) {
@@ -373,6 +476,7 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
   const [busy, setBusy] = useState("");
   const [quickVerification, setQuickVerification] = useState<QuickVerificationTarget | null>(null);
   const [sampleIntakeRowId, setSampleIntakeRowId] = useState<string | null>(null);
+  const [quickSampleReady, setQuickSampleReady] = useState(false);
   const [quickVerificationNote, setQuickVerificationNote] = useState("");
   const [quickIssueDate, setQuickIssueDate] = useState(dateToday());
   const [queueState, setQueueState] = useState({
@@ -524,25 +628,25 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
       next: "Keluaran mengikuti kategori Job dan jawaban sampel. Kombinasi yang belum memiliki aturan tetap berstatus belum ditetapkan sampai dipilih.",
     },
     {
-      title: "Penerimaan perconto",
+      title: "Penerimaan sampel / alat",
       owner: "PILT",
       icon: PackageCheck,
       color: "sky",
-      summary: "PILT mencatat jenis, jumlah, satuan, kondisi, dan tanggal perconto diterima.",
+      summary: "PILT mencatat sampel untuk pengujian atau alat pelanggan untuk kalibrasi. Jenisnya mengikuti Job.",
       result: jobsLoading ? "Memuat antrean…" : `${waitingSample.length} Job pada antrean PILT`,
-      next: "Tahap ini hanya berlaku jika Job memang memakai sampel. Kategori Kalibrasi, Kajian, dan Tenaga Ahli melewati tahap perconto.",
+      next: "Pengujian dengan LHU melanjutkan sampel ke pembagian dan distribusi Analis. Kalibrasi mencatat alat pelanggan lalu mengikuti penyusunan Sertifikat Kalibrasi, tanpa alur distribusi sampel LHU.",
     },
     {
       title: "Pembagian tugas",
       owner: "PJU ADMIN / LABORATORIUM",
       icon: UsersRound,
       color: "violet",
-      summary: "Untuk Job yang memakai sampel, buat tugas Analis dan rencanakan perconto. Keluaran selain LHU mengikuti alur dokumen langsung ke Koordinator.",
+      summary: "Job pengujian LHU memakai tugas Analis dan rencana sampel. Kalibrasi, LHS, serta dokumen lain memakai jalur dokumen hasil masing-masing.",
       result: jobsLoading ? "Memuat antrean…" : `${waitingDistribution.length} Job siap dibagikan`,
-      next: "Rencana perconto mencadangkan jumlah sebelum serah-terima fisik. Job tanpa kebutuhan sampel melewati tahap ini.",
+      next: "Tugas Analis dan pembagian sampel hanya berlaku untuk Job LHU. Kalibrasi melewati tahap ini dan bergerak ke dokumen sertifikat.",
     },
     {
-      title: "Serah perconto ke Lab",
+      title: "Serah sampel ke Lab",
       owner: "PJU ADMIN / KETUA KELOMPOK",
       icon: PackageCheck,
       color: "amber",
@@ -551,7 +655,7 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
       next: "Jumlah fisik yang dikirim dicatat terpisah; Laboratorium tetap mengonfirmasi jumlah yang diterima.",
     },
     {
-      title: "Terima dan distribusikan",
+      title: "Terima dan distribusikan sampel",
       owner: "LABORATORIUM",
       icon: FlaskConical,
       color: "indigo",
@@ -703,9 +807,10 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
       const responseMessage = response && typeof response === "object" && "message" in response && typeof response.message === "string"
         ? response.message.trim()
         : "";
-      window.dispatchEvent(new CustomEvent("api:success", { detail: { message: responseMessage || "Perconto diterima dan ID/QR dibuat." } }));
+      window.dispatchEvent(new CustomEvent("api:success", { detail: { message: responseMessage || `${isCalibrationJob(job) ? "Alat kalibrasi" : "Perconto"} diterima dan ID/QR dibuat.` } }));
       await queryClient.invalidateQueries({ queryKey: ["pengujian"] }).catch(() => undefined);
       setSampleIntakeRowId(null);
+      setQuickSampleReady(false);
     } catch (error) {
       window.dispatchEvent(new CustomEvent("api:error", { detail: { error } }));
     } finally {
@@ -961,10 +1066,12 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
         const sampleGroup = row.relatedJobs.length ? row.relatedJobs : [row.job];
         const canReceiveSample = role === "superadmin" || role === "pilt_cs" || role === "pilt_penerimaan_sampel";
         const hasReceiveTarget = sampleGroup.some((job) => needsPhysicalReceipt(job) && isInTechnicalStage(job) && !jobIsTerminal(job));
+        const calibrationCount = sampleGroup.filter(isCalibrationJob).length;
+        const receiveActionLabel = calibrationCount === sampleGroup.length ? "Tambah alat" : calibrationCount ? "Tambah penerimaan" : "Tambah perconto";
         return (
           <div className="flex flex-wrap justify-end gap-2">
             {view === "sampel" && canReceiveSample && hasReceiveTarget && <Button type="button" size="sm" onClick={() => setSampleIntakeRowId(row.id)}>
-              <PackageCheck className="mr-1.5 h-4 w-4" /> Tambah perconto
+              <PackageCheck className="mr-1.5 h-4 w-4" /> {receiveActionLabel}
             </Button>}
             {quickTarget && <Button type="button" size="sm" onClick={() => openQuickVerification(quickTarget)}>
               <Check className="mr-1.5 h-4 w-4" /> Validasi
@@ -1277,7 +1384,10 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
       </Dialog>
 
       <Dialog open={Boolean(sampleIntakeRowId)} onOpenChange={(open) => {
-        if (!open && !busy.startsWith("perconto:")) setSampleIntakeRowId(null);
+        if (!open && !busy.startsWith("perconto:")) {
+          setSampleIntakeRowId(null);
+          setQuickSampleReady(false);
+        }
       }}>
         <DialogContent className="flex max-h-[90vh] max-w-3xl flex-col gap-0 overflow-hidden p-0" showCloseButton>
           {sampleIntakeRowId && (() => {
@@ -1285,11 +1395,13 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
             if (!row) return null;
             const group = row.relatedJobs.length ? row.relatedJobs : [row.job];
             const samples = [...new Map(group.flatMap((job) => job.perconto_list ?? []).map((sample: AnyRow) => [String(sample.id), sample])).values()];
+            const calibrationCount = group.filter(isCalibrationJob).length;
+            const intakeLabel = calibrationCount === group.length ? "alat" : calibrationCount ? "alat / perconto" : "perconto";
             return <>
               <DialogHeader className="border-b bg-sky-50/70 px-6 py-5 pr-14">
-                <p className="text-xs font-semibold uppercase tracking-wide text-sky-800">Penerimaan perconto</p>
-                <DialogTitle className="mt-1 text-lg">Tambah perconto</DialogTitle>
-                <DialogDescription>Catat perconto yang baru diterima tanpa meninggalkan antrean.</DialogDescription>
+                <p className="text-xs font-semibold uppercase tracking-wide text-sky-800">Penerimaan {intakeLabel}</p>
+                <DialogTitle className="mt-1 text-lg">Tambah {intakeLabel}</DialogTitle>
+                <DialogDescription>Catat sampel pengujian atau alat kalibrasi yang diterima tanpa meninggalkan antrean.</DialogDescription>
               </DialogHeader>
               <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5">
                 <div className="grid gap-3 rounded-xl border bg-slate-50 p-4 sm:grid-cols-3">
@@ -1300,15 +1412,15 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
                   </div>
                   <div>
                     <p className="text-xs font-medium text-muted-foreground">Terkait</p>
-                    <p className="mt-1 font-semibold">{group.length} Job · {samples.length} perconto tercatat</p>
+                    <p className="mt-1 font-semibold">{group.length} Job · {samples.length} {intakeLabel} tercatat</p>
                   </div>
                 </div>
-                <QuickSampleIntakeForm group={group} busy={busy} onSubmit={submitQuickSample} />
+                <QuickSampleIntakeForm group={group} busy={busy} onSubmit={submitQuickSample} onReadyChange={setQuickSampleReady} />
               </div>
               <div className="flex shrink-0 flex-col-reverse justify-end gap-2 border-t bg-white px-6 py-4 sm:flex-row">
-                <Button type="button" variant="outline" disabled={busy.startsWith("perconto:")} onClick={() => setSampleIntakeRowId(null)}>Batal</Button>
-                <Button type="submit" form="quick-sample-intake-form" disabled={busy.startsWith("perconto:")}>
-                  <PackageCheck className="mr-2 h-4 w-4" /> {busy.startsWith("perconto:") ? "Menyimpan…" : "Simpan perconto"}
+                <Button type="button" variant="outline" disabled={busy.startsWith("perconto:")} onClick={() => { setSampleIntakeRowId(null); setQuickSampleReady(false); }}>Batal</Button>
+                <Button type="submit" form="quick-sample-intake-form" disabled={busy.startsWith("perconto:") || !quickSampleReady}>
+                  <PackageCheck className="mr-2 h-4 w-4" /> {busy.startsWith("perconto:") ? "Menyimpan…" : `Simpan ${intakeLabel}`}
                 </Button>
               </div>
             </>;
@@ -1601,8 +1713,10 @@ function JobCard({
       {!detailMode && <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
         <StatusInfo label="Tahap Job" status={job.status_pelaksanaan} />
         <Info
-          label="Penerimaan perconto"
-          value={!jobNeedsSampleAnswer(job.kategori_job) ? "Tidak ditanyakan untuk kategori ini" : job.ada_sampel == null ? "Belum dijawab" : job.ada_sampel ? (sampleReceived(job) ? `Diterima · ${job.perconto_list?.length ?? 1} perconto` : "Belum diterima") : "Tidak memakai sampel"}
+          label={isCalibrationJob(job) ? "Penerimaan alat" : "Penerimaan perconto"}
+          value={isCalibrationJob(job)
+            ? sampleReceived(job) ? `Diterima · ${job.perconto_list?.length ?? 1} alat` : "Belum diterima"
+            : !jobNeedsSampleAnswer(job.kategori_job) ? "Tidak ditanyakan untuk kategori ini" : job.ada_sampel == null ? "Belum dijawab" : job.ada_sampel ? (sampleReceived(job) ? `Diterima · ${job.perconto_list?.length ?? 1} perconto` : "Belum diterima") : "Tidak memakai sampel"}
         />
         <Info label="Penugasan Analis" value={expectedOutput !== "LHU" ? "Tidak diperlukan untuk keluaran ini" : `${tasks.filter((task) => task.status !== "DITARIK").length} aktif · ${tasks.filter((task) => task.status === "DISETUJUI_LAB").length} disetujui${tasks.some((task) => task.status === "DITARIK") ? ` · ${tasks.filter((task) => task.status === "DITARIK").length} ditarik` : ""}`} />
         <StatusInfo label="Laporan terakhir" status={latest?.status ?? "BELUM_DIAJUKAN"} />
@@ -2110,37 +2224,57 @@ function CalibrationCertificateCard({
   );
 }
 
-function QuickSampleIntakeForm({ group, busy, onSubmit }: { group: Job[]; busy: string; onSubmit: (job: Job, values: Record<string, unknown>) => Promise<void> }) {
+function QuickSampleIntakeForm({ group, busy, onSubmit, onReadyChange }: { group: Job[]; busy: string; onSubmit: (job: Job, values: Record<string, unknown>) => Promise<void>; onReadyChange: (ready: boolean) => void }) {
   const eligibleTargets = group.filter((job) => needsPhysicalReceipt(job) && isInTechnicalStage(job) && !jobIsTerminal(job));
-  const [targetId, setTargetId] = useState(() => eligibleTargets.find((job) => job.kategori_job === "KALIBRASI")?.id ?? eligibleTargets[0]?.id ?? "");
+  const [targetId, setTargetId] = useState(() => eligibleTargets.find(isCalibrationJob)?.id ?? eligibleTargets[0]?.id ?? "");
   const target = eligibleTargets.find((job) => job.id === targetId) ?? eligibleTargets[0];
-  const catalogType = target?.kategori_job === "KALIBRASI" ? "ALAT" : "PERCONTO";
+  const catalogType = isCalibrationJob(target) ? "ALAT" : "PERCONTO";
+  const isCalibration = catalogType === "ALAT";
   const catalogQuery = useQuery({
     queryKey: ["master-pengujian", catalogType, new Date().getFullYear()],
-    queryFn: async () => requestHrisApi(`/api/master-pengujian/referensi?jenis=${catalogType}&tahun_periode=${new Date().getFullYear()}&page=1&limit=100`),
+    queryFn: async () => isCalibration
+      ? fetchMasterPercontoCatalog()
+      : requestHrisApi("/api/master-pengujian/pilihan-perconto"),
     staleTime: 60_000,
   });
-  const catalog = rowsOf(catalogQuery.data);
+  const catalog = useMemo(() => isCalibration ? rowsOf(catalogQuery.data).filter((item) => item.jenis === "ALAT") : [], [catalogQuery.data, isCalibration]);
+  const mappingOptions = useMemo(() => isCalibration ? [] : rowsOf(catalogQuery.data).filter((row) => row.status === "AKTIF"), [catalogQuery.data, isCalibration]);
   const [masterId, setMasterId] = useState("");
+  const [mappingId, setMappingId] = useState("");
   const [name, setName] = useState("");
   const [quantity, setQuantity] = useState("1");
   const [unit, setUnit] = useState(catalogType === "ALAT" ? "Unit" : "Sampel");
   const [receivedDate, setReceivedDate] = useState(dateToday());
   const [note, setNote] = useState("");
-  const isCalibration = catalogType === "ALAT";
+  const mappingScope = useMemo(() => isCalibration
+    ? { options: [] as AnyRow[], mode: "general" as const }
+    : mappingOptionsForJob(mappingOptions, target), [isCalibration, mappingOptions, target]);
+  const scopedMappings = mappingScope.options;
+  const selectedMapping = scopedMappings.find((row) => String(row.id) === mappingId);
 
   useEffect(() => {
     setMasterId("");
+    setMappingId("");
     setName("");
     setUnit(catalogType === "ALAT" ? "Unit" : "Sampel");
   }, [catalogType]);
 
+  useEffect(() => {
+    if (isCalibration) return;
+    setMappingId((current) => current && scopedMappings.some((row) => String(row.id) === current)
+      ? current
+      : scopedMappings.length === 1 ? String(scopedMappings[0].id) : "");
+  }, [isCalibration, scopedMappings, target?.id]);
+
+  useEffect(() => {
+    onReadyChange(Boolean(target && (isCalibration ? masterId : mappingId) && Number(quantity) > 0 && unit && receivedDate));
+  }, [isCalibration, mappingId, masterId, onReadyChange, quantity, receivedDate, target, unit]);
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!target || busy) return;
+    if (!target || busy || (isCalibration ? !masterId : !mappingId)) return;
     await onSubmit(target, {
-      ...(masterId ? { master_perconto_id: masterId } : {}),
-      sifat_perconto: name.trim(),
+      ...(isCalibration ? { master_perconto_id: masterId } : { mapping_pengujian_id: mappingId }),
       jumlah: Number(quantity),
       satuan: unit,
       tanggal_diterima: receivedDate,
@@ -2165,46 +2299,53 @@ function QuickSampleIntakeForm({ group, busy, onSubmit }: { group: Job[]; busy: 
         ) : target ? (
           <div className="flex flex-col gap-1 rounded-lg border bg-slate-50 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
             <span className="text-sm font-medium">{target.nomor_job} · {jobTitle(target)}</span>
-            <span className="text-xs text-muted-foreground">{categoryJobLabel(target.kategori_job)}</span>
+            <span className="text-xs text-muted-foreground">{jobCategoryDisplay(target)}</span>
           </div>
         ) : <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Tidak ada Job yang masih dapat menerima perconto.</p>}
       </section>
 
       {target && <section className="space-y-3 border-t pt-4">
         <div>
-          <h3 className="text-sm font-semibold">Data perconto</h3>
-          <p className="mt-1 text-xs leading-5 text-muted-foreground">{isCalibration ? "Untuk kalibrasi, pilih alat pelanggan dari katalog." : "Pilih jenis dari katalog atau masukkan nama sesuai label sampel."}</p>
+          <h3 className="text-sm font-semibold">{isCalibration ? "Data alat kalibrasi" : "Data perconto"}</h3>
+          <p className="mt-1 text-xs leading-5 text-muted-foreground">{isCalibration ? "Penerimaan alat pelanggan dicatat terpisah dari penerimaan sampel pengujian. Data ini diteruskan ke alur Sertifikat Kalibrasi." : "Produk dan sifat uji diambil dari Mapping Pengujian, lalu dicocokkan dengan layanan dan metode Job."}</p>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
-          <label className="grid content-start gap-1.5 text-sm font-medium">
-            {isCalibration ? "Katalog alat eksternal *" : "Katalog jenis perconto"}
-            <select
-              value={masterId}
-              onChange={(event) => {
-                const id = event.target.value;
+          {isCalibration ? <>
+            <label className="grid content-start gap-1.5 text-sm font-medium">
+              Alat pelanggan yang diterima *
+              <FilterCombobox
+                options={catalog.map((item) => ({ value: String(item.id), label: `${item.kode} · ${item.nama}`, badges: [item.sifat].filter(Boolean).map(String) }))}
+                value={masterId}
+                onValueChange={(id) => {
                 setMasterId(id);
                 setName(catalog.find((item) => item.id === id)?.nama ?? "");
-              }}
-              className={selectControlClass}
-              required={isCalibration}
-              disabled={catalogQuery.isLoading || (isCalibration && catalog.length === 0)}
-            >
-              <option value="">{catalogQuery.isLoading ? "Memuat katalog…" : catalog.length ? isCalibration ? "Pilih alat" : "Isi nama secara manual" : "Belum ada katalog aktif"}</option>
-              {catalog.map((item) => <option key={item.id} value={item.id}>{item.kode} · {item.nama}</option>)}
-            </select>
-            {isCalibration
-              ? <span className={`text-xs font-normal leading-5 ${catalog.length || catalogQuery.isLoading ? "text-muted-foreground" : "text-amber-700"}`}>{catalogQuery.isLoading ? "Memuat katalog alat…" : catalog.length ? "Pilih alat pelanggan yang diterima." : "Katalog alat aktif belum tersedia, sehingga penerimaan belum dapat dicatat."}</span>
-              : <span className="text-xs font-normal leading-5 text-muted-foreground">Opsional. Pilih jika jenisnya tersedia di katalog.</span>}
-          </label>
-          <label className="grid content-start gap-1.5 text-sm font-medium">
-            {isCalibration ? "Alat yang dipilih" : "Jenis / sifat perconto *"}
-            {masterId ? (
-              <div className="flex h-10 items-center rounded-md border bg-slate-50 px-3 text-sm font-normal">{name}</div>
-            ) : (
-              <Input required={!isCalibration} maxLength={500} value={name} onChange={(event) => setName(event.target.value)} className="h-10 font-normal" placeholder={isCalibration ? "Pilih alat dari katalog" : "Contoh: minyak mentah"} disabled={isCalibration} />
-            )}
-            {!isCalibration && <span className="text-xs font-normal leading-5 text-muted-foreground">Isi nama yang tertera pada label atau dokumen penerimaan.</span>}
-          </label>
+                }}
+                label={catalogQuery.isLoading ? "Memuat katalog alat…" : catalog.length ? "Cari alat berdasarkan nama atau kode" : "Katalog alat aktif belum tersedia"}
+                disabled={catalogQuery.isLoading || catalog.length === 0}
+              />
+              <span className={`text-xs font-normal leading-5 ${catalog.length || catalogQuery.isLoading ? "text-muted-foreground" : "text-amber-700"}`}>{catalogQuery.isLoading ? "Memuat seluruh halaman katalog alat…" : catalog.length ? "Pilih alat pelanggan yang diterima." : catalogQuery.isError ? "Katalog alat gagal dimuat. Muat ulang halaman untuk mencoba lagi." : "Master Perconto belum memiliki item berjenis ALAT yang aktif."}</span>
+            </label>
+            <label className="grid content-start gap-1.5 text-sm font-medium">Alat yang dipilih<Input readOnly value={name} className="h-10 bg-slate-50 font-normal" placeholder="Pilih alat dari katalog" /></label>
+          </> : <div className="space-y-2 sm:col-span-2">
+            <div className="grid content-start gap-1.5 text-sm font-medium"><span>Perconto &amp; sifat yang diuji *</span>
+              {scopedMappings.length > 1 && <FilterCombobox
+                options={scopedMappings.map((mapping) => ({ value: String(mapping.id), label: `${mapping.bahan_produk} — ${mapping.nama_pengujian}`, badges: [mapping.metode, mapping.metode_uji?.nama, mapping.unit_kerja?.nama_unit].filter(Boolean).map(String) }))}
+                value={mappingId}
+                onValueChange={setMappingId}
+                label="Cari produk atau sifat uji"
+                disabled={catalogQuery.isLoading}
+              />}
+              {target.sumber === "RETAIL" && mappingScope.mode !== "linked" && <p className="text-xs font-normal leading-5 text-muted-foreground">{mappingScope.mode === "semantic" ? "Pilihan dicocokkan dari nama layanan KJL karena mapping belum ditautkan ke tarif/metode secara langsung." : mappingScope.mode === "mixed" ? "Daftar menggabungkan mapping tertaut dan kecocokan nama untuk layanan KJL yang belum memiliki tautan langsung." : mappingScope.mode === "search" ? "Mapping aktif tersedia. Cari produk atau sifat uji yang sesuai; tarif/metode Job belum ditautkan langsung." : ""}</p>}
+            </div>
+            {selectedMapping ? <div className="grid gap-3 rounded-lg border border-sky-100 bg-sky-50/50 p-3 sm:grid-cols-2">
+              {scopedMappings.length === 1 && <p className="text-xs font-medium text-emerald-700 sm:col-span-2">{mappingScope.mode === "semantic" ? "Satu mapping cocok berdasarkan nama layanan Job." : mappingScope.mode === "linked" ? "Otomatis mengikuti tautan tarif/metode Job." : "Pilih mapping aktif yang sesuai dengan layanan Job."}</p>}
+              <div><p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Produk / perconto</p><p className="mt-1 text-sm font-semibold">{selectedMapping.bahan_produk}</p></div>
+              <div><p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Sifat yang diuji</p><p className="mt-1 text-sm font-semibold">{selectedMapping.nama_pengujian}</p></div>
+              {(selectedMapping.metode || selectedMapping.metode_uji?.nama) && <div className="sm:col-span-2"><p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Metode dari Mapping Pengujian</p><p className="mt-1 text-sm">{selectedMapping.metode || selectedMapping.metode_uji?.nama}</p></div>}
+            </div> : <p className={`rounded-lg border p-3 text-xs leading-5 ${catalogQuery.isError || (!catalogQuery.isLoading && scopedMappings.length === 0) ? "border-amber-200 bg-amber-50 text-amber-900" : "text-muted-foreground"}`}>
+              {catalogQuery.isLoading ? "Memuat produk dan sifat uji dari Mapping Pengujian…" : catalogQuery.isError ? "Mapping Pengujian gagal dimuat. Muat ulang halaman untuk mencoba lagi." : !scopedMappings.length ? "Belum ada Mapping Pengujian aktif yang berisi produk dan sifat uji." : mappingScope.mode === "semantic" ? "Pilih mapping yang paling sesuai; daftar ini dicocokkan dari nama layanan Job karena relasi tarif/metode belum tercatat langsung." : mappingScope.mode === "search" ? "Data Mapping Pengujian aktif tersedia. Tarif/metode Job ini belum terhubung langsung, jadi cari dan pilih produk/sifat yang sesuai dengan layanan yang diterima." : "Pilih produk dan sifat uji yang diterima."}
+            </p>}
+          </div>}
           <div className="grid gap-4 sm:col-span-2 sm:grid-cols-3">
             <label className="grid content-start gap-1.5 text-sm font-medium">
               Jumlah diterima *
@@ -2232,14 +2373,14 @@ function QuickSampleIntakeForm({ group, busy, onSubmit }: { group: Job[]; busy: 
 function SampleIntakeCard({ group, busy, execute, compact = false }: { group: Job[]; busy: string; execute: (key: string, action: () => Promise<unknown>, message: string) => Promise<void>; compact?: boolean }) {
   const parent = group[0];
   const eligibleReceiveTargets = group.filter((job) => needsPhysicalReceipt(job) && isInTechnicalStage(job) && !jobIsTerminal(job));
-  const [receiveJobId, setReceiveJobId] = useState(() => eligibleReceiveTargets.find((job) => job.kategori_job === "KALIBRASI")?.id ?? eligibleReceiveTargets[0]?.id ?? "");
+  const [receiveJobId, setReceiveJobId] = useState(() => eligibleReceiveTargets.find(isCalibrationJob)?.id ?? eligibleReceiveTargets[0]?.id ?? "");
   const receiveTarget = eligibleReceiveTargets.find((job) => job.id === receiveJobId) ?? eligibleReceiveTargets[0];
-  const receiptCatalogType = receiveTarget?.kategori_job === "KALIBRASI" ? "ALAT" : "PERCONTO";
-  const intakeItemLabel = group.every((job) => job.kategori_job === "KALIBRASI") ? "alat" : group.some((job) => job.kategori_job === "KALIBRASI") ? "item" : "perconto";
+  const receiptCatalogType = isCalibrationJob(receiveTarget) ? "ALAT" : "PERCONTO";
+  const intakeItemLabel = group.every(isCalibrationJob) ? "alat" : group.some(isCalibrationJob) ? "alat / perconto" : "perconto";
   const catalogQuery = useQuery({
     queryKey: ["master-pengujian", receiptCatalogType, new Date().getFullYear()],
     queryFn: async () => receiptCatalogType === "ALAT"
-      ? requestHrisApi("/api/master-pengujian/referensi?jenis=PERCONTO&status=AKTIF&page=1&limit=100")
+      ? fetchMasterPercontoCatalog()
       : requestHrisApi("/api/master-pengujian/pilihan-perconto"),
     staleTime: 60_000,
   });
@@ -2250,25 +2391,10 @@ function SampleIntakeCard({ group, busy, execute, compact = false }: { group: Jo
     () => receiptCatalogType === "ALAT" ? [] : rowsOf(catalogQuery.data).filter((row) => row.status === "AKTIF"),
     [catalogQuery.data, receiptCatalogType],
   );
-  const scopedMappingOptions = useMemo(() => {
-    if (receiptCatalogType === "ALAT") return [];
-    if (receiveTarget?.sumber !== "RETAIL") return mappingOptions;
-
-    const serviceLines = receiveTarget.nama_layanan_list ?? [];
-    const normalize = (value: unknown) => String(value ?? "").trim().replace(/\s+/g, " ").toLocaleLowerCase("id-ID");
-    return mappingOptions.filter((mapping) => serviceLines.some((line) => {
-      const tariffMatches = !mapping.tarif_retail_id || String(mapping.tarif_retail_id) === String(line.tarif_retail_id ?? "");
-      if (!tariffMatches) return false;
-
-      const mappingMethodId = String(mapping.metode_uji_id ?? mapping.metode_uji?.id ?? "");
-      if (mappingMethodId) return mappingMethodId === String(line.metode_uji_id ?? "");
-
-      const mappedMethod = normalize(mapping.metode ?? mapping.metode_uji?.deskripsi ?? mapping.metode_uji?.nama);
-      if (!mappedMethod) return Boolean(mapping.tarif_retail_id && tariffMatches);
-      return [line.metode_uji, line.metode_uji_master?.deskripsi, line.metode_uji_master?.nama]
-        .some((value) => normalize(value) === mappedMethod);
-    }));
-  }, [mappingOptions, receiveTarget, receiptCatalogType]);
+  const mappingScope = useMemo(() => receiptCatalogType === "ALAT"
+    ? { options: [] as AnyRow[], mode: "general" as const }
+    : mappingOptionsForJob(mappingOptions, receiveTarget), [mappingOptions, receiveTarget, receiptCatalogType]);
+  const scopedMappingOptions = mappingScope.options;
   const [masterPercontoId, setMasterPercontoId] = useState("");
   const [mappingPengujianId, setMappingPengujianId] = useState("");
   const [sifat, setSifat] = useState("");
@@ -2278,17 +2404,8 @@ function SampleIntakeCard({ group, busy, execute, compact = false }: { group: Jo
   const [showReceiveForm, setShowReceiveForm] = useState(!compact);
   const selectedMapping = scopedMappingOptions.find((row) => String(row.id) === mappingPengujianId);
   const selectedKjlLine = selectedMapping && receiveTarget?.sumber === "RETAIL"
-    ? (receiveTarget.nama_layanan_list ?? []).find((line) => {
-        const tariffMatches = !selectedMapping.tarif_retail_id || String(selectedMapping.tarif_retail_id) === String(line.tarif_retail_id ?? "");
-        if (!tariffMatches) return false;
-        const mappingMethodId = String(selectedMapping.metode_uji_id ?? selectedMapping.metode_uji?.id ?? "");
-        if (mappingMethodId) return mappingMethodId === String(line.metode_uji_id ?? "");
-        const normalize = (value: unknown) => String(value ?? "").trim().replace(/\s+/g, " ").toLocaleLowerCase("id-ID");
-        const mappedMethod = normalize(selectedMapping.metode ?? selectedMapping.metode_uji?.deskripsi ?? selectedMapping.metode_uji?.nama);
-        return mappedMethod
-          ? [line.metode_uji, line.metode_uji_master?.deskripsi, line.metode_uji_master?.nama].some((value) => normalize(value) === mappedMethod)
-          : Boolean(selectedMapping.tarif_retail_id && tariffMatches);
-      })
+    ? (receiveTarget.nama_layanan_list ?? []).find((line) => mappingMatchesLine(selectedMapping, line))
+      ?? (receiveTarget.nama_layanan_list ?? []).map((line) => ({ line, score: semanticMappingScore(selectedMapping, line) })).sort((a, b) => b.score - a.score)[0]?.line
     : undefined;
   useEffect(() => {
     setMasterPercontoId("");
@@ -2362,18 +2479,18 @@ function SampleIntakeCard({ group, busy, execute, compact = false }: { group: Jo
       </div>
       {receiveTarget && compact && !showReceiveForm && (
         <Button type="button" variant="outline" onClick={() => setShowReceiveForm(true)}>
-          Catat perconto baru
+          {receiptCatalogType === "ALAT" ? "Catat alat baru" : "Catat perconto baru"}
         </Button>
       )}
       {receiveTarget && (!compact || showReceiveForm) && <form onSubmit={receive} className={`${compact ? "" : "mt-4"} space-y-4 rounded-xl border bg-white p-4`}>
         <div>
           <h3 className="font-semibold">{receiptCatalogType === "ALAT" ? "Catat alat eksternal diterima" : "Catat perconto diterima"}</h3>
-          <p className="mt-1 text-sm text-muted-foreground">{receiptCatalogType === "ALAT" ? "Pilih alat pelanggan yang akan dikalibrasi, lalu masukkan jumlah dan satuannya." : "Produk dan sifat uji mengikuti layanan/metode yang sudah dipilih pada KJL. Tanggal penerimaan dicatat otomatis saat disimpan."}</p>
+          <p className="mt-1 text-sm text-muted-foreground">{receiptCatalogType === "ALAT" ? "Catat alat pelanggan untuk jalur kalibrasi dan sertifikat. Alat tidak masuk distribusi sampel ke Analis." : "Produk dan sifat uji mengikuti Mapping Pengujian yang sesuai dengan layanan/metode Job. Tanggal penerimaan dicatat otomatis saat disimpan."}</p>
         </div>
         {eligibleReceiveTargets.length > 1 && <label className="grid content-start gap-1 text-sm md:col-span-2 xl:col-span-4">
           Job tujuan penerimaan alat/perconto
           <FilterCombobox
-            options={eligibleReceiveTargets.map((job) => ({ value: job.id, label: `${job.nomor_job} · ${jobTitle(job)}`, badges: [categoryJobLabel(job.kategori_job)] }))}
+            options={eligibleReceiveTargets.map((job) => ({ value: job.id, label: `${job.nomor_job} · ${jobTitle(job)}`, badges: [jobCategoryDisplay(job)] }))}
             value={receiveTarget?.id ?? ""}
             onValueChange={setReceiveJobId}
             label="Pilih Job tujuan"
@@ -2411,9 +2528,10 @@ function SampleIntakeCard({ group, busy, execute, compact = false }: { group: Jo
                 label="Cari perconto dari KJL ini"
                 disabled={catalogQuery.isLoading}
               />}
+              {receiveTarget?.sumber === "RETAIL" && mappingScope.mode !== "linked" && <span className="text-xs font-normal leading-5 text-muted-foreground">{mappingScope.mode === "semantic" ? "Pilihan dicocokkan dari nama layanan KJL karena mapping belum ditautkan ke tarif/metode secara langsung." : mappingScope.mode === "mixed" ? "Daftar menggabungkan mapping tertaut dan kecocokan nama layanan yang belum memiliki tautan langsung." : mappingScope.mode === "search" ? "Mapping aktif tersedia. Cari produk atau sifat uji yang sesuai; tarif/metode Job belum ditautkan langsung." : ""}</span>}
               {selectedMapping ? (
                 <div className="grid gap-2 rounded-lg border border-sky-100 bg-white p-3 sm:grid-cols-2">
-                  {scopedMappingOptions.length === 1 && <span className="text-xs font-medium text-emerald-700 sm:col-span-2">Otomatis dari pemetaan KJL</span>}
+                  {scopedMappingOptions.length === 1 && <span className="text-xs font-medium text-emerald-700 sm:col-span-2">{mappingScope.mode === "semantic" ? "Satu mapping cocok berdasarkan nama layanan Job." : mappingScope.mode === "linked" ? "Otomatis mengikuti tautan tarif/metode Job." : "Pilih mapping aktif yang sesuai dengan layanan Job."}</span>}
                   <div className="min-w-0">
                     <span className="block text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Produk / perconto</span>
                     <span className="mt-1 block break-words text-sm font-semibold">{selectedMapping.bahan_produk}</span>
@@ -2429,7 +2547,7 @@ function SampleIntakeCard({ group, busy, execute, compact = false }: { group: Jo
                 </div>
               ) : (
                 <span className="text-xs font-normal text-muted-foreground">
-                  {catalogQuery.isLoading ? "Memuat produk dan sifat uji dari Mapping Pengujian..." : catalogQuery.isError ? "Pilihan Mapping Pengujian gagal dimuat. Muat ulang halaman untuk mencoba lagi." : receiveTarget?.sumber === "RETAIL" && !scopedMappingOptions.length ? "Belum ada pemetaan perconto yang cocok dengan metode uji pada KJL ini. Lengkapi metode uji di KJL agar pilihan perconto terfilter otomatis." : scopedMappingOptions.length ? "Pilih salah satu perconto dan sifat uji yang tercantum pada KJL ini." : "Belum ada pilihan produk dan sifat uji yang aktif di Mapping Pengujian."}
+                  {catalogQuery.isLoading ? "Memuat produk dan sifat uji dari Mapping Pengujian..." : catalogQuery.isError ? "Pilihan Mapping Pengujian gagal dimuat. Muat ulang halaman untuk mencoba lagi." : !scopedMappingOptions.length ? "Belum ada Mapping Pengujian aktif yang berisi produk dan sifat uji." : mappingScope.mode === "semantic" ? "Pilih mapping yang paling sesuai; daftar dicocokkan dari nama layanan karena relasi tarif/metode belum tercatat langsung." : mappingScope.mode === "search" ? "Mapping Pengujian aktif tersedia. Cari dan pilih produk/sifat yang sesuai karena tarif/metode Job belum terhubung langsung." : "Pilih salah satu perconto dan sifat uji yang tercantum pada Job ini."}
                 </span>
               )}
             </div>
@@ -2439,15 +2557,15 @@ function SampleIntakeCard({ group, busy, execute, compact = false }: { group: Jo
           <h4 className="font-medium">Detail penerimaan</h4>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <label className="grid content-start gap-1.5 text-sm font-medium">
-              Jumlah perconto *
-              <Input required type="number" min="0.001" step="0.001" value={jumlah} onChange={(event) => setJumlah(event.target.value)} className="h-10" placeholder="Masukkan jumlah perconto" />
+              {receiptCatalogType === "ALAT" ? "Jumlah alat *" : "Jumlah perconto *"}
+              <Input required type="number" min="0.001" step="0.001" value={jumlah} onChange={(event) => setJumlah(event.target.value)} className="h-10" placeholder={receiptCatalogType === "ALAT" ? "Masukkan jumlah alat" : "Masukkan jumlah perconto"} />
             </label>
             <label className="grid content-start gap-1.5 text-sm font-medium">
               Satuan *
               <SatuanSelect required value={satuan} onChange={setSatuan} className={selectControlClass} />
             </label>
           </div>
-          <p className="mt-2 text-xs text-muted-foreground">Tanggal penerimaan dicatat otomatis saat perconto disimpan.</p>
+          <p className="mt-2 text-xs text-muted-foreground">Tanggal penerimaan dicatat otomatis saat {receiptCatalogType === "ALAT" ? "alat" : "perconto"} disimpan.</p>
         </section>
         <div className="flex justify-end">
           <Button type="submit" disabled={busy === `perconto:${(receiveTarget ?? parent).parent_id ?? (receiveTarget ?? parent).id}` || (receiptCatalogType === "ALAT" ? !masterPercontoId : !mappingPengujianId)}>
@@ -2460,7 +2578,7 @@ function SampleIntakeCard({ group, busy, execute, compact = false }: { group: Jo
         <div className={`${compact ? "" : "mt-4"} space-y-3`}>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <h3 className="font-semibold">{compact ? intakeItemLabel === "alat" ? "Alat yang tercatat" : intakeItemLabel === "item" ? "Perconto dan alat yang tercatat" : "Perconto yang tercatat" : "Riwayat penerimaan"}</h3>
+              <h3 className="font-semibold">{compact ? intakeItemLabel === "alat" ? "Alat yang tercatat" : intakeItemLabel === "alat / perconto" ? "Perconto dan alat yang tercatat" : "Perconto yang tercatat" : "Riwayat penerimaan"}</h3>
               <p className="text-xs text-muted-foreground">{samples.length} {intakeItemLabel}{compact ? ` - ${visibleSamples.length} ditampilkan` : ""}</p>
             </div>
             {compact && (

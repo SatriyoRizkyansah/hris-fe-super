@@ -37,7 +37,7 @@ import { use_mutation } from "@/lib/api/use_mutation";
 import { useCurrentUser } from "@/lib/api/hooks";
 import { apiErrorMessage, requestHrisApi } from "@/lib/hris/api";
 import { formatRupiah } from "@/lib/hris/format";
-import { inferJobOutput, jobNeedsSampleAnswer, jobOutputLabel, jobWorkflowIsComplete, sampleForJobOutput, kategoriJobOptions } from "@/lib/pengujian/job-workflow";
+import { inferJobOutput, jobCategoryLabel, jobNeedsSampleAnswer, jobOutputLabel, jobSampleRequirementLabel, jobWorkflowIsComplete, sampleForJobOutput, kategoriJobOptions } from "@/lib/pengujian/job-workflow";
 
 type Row = Record<string, any>;
 type OrderForm = {
@@ -366,19 +366,16 @@ export default function RetailClientPage() {
       },
     },
     { key: "date", header: "TANGGAL ORDER", className: "min-w-[8rem] whitespace-nowrap", render: (row: Row) => displayDate(row.tanggal_permohonan ?? row.created_at) },
+    {
+      key: "kategori_job",
+      header: "JENIS KAJIAN / LAYANAN",
+      className: "min-w-[13rem]",
+      render: (row: Row) => <div><span className="inline-flex max-w-full rounded-full border border-sky-200 bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-900">{jobCategoryLabel(row.kategori_job)}</span>{jobSampleRequirementLabel(row.kategori_job, row.ada_sampel) && <p className="mt-1.5 text-xs text-muted-foreground">Sampel: {jobSampleRequirementLabel(row.kategori_job, row.ada_sampel)}</p>}</div>,
+    },
     { key: "amount", header: "PENAWARAN / UANG MUKA", className: "min-w-[14rem]", render: (row: Row) => {
       const paid = (Array.isArray(row.pembayaran_dimuka) ? row.pembayaran_dimuka : []).filter((payment: Row) => payment.status === "TERCATAT").reduce((sum: number, payment: Row) => sum + Number(payment.nominal_bruto ?? 0), 0);
       return <div><p className="font-semibold tabular-nums">{Number(row.nilai_layanan ?? 0) ? formatRupiah(row.nilai_layanan) : "Tarif belum ditetapkan"}</p><p className="mt-1 text-xs text-muted-foreground">Order: {serviceStatus(row)}</p><p className="mt-0.5 text-xs text-muted-foreground">Teknis: {technicalStatusLabel(row.status_validasi_teknis)}</p><p className="mt-0.5 text-xs text-muted-foreground">Uang muka: {advanceStatusLabel(row.status_pembayaran_dimuka)}{row.mengikuti_flow_jlt && paid > 0 ? ` · ${formatRupiah(paid)} bruto diterima` : ""}</p></div>;
     } },
-    {
-      key: "status",
-      header: "STATUS TAGIHAN",
-      className: "min-w-[10rem]",
-      render: (row: Row) => {
-        const status = billingStatus(row);
-        return <StatusBadge status={status.tone}>{status.label}</StatusBadge>;
-      },
-    },
     {
       key: "actions",
       header: "AKSI",

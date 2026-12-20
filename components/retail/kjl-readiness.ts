@@ -55,15 +55,27 @@ export function kjlAnalystTasks(job: Row): Row[] {
 
 export function kjlReadiness(job: Row) {
   const items: Row[] = Array.isArray(job.rincian_layanan) ? job.rincian_layanan : [];
-  const sampleBased = job.ada_sampel === true && job.kategori_job !== "KALIBRASI";
+  const isCalibration = job.kategori_job === "KALIBRASI";
+  const sampleBased = job.ada_sampel === true && !isCalibration;
   const missing: string[] = [];
   if (items.length === 0) {
     missing.push("Rincian layanan KJL belum dikirim.");
   } else {
     const withoutGroup = items.filter((line) => !kjlLineGroup(line)).length;
     const withoutMethod = items.filter((line) => !kjlLineMethod(line)).length;
-    if (withoutGroup) missing.push(`Kelompok/ruang lingkup belum terpetakan pada ${withoutGroup} dari ${items.length} rincian.`);
-    if (withoutMethod) missing.push(`Metode uji belum dicantumkan pada ${withoutMethod} dari ${items.length} rincian.`);
+    if (isCalibration) {
+      const withoutRange = items.filter((line) => !hasSelection(line.kalibrasi_rentang_ukur)).length;
+      const withoutStandard = items.filter((line) => !hasSelection(line.kalibrasi_peralatan_standar)).length;
+      const withoutCalibrationReference = items.filter((line) => !hasSelection(line.kalibrasi_acuan_metode)).length;
+      const withoutAnalyst = items.filter((line) => !Array.isArray(line.analis_list) || line.analis_list.length === 0).length;
+      if (withoutRange) missing.push(`Rentang ukur belum ditetapkan pada ${withoutRange} dari ${items.length} rincian.`);
+      if (withoutStandard) missing.push(`Peralatan standar belum ditetapkan pada ${withoutStandard} dari ${items.length} rincian.`);
+      if (withoutCalibrationReference) missing.push(`Acuan metode kalibrasi belum ditetapkan pada ${withoutCalibrationReference} dari ${items.length} rincian.`);
+      if (withoutAnalyst) missing.push(`Pelaksana analis belum ditetapkan pada ${withoutAnalyst} dari ${items.length} rincian.`);
+    } else {
+      if (withoutGroup) missing.push(`Kelompok/ruang lingkup belum terpetakan pada ${withoutGroup} dari ${items.length} rincian.`);
+      if (withoutMethod) missing.push(`Metode uji belum dicantumkan pada ${withoutMethod} dari ${items.length} rincian.`);
+    }
     if (sampleBased) {
       const withoutMapping = items.filter((line) => kjlLineMappings(line).length === 0).length;
       const withoutAnalyst = items.filter((line) => !Array.isArray(line.analis_list) || line.analis_list.length === 0).length;
@@ -79,12 +91,19 @@ export function kjlReadiness(job: Row) {
     ready: missing.length === 0,
     missing,
     itemCount: items.length,
+    isCalibration,
     groupCount: items.filter((line) => kjlLineGroup(line)).length,
     methodCount: items.filter((line) => kjlLineMethod(line)).length,
     mappingCount: items.filter((line) => kjlLineMappings(line).length > 0).length,
+    calibrationPlanCount: items.filter((line) => hasSelection(line.kalibrasi_rentang_ukur) && hasSelection(line.kalibrasi_peralatan_standar) && hasSelection(line.kalibrasi_acuan_metode)).length,
     plannedAnalystCount: items.filter((line) => (line.analis_list ?? []).length > 0).length,
     taskCount: tasks.length,
     assignedTaskCount: assignedTasks.length,
     analysts,
   };
+}
+
+function hasSelection(value: unknown): boolean {
+  if (Array.isArray(value)) return value.length > 0;
+  return typeof value === "string" ? value.trim().length > 0 : Boolean(value);
 }

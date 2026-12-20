@@ -14,6 +14,7 @@ import { kjlReadiness } from "@/components/retail/kjl-readiness";
 import { useCurrentUser } from "@/lib/api/hooks";
 import { use_query } from "@/lib/api/use_query";
 import { apiErrorMessage, requestHrisApi } from "@/lib/hris/api";
+import { jobCategoryLabel, jobSampleRequirementLabel } from "@/lib/pengujian/job-workflow";
 
 type Row = Record<string, any>;
 
@@ -84,13 +85,19 @@ export default function RetailKjlPreparationPage() {
       render: (row: Row) => <div><p className="font-medium">{row.nama_pelanggan ?? row.client?.nama ?? "Klien belum tercatat"}</p><p className="mt-1 text-xs text-muted-foreground">{row.unit_pelaksana?.nama_unit ?? "Unit pelaksana belum ditetapkan"}</p></div>,
     },
     {
+      key: "kategori_job",
+      header: "JENIS KAJIAN / LAYANAN",
+      className: "min-w-[13rem]",
+      render: (row: Row) => <div><span className="inline-flex max-w-full rounded-full border border-sky-200 bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-900">{jobCategoryLabel(row.kategori_job)}</span>{jobSampleRequirementLabel(row.kategori_job, row.ada_sampel) && <p className="mt-1.5 text-xs text-muted-foreground">Sampel: {jobSampleRequirementLabel(row.kategori_job, row.ada_sampel)}</p>}</div>,
+    },
+    {
       key: "scope",
       header: "RUANG LINGKUP",
       className: "min-w-[15rem] max-w-[24rem]",
       render: (row: Row) => {
         const readiness = kjlReadiness(row);
         const firstLine = row.rincian_layanan?.[0];
-        return <div><p className="line-clamp-2 font-medium">{firstLine?.nama_layanan ?? "Tarif layanan belum dipilih"}</p><p className="mt-1 text-xs text-muted-foreground">{readiness.itemCount} rincian layanan · metode {readiness.methodCount}/{readiness.itemCount || 0} · pelaksana {readiness.plannedAnalystCount}/{readiness.itemCount || 0}</p></div>;
+        return <div><p className="line-clamp-2 font-medium">{firstLine?.nama_layanan ?? "Tarif layanan belum dipilih"}</p><p className="mt-1 text-xs text-muted-foreground">{readiness.itemCount} rincian layanan{readiness.isCalibration ? ` · kebutuhan kalibrasi ${readiness.calibrationPlanCount}/${readiness.itemCount}` : ` · metode ${readiness.methodCount}/${readiness.itemCount}`} · pelaksana {readiness.plannedAnalystCount}/{readiness.itemCount || 0}</p></div>;
       },
     },
     {
