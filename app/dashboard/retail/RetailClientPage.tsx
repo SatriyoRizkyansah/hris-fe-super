@@ -8,6 +8,7 @@ import {
   CircleDollarSign,
   ClipboardList,
   Eye,
+  FlaskConical,
   FileUp,
   FileText,
   Info,
@@ -50,8 +51,9 @@ type OrderForm = {
 };
 
 const retailWorkflowStages: WorkflowStage[] = [
-  { title: "Catat KJL", owner: "PILT Customer Service", icon: PackageCheck, color: "sky", summary: "Catat klien, DPM tujuan, jenis pekerjaan, dan kebutuhan sampel bila berlaku.", result: "MENUNGGU_PEMTEK", next: "KJL masuk antrean penetapan ruang lingkup teknis." },
-  { title: "Tetapkan layanan dan tarif", owner: "Pemtek (PILT)", icon: FileText, color: "violet", summary: "Pilih layanan dari master tarif. Sistem menghitung total otomatis.", result: "MENUNGGU_KETUA_KELOMPOK", next: "Nilai layanan harus di bawah Rp50 juta sebelum pajak." },
+  { title: "Catat permohonan", owner: "PILT Customer Service", icon: PackageCheck, color: "sky", summary: "Catat klien, DPM tujuan, jenis pekerjaan, dan kebutuhan sampel bila berlaku.", result: "MENUNGGU_PILT_CS", next: "PILT CS menyusun layanan dan tarif." },
+  { title: "Susun layanan dan tarif", owner: "PILT Customer Service", icon: FileText, color: "violet", summary: "Pilih layanan dari katalog, isi jumlah dan tarif. Sistem menghitung total otomatis.", result: "MENUNGGU_PEMTEK", next: "Setelah dikirim, order masuk ke Pemtek untuk rincian teknis." },
+  { title: "Lengkapi kelompok pengujian", owner: "PILT Pemtek", icon: FlaskConical, color: "violet", summary: "Pilih metode yang terhubung dengan tarif serta tetapkan kelompok pengujian dan pelaksana.", result: "MENUNGGU_KETUA_KELOMPOK", next: "Mapping menentukan metode, kelompok, dan pilihan produk/sifat uji." },
   { title: "Validasi KJL dan diskon", owner: "Ketua Kelompok", icon: FileUp, color: "indigo", summary: "Tetapkan nama pekerjaan, diskon, lalu setujui atau kembalikan KJL.", result: "DISETUJUI", next: "Setelah disetujui, PILT Customer Service membuat kontrak." },
   { title: "Buat kontrak", owner: "PILT Customer Service", icon: FileText, color: "violet", summary: "Buat dan cetak kontrak dari KJL yang sudah disetujui.", result: "KONTRAK TERCATAT", next: "DPM menyusun pembagian Job dan RO/MAK." },
   { title: "Bagi kontrak menjadi Job dan susun RO", owner: "DPM → Verifikator RO Teknis → Kepala Bagian Umum → Pimpinan", icon: ClipboardList, color: "indigo", summary: "DPM membagi habis nilai kontrak menjadi beberapa Job, menetapkan DPM pelaksana untuk tiap Job, lalu menyusun RO/MAK. Validasi berjenjang mengaktifkan RO untuk pengajuan belanja lewat SLIP.", result: "RO DISETUJUI", next: "Kasir PILT mencatat uang muka lunas sebelum pekerjaan teknis dimulai." },
@@ -107,6 +109,7 @@ function billingStatus(job: Row): { value: string; label: string; tone: "ok" | "
 function technicalStatusLabel(value: unknown) {
   const labels: Record<string, string> = {
     LEGACY: "Alur lama",
+    MENUNGGU_PILT_CS: "Menunggu input layanan PILT CS",
     MENUNGGU_PEMTEK: "Menunggu Pemtek",
     MENUNGGU_KETUA_KELOMPOK: "Menunggu Ketua Kelompok",
     PERLU_PERBAIKAN: "Perlu perbaikan",
@@ -168,6 +171,8 @@ export default function RetailClientPage() {
   const canCreateOrder = user.data?.canManageRetail === true;
   const canManageTariffs = user.data?.role?.toLowerCase() === "superadmin";
   const role = user.data?.role?.toLowerCase() ?? "";
+  const canSubmitKjlServices = role === "superadmin" || role === "pilt_cs";
+  const canPrepareKjlTechnical = role === "superadmin" || role === "pilt_pemtek";
   const canOpenRoPlan = ["superadmin", "koordinator", "subkoor", "pilt_cs", "pju_admin", "ro_verifikator_teknis", "kepala_bagian_umum", "pimpinan"].includes(role);
   const invalidate = [apiQueryKeys.resource("retail")];
 
@@ -223,6 +228,7 @@ export default function RetailClientPage() {
   ];
   const technicalFilterOptions = [
     { value: "LEGACY", label: "Order lama" },
+    { value: "MENUNGGU_PILT_CS", label: "Menunggu input layanan PILT CS" },
     { value: "MENUNGGU_PEMTEK", label: "Menunggu Pemtek" },
     { value: "MENUNGGU_KETUA_KELOMPOK", label: "Menunggu Ketua Kelompok" },
     { value: "PERLU_PERBAIKAN", label: "Perlu perbaikan" },
@@ -298,6 +304,8 @@ export default function RetailClientPage() {
         window.location.assign("/dashboard/proyek/inisiasi");
       },
     },
+    ...(canSubmitKjlServices ? [{ label: "Susun layanan & tarif KJL", onClick: () => window.location.assign("/dashboard/retail/susun-kjl") }] : []),
+    ...(canPrepareKjlTechnical ? [{ label: "Verifikasi teknis Pemtek", onClick: () => window.location.assign("/dashboard/retail/verifikasi-kebutuhan-kjl") }] : []),
     { label: "Lihat permohonan diproses", onClick: () => showRetailQueue("PENGUJIAN") },
     ...(canOpenRoPlan ? [{ label: "Pembagian Job Retail", onClick: () => window.location.assign("/dashboard/retail/pembagian-pekerjaan") }] : []),
     { label: "Lihat siap ditagih", onClick: () => showRetailQueue("SIAP_DITAGIH") },
@@ -389,7 +397,8 @@ export default function RetailClientPage() {
         <p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted-foreground">Catat permohonan dan proses KJL di sini. Setelah KJL disetujui dan kontrak dicatat, pembagian Job Retail dikelola dari halaman khususnya; daftar RO proyek tersedia di menu RO.</p>
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" render={<Link href="/dashboard/retail/kebutuhan-kjl" />}><ClipboardList size={16} /> Kebutuhan KJL</Button>
+        {canSubmitKjlServices && <Button variant="outline" render={<Link href="/dashboard/retail/susun-kjl" />}><FileText size={16} /> Susun layanan &amp; tarif</Button>}
+        {canPrepareKjlTechnical && <Button variant="outline" render={<Link href="/dashboard/retail/verifikasi-kebutuhan-kjl" />}><FlaskConical size={16} /> Verifikasi Pemtek</Button>}
         {canOpenRoPlan && <Link href="/dashboard/retail/pembagian-pekerjaan"><Button variant="outline"><ClipboardList size={16} /> Pembagian Job Retail</Button></Link>}
         {canManageTariffs && <Button variant="outline" render={<Link href="/dashboard/katalog-analisis" />}><Settings2 size={16} /> Katalog & Tarif</Button>}
         {canCreateOrder && <Button render={<Link href="/dashboard/proyek/inisiasi" />}><Plus size={16} /> Buat order baru</Button>}
@@ -449,7 +458,7 @@ export default function RetailClientPage() {
       open={orderOpen}
       onClose={() => { setOrderOpen(false); setError(""); setOrderReservation(null); }}
       title="Inisiasi Permohonan & KJL"
-      description="Nomor order dibuat otomatis. PILT mencatat data klien dan permohonan; Pemtek menetapkan ruang lingkup serta tarif pada tahap berikutnya."
+      description="Nomor order dibuat otomatis. PILT mencatat data klien dan permohonan; PILT CS memilih layanan dan tarif sebelum Pemtek melengkapi rencana teknis."
       size="lg"
       bodyClassName="space-y-4"
       footer={<><Button variant="outline" onClick={() => setOrderOpen(false)}>Batal</Button><Button disabled={createOrderMutation.isPending || orderReservationLoading || !orderReservation || unitsQuery.isError || !units.length || !orderForm.unit_pelaksana_id || !orderForm.client_id || !jobWorkflowIsComplete(orderForm.kategori_job, orderForm.ada_sampel, orderForm.jenis_bukti_hasil)} onClick={saveOrder}>{createOrderMutation.isPending || orderReservationLoading ? <LoaderCircle className="animate-spin" size={16} /> : <Plus size={15} />} Catat permohonan</Button></>}
@@ -510,7 +519,7 @@ export default function RetailClientPage() {
         <Info size={18} className="mt-0.5 shrink-0 text-amber-700" />
         <div className="min-w-0 space-y-1">
           <p className="font-semibold">Tarif dan nilai belum ditetapkan di tahap ini</p>
-          <p className="leading-relaxed text-amber-900">Pemtek memilih tarif, Ketua Kelompok menetapkan nama pekerjaan dan diskon, lalu PILT Customer Service mencatat kontrak. Kasir PILT mencatat pembayaran dimuka setelah kontrak tersedia.</p>
+          <p className="leading-relaxed text-amber-900">PILT CS memilih layanan dan tarif, Pemtek melengkapi metode serta kelompok pengujian, lalu Ketua Kelompok menetapkan nama pekerjaan dan diskon. PILT Customer Service mencatat kontrak, kemudian Kasir PILT mencatat pembayaran di muka.</p>
         </div>
       </div>
       {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}

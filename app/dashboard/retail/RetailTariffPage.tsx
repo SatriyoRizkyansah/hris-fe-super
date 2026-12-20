@@ -47,7 +47,7 @@ export default function RetailTariffPage() {
       <div>
         <p className="text-xs font-semibold uppercase tracking-wide text-amber-700">Referensi harga layanan</p>
         <h1 className="mt-1 text-2xl font-bold">Tarif Retail</h1>
-        <p className="mt-2 max-w-3xl text-sm text-muted-foreground">Tarif yang sama dipakai Pemtek saat membuat penawaran Retail. Susunan layanan dan perubahan tarif dikelola dari satu tempat di Katalog Analisis.</p>
+        <p className="mt-2 max-w-3xl text-sm text-muted-foreground">PILT CS memilih layanan dan tarif ini saat menyusun KJL Retail. Susunan layanan dan perubahan tarif dikelola dari satu tempat di Katalog Analisis.</p>
       </div>
       <Button render={<Link href="/dashboard/katalog-analisis" />}><FlaskConical size={16} /> Buka Katalog Analisis <ArrowRight size={15} /></Button>
     </header>

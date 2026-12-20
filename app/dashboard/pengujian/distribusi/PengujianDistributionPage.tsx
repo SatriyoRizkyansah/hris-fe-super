@@ -1,17 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, Beaker, CheckCircle2, FlaskConical, PackageCheck, Truck } from "lucide-react";
+import { ArrowRight, Beaker, CheckCircle2, FileText, FlaskConical, PackageCheck, Truck } from "lucide-react";
 import { useCurrentUser } from "@/lib/api/hooks";
 import PengujianWorkPage from "../PengujianWorkPage";
 
 type DistributionStage = "serah-lab" | "lab-perconto" | "analis" | "laboratorium";
 
-const stages: { id: DistributionStage; label: string; roleLabel: string; roles: string[]; icon: typeof PackageCheck }[] = [
-  { id: "serah-lab", label: "Serah ke Lab", roleLabel: "PJU Admin / Ketua Kelompok", roles: ["superadmin", "pju_admin", "ketua_kelompok"], icon: Truck },
-  { id: "lab-perconto", label: "Penerimaan & distribusi", roleLabel: "Laboratorium", roles: ["superadmin", "laboratorium"], icon: PackageCheck },
-  { id: "analis", label: "Pekerjaan Analis", roleLabel: "Analis", roles: ["superadmin", "analis"], icon: Beaker },
-  { id: "laboratorium", label: "Pemeriksaan hasil", roleLabel: "Laboratorium", roles: ["superadmin", "laboratorium"], icon: FlaskConical },
+const stages: { id: DistributionStage; label: string; roleLabel: string; description: string; roles: string[]; icon: typeof PackageCheck }[] = [
+  { id: "serah-lab", label: "Kirim perconto", roleLabel: "PJU Admin / Ketua Kelompok", description: "Pilih perconto dari rencana Job, lalu catat jumlah fisik yang dikirim.", roles: ["superadmin", "pju_admin", "ketua_kelompok"], icon: Truck },
+  { id: "lab-perconto", label: "Terima & bagikan", roleLabel: "Laboratorium", description: "Cocokkan jumlah yang datang, lalu alokasikan perconto ke Analis yang ditugaskan.", roles: ["superadmin", "laboratorium"], icon: PackageCheck },
+  { id: "analis", label: "Kerjakan analisis", roleLabel: "Analis", description: "Konfirmasi perconto, mulai analisis, lalu kirim hasil ke Laboratorium.", roles: ["superadmin", "analis"], icon: Beaker },
+  { id: "laboratorium", label: "Periksa hasil", roleLabel: "Laboratorium", description: "Setujui hasil Analis atau kembalikan dengan catatan perbaikan.", roles: ["superadmin", "laboratorium"], icon: FlaskConical },
 ];
 
 function defaultStage(role: string): DistributionStage {
@@ -34,33 +34,44 @@ export default function PengujianDistributionPage({ requestedStage }: { requeste
           <span className="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-xl bg-sky-100 text-sky-800"><PackageCheck size={20} /></span>
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.15em] text-sky-800">Pelaksanaan Pengujian</p>
-            <h1 className="mt-1 text-xl font-semibold tracking-tight">Distribusi Perconto & Analisis</h1>
-            <p className="mt-1 max-w-4xl text-sm leading-6 text-muted-foreground">Pusatkan serah-terima dari PJU, penerimaan dan pembagian perconto oleh Laboratorium, pekerjaan Analis, sampai pemeriksaan hasil dalam satu alur Job. Retail mengikuti KJL dan pembagian Job yang sudah disetujui sebelum masuk ke proses teknis ini.</p>
+            <h1 className="mt-1 text-xl font-semibold tracking-tight">Alur Pelaksanaan Job</h1>
+            <p className="mt-1 max-w-4xl text-sm leading-6 text-muted-foreground">Pilih tahap yang menjadi tugas Anda. Setiap tahap menampilkan Job yang perlu ditangani dan satu tindakan utama berikutnya; status Job mengikuti catatan penerimaan, distribusi, dan hasil.</p>
           </div>
         </div>
 
-        <ol aria-label="Urutan pelaksanaan pengujian" className="mt-5 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+        <ol aria-label="Tahap pelaksanaan Job" className="mt-5 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
           {stages.map((stage, index) => {
             const Icon = stage.icon;
             const isActive = stage.id === activeStage;
-            return <li key={stage.id} className={`flex min-w-0 items-center gap-2 rounded-xl border px-3 py-2.5 ${isActive ? "border-sky-300 bg-sky-50 text-sky-950" : "bg-white/80 text-slate-600"}`}>
-              <span className={`flex size-8 shrink-0 items-center justify-center rounded-full ${isActive ? "bg-sky-700 text-white" : "bg-slate-100 text-slate-600"}`}>{isActive ? <CheckCircle2 size={16} /> : <Icon size={16} />}</span>
-              <span className="min-w-0"><span className="block text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Tahap {index + 1} · {stage.roleLabel}</span><span className="block truncate text-sm font-semibold">{stage.label}</span></span>
-              {index < stages.length - 1 && <ArrowRight className="ml-auto hidden shrink-0 text-slate-300 xl:block" size={15} aria-hidden />}
+            const canOpen = availableStages.some((available) => available.id === stage.id);
+            const cardClass = `group flex min-h-[7.25rem] min-w-0 items-start gap-3 rounded-xl border p-3 text-left transition-colors ${isActive ? "border-sky-400 bg-sky-50 text-sky-950 shadow-sm" : "border-slate-200 bg-white/90 text-slate-700"} ${canOpen && !isActive ? "hover:border-sky-300 hover:bg-sky-50/60" : ""}`;
+            const content = <>
+              <span className={`mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full ${isActive ? "bg-sky-700 text-white" : "bg-slate-100 text-slate-600"}`}>{isActive ? <CheckCircle2 size={16} /> : <Icon size={16} />}</span>
+              <span className="min-w-0 flex-1"><span className="block text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Langkah {index + 1} · {stage.roleLabel}</span><span className="mt-0.5 block text-sm font-semibold">{stage.label}</span><span className="mt-1 block text-xs leading-5 text-muted-foreground">{stage.description}</span></span>
+              {canOpen && <ArrowRight className={`mt-1 size-4 shrink-0 ${isActive ? "text-sky-700" : "text-slate-300 group-hover:text-sky-700"}`} aria-hidden />}
+            </>;
+            return <li key={stage.id}>
+              {canOpen ? <Link href={`/dashboard/pengujian/distribusi?tahap=${stage.id}`} aria-current={isActive ? "step" : undefined} className={cardClass}>{content}</Link> : <div className={`${cardClass} cursor-not-allowed opacity-60`} aria-disabled="true">{content}</div>}
             </li>;
           })}
         </ol>
       </header>
 
-      {availableStages.length > 1 && <nav aria-label="Tahap distribusi perconto" className="flex flex-wrap gap-2 rounded-xl border bg-white p-2 shadow-sm">
-        {availableStages.map((stage) => {
-          const Icon = stage.icon;
-          const active = activeStage === stage.id;
-          return <Link key={stage.id} href={`/dashboard/pengujian/distribusi?tahap=${stage.id}`} aria-current={active ? "page" : undefined} className={`inline-flex min-h-10 items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${active ? "bg-slate-900 text-white" : "text-slate-700 hover:bg-slate-100"}`}>
-            <Icon size={16} />{stage.label}
-          </Link>;
-        })}
-      </nav>}
+      <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Tahap awal bersama, jalur hasil menyesuaikan Job</p>
+          <p className="mt-1 text-sm leading-6 text-slate-700">Semua keluaran mulai dari Job/order. Pada persiapan teknis, Pemtek menetapkan layanan dan kebutuhan objek kerja, lalu metode serta pelaksana bila berlaku. Setelah perconto atau alat diterima, proses bercabang sesuai jenis keluaran:</p>
+        </div>
+        <div className="grid gap-2 md:grid-cols-3">
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3"><p className="text-sm font-semibold text-emerald-950">LHU · pengujian sampel</p><p className="mt-1 text-xs leading-5 text-slate-700">PJU/Ketua serahkan perconto → Laboratorium terima dan bagi → Analis kerja → Laboratorium periksa → LHU.</p></div>
+          <div className="rounded-xl border border-sky-200 bg-sky-50/50 p-3"><p className="text-sm font-semibold text-sky-950">Sertifikat kalibrasi</p><p className="mt-1 text-xs leading-5 text-slate-700">Catat alat diterima → sertifikat diunggah dari luar aplikasi → Koordinator verifikasi. Tidak melewati antrean Analis.</p></div>
+          <div className="rounded-xl border border-violet-200 bg-violet-50/50 p-3"><p className="text-sm font-semibold text-violet-950">LHS / dokumen hasil</p><p className="mt-1 text-xs leading-5 text-slate-700">Laboratorium susun atau unggah dokumen → dokumen diajukan ke tahap verifikasi yang berlaku.</p></div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/dashboard/pengujian/sampel" className="inline-flex min-h-9 items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"><PackageCheck size={15} /> Penerimaan perconto / alat</Link>
+          <Link href="/dashboard/pengujian/laboratorium/laporan" className="inline-flex min-h-9 items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"><FileText size={15} /> Susun / unggah hasil</Link>
+        </div>
+      </section>
 
       {user.isLoading ? <div className="rounded-xl border bg-white p-6 text-sm text-muted-foreground">Memeriksa akses...</div> : availableStages.length === 0 ? <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900">Halaman ini tersedia untuk PJU Admin, Ketua Kelompok, Laboratorium, Analis, dan Superadmin.</div> : <PengujianWorkPage view={activeStage} />}
     </div>

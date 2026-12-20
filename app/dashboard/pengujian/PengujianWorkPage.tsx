@@ -682,12 +682,12 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
       if (typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("api:success", { detail: { message: responseMessage || message } }));
       }
-      await queryClient.invalidateQueries({ queryKey: ["pengujian"] }).catch(() => undefined);
     } catch (error) {
       if (typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("api:error", { detail: { error } }));
       }
     } finally {
+      await queryClient.invalidateQueries({ queryKey: ["pengujian"] }).catch(() => undefined);
       setBusy("");
     }
   }
@@ -3039,6 +3039,7 @@ function LabHandoffCard({ handoff, busy, execute, readOnly = false }: { handoff:
           <p className="mt-1 text-sm text-muted-foreground">
             Diserahkan {handoff.jumlah_dikirim} {handoff.satuan} oleh {handoff.pengirim?.nama ?? "PJU/Kelompok"} pada {dateLabel(handoff.diserahkan_pada)}.
           </p>
+          <p className="mt-1 text-xs text-muted-foreground">Periksa jumlah fisik terlebih dahulu. Setelah diterima, stok ini tersedia untuk dibagikan Laboratorium kepada Analis.</p>
         </div>
         <StatusBadge status={handoff.status} />
       </div>
@@ -3062,7 +3063,7 @@ function LabHandoffCard({ handoff, busy, execute, readOnly = false }: { handoff:
             <Input maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} className="h-10" />
           </label>
           <Button type="button" className="w-full xl:w-auto" disabled={busy === `terima-lab:${handoff.id}`} onClick={() => void respond("TERIMA")}>
-            <Check className="mr-2 h-4 w-4" /> Terima
+            <Check className="mr-2 h-4 w-4" /> Konfirmasi diterima
           </Button>
           <Button type="button" className="w-full xl:w-auto" variant="outline" disabled={!note.trim() || busy === `terima-lab:${handoff.id}`} onClick={() => void respond("TOLAK")}>
             Tolak
@@ -3117,8 +3118,9 @@ function PercontoDispatch({ task, handoffs, busy, execute, readOnly = false }: {
     <section className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h3 className="font-medium">Distribusi perconto · {task.nama_tugas}</h3>
-          <p className="mt-1 text-sm text-muted-foreground">Tujuan: {task.analis?.nama ?? "Analis"}. Analis harus mengonfirmasi penerimaan sebelum tugas dimulai.</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-indigo-700">Langkah Laboratorium · serahkan ke Analis</p>
+          <h3 className="mt-1 font-semibold">{task.nama_tugas}</h3>
+          <p className="mt-1 text-sm text-muted-foreground">Pilih stok yang sudah diterima, lalu catat jumlah yang dibagikan kepada {task.analis?.nama ?? "Analis"}. Analis akan mengonfirmasi penerimaan sebelum mulai bekerja.</p>
         </div>
         <StatusBadge status={task.status} />
       </div>
@@ -3158,10 +3160,11 @@ function PercontoDispatch({ task, handoffs, busy, execute, readOnly = false }: {
           Catatan
           <Input maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} className="h-10" />
         </label>
-        <Button type="submit" className="w-full xl:w-auto" disabled={!handoffId || busy === `distribusi:${task.id}`}>
+        <Button type="submit" className="w-full xl:w-auto" disabled={!handoffId || !Number(quantity) || Number(quantity) > Number(selectedAvailable ?? 0) || busy === `distribusi:${task.id}`}>
           <PackageCheck className="mr-2 h-4 w-4" /> Serahkan ke Analis
         </Button>
       </form>}
+      {!readOnly && selected && <p className="mt-2 text-xs text-muted-foreground">Sisa stok terpilih: {selectedAvailable} {selected.satuan}. Setelah dikirim, Analis mengonfirmasi penerimaannya di tahap Kerjakan analisis.</p>}
       {readOnly && <p className="mt-3 text-sm text-muted-foreground">Distribusi ditampilkan sebagai riwayat; aksi baru dikunci setelah Job melewati tahap yang dapat diubah.</p>}
       {acceptedHandoffs.length === 0 && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Menunggu PJU/Kelompok menyerahkan perconto dan Laboratorium mengonfirmasi penerimaannya.</p>}
     </section>
@@ -3326,29 +3329,34 @@ function AnalystTask({
   const [file, setFile] = useState<File | null>(null);
   const distributions: AnyRow[] = task.distribusi_perconto_list ?? [];
   const acceptedDistributions = distributions.filter((row) => row.status === "DITERIMA");
+  const pendingDistributions = distributions.filter((row) => row.status === "MENUNGGU_PENERIMAAN");
   const workUnit = task.satuan_dikerjakan ?? acceptedDistributions[0]?.satuan ?? distributions[0]?.satuan ?? task.satuan ?? "SAMPEL";
   const [workedQuantity, setWorkedQuantity] = useState(task.jumlah_dikerjakan == null ? "" : String(task.jumlah_dikerjakan));
   const acceptedQuantity = acceptedDistributions.filter((row) => String(row.satuan).toLocaleLowerCase("id-ID") === String(workUnit).toLocaleLowerCase("id-ID")).reduce((total, row) => total + Number(row.jumlah), 0);
   const maxWorkedQuantity = requiresSample ? acceptedQuantity || (legacyReceiptRecorded ? Number(task.jumlah) : 0) : Number(task.jumlah);
   const sampleReceiptReady = !requiresSample || (distributions.length > 0 && distributions.every((row) => row.status === "DITERIMA")) || (distributions.length === 0 && legacyReceiptRecorded);
-  async function acknowledge(distributionId: string) {
-    await execute(`terima-perconto:${distributionId}`, () => requestHrisApi(`/api/pengujian/distribusi-perconto/${distributionId}/terima`, { method: "POST" }), "Penerimaan perconto dikonfirmasi.");
+  const analysisStarted = task.status === "DALAM_ANALISIS";
+
+  async function acknowledgeAll() {
+    if (!pendingDistributions.length) return;
+    await execute(
+      "terima-perconto:" + task.id,
+      () => Promise.all(pendingDistributions.map((distribution) => requestHrisApi("/api/pengujian/distribusi-perconto/" + distribution.id + "/terima", { method: "POST" }))),
+      pendingDistributions.length + " serah-terima perconto dikonfirmasi.",
+    );
   }
   async function start() {
     await execute(
-      `mulai:${task.id}`,
-      () =>
-        requestHrisApi(`/api/pengujian/tugas/${task.id}/mulai`, {
-          method: "POST",
-        }),
+      "mulai:" + task.id,
+      () => requestHrisApi("/api/pengujian/tugas/" + task.id + "/mulai", { method: "POST" }),
       "Tugas analisis dimulai.",
     );
   }
   async function submit(event: FormEvent) {
     event.preventDefault();
-    const path = `/api/pengujian/tugas/${task.id}/hasil`;
+    const path = "/api/pengujian/tugas/" + task.id + "/hasil";
     await execute(
-      `hasil:${task.id}`,
+      "hasil:" + task.id,
       () =>
         file
           ? uploadHrisFile(path, file, {
@@ -3367,111 +3375,140 @@ function AnalystTask({
       "Hasil dikirim ke antrean pemeriksaan Laboratorium.",
     );
   }
-  if (readOnly || !["DITUGASKAN", "DALAM_ANALISIS", "PERLU_PERBAIKAN"].includes(task.status))
+
+  if (readOnly || !["DITUGASKAN", "DALAM_ANALISIS", "PERLU_PERBAIKAN"].includes(task.status)) {
     return (
-      <div className="rounded-xl border bg-muted/20 p-4">
-        <div className="flex flex-wrap justify-between gap-2">
-          <h3 className="font-medium">{task.nama_tugas}</h3>
+      <section className="rounded-xl border border-slate-200 bg-white p-4">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Tugas Analis</p>
+            <h3 className="mt-1 font-semibold">{task.nama_tugas}</h3>
+            <p className="mt-1 text-sm text-muted-foreground">{task.parameter_uji || "Parameter tidak dicantumkan"}{task.metode_uji ? " · " + task.metode_uji : ""}</p>
+          </div>
           <StatusBadge status={task.status} />
         </div>
-        <p className="mt-2 text-sm text-muted-foreground">
-          {task.status === "DISETUJUI_LAB" ? "Hasil disetujui Laboratorium." : task.status === "DITARIK" ? "Penugasan ini ditarik; riwayat tetap tersimpan." : task.hasil ? "Hasil sudah dikirim. Menunggu pemeriksaan Laboratorium." : "Job telah melewati tahap analisis yang dapat diedit; tugas ditampilkan sebagai riwayat."}
+        <p className="mt-3 rounded-lg bg-slate-50 p-3 text-sm text-slate-700">
+          {task.status === "DISETUJUI_LAB"
+            ? "Selesai: hasil telah disetujui Laboratorium."
+            : task.status === "MENUNGGU_PEMERIKSAAN_LAB"
+              ? "Hasil sudah dikirim Analis. Berikutnya Laboratorium memeriksa hasil."
+              : task.status === "DITARIK"
+                ? "Penugasan ini ditarik; riwayat tetap tersimpan."
+                : task.hasil
+                  ? "Hasil sudah dikirim dan menunggu pemeriksaan Laboratorium."
+                  : "Job telah melewati tahap analisis yang dapat diedit; tugas ditampilkan sebagai riwayat."}
         </p>
-        {task.hasil && <p className="mt-3 whitespace-pre-wrap rounded-lg bg-background p-3 text-sm">{task.hasil}</p>}
-        {task.jumlah_dikerjakan != null && (
-          <p className="mt-2 text-sm text-muted-foreground">
-            Jumlah aktual dikerjakan: {task.jumlah_dikerjakan} {task.satuan_dikerjakan}
-          </p>
-        )}
-      </div>
+        {task.hasil && <p className="mt-3 whitespace-pre-wrap rounded-lg border bg-white p-3 text-sm">{task.hasil}</p>}
+        {task.jumlah_dikerjakan != null && <p className="mt-2 text-sm text-muted-foreground">Jumlah aktual dikerjakan: {task.jumlah_dikerjakan} {task.satuan_dikerjakan}</p>}
+        {task.file_hasil && <a className="mt-2 inline-flex text-sm text-primary underline" href={uploadedFileUrl(task.file_hasil)} target="_blank" rel="noreferrer">Buka lampiran hasil</a>}
+      </section>
     );
+  }
+
   return (
-    <form onSubmit={submit} className="rounded-xl border p-4">
+    <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h3 className="font-medium">{task.nama_tugas}</h3>
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Tugas Analis</p>
+          <h3 className="mt-1 font-semibold">{task.nama_tugas}</h3>
           <p className="mt-1 text-sm text-muted-foreground">
             {task.parameter_uji || "Parameter tidak dicantumkan"}
-            {task.metode_uji ? ` · ${task.metode_uji}` : ""}
-            {requiresSample ? " · Jumlah mengikuti perconto yang diterima" : ` · Target ${task.jumlah} ${task.satuan}`}
+            {task.metode_uji ? " · " + task.metode_uji : ""}
+            {requiresSample ? " · Jumlah mengikuti perconto yang diterima" : " · Target " + task.jumlah + " " + task.satuan}
           </p>
         </div>
         <StatusBadge status={task.status} />
       </div>
+
+      <ol className="mt-4 grid gap-2 sm:grid-cols-3" aria-label="Tahapan tugas Analis">
+        <li className={"rounded-lg border p-3 text-sm " + (!requiresSample || sampleReceiptReady ? "border-emerald-200 bg-emerald-50/70" : "border-amber-200 bg-amber-50/70")}>
+          <span className="block text-xs font-semibold uppercase tracking-wide text-slate-500">Langkah 1</span>
+          <span className="mt-1 block font-medium">{requiresSample ? "Terima perconto" : "Konfirmasi tugas"}</span>
+          <span className="mt-1 block text-xs text-muted-foreground">
+            {!requiresSample ? "Tidak memerlukan perconto" : sampleReceiptReady ? "Selesai" : pendingDistributions.length ? pendingDistributions.length + " perconto menunggu konfirmasi" : "Menunggu Laboratorium mengirim perconto"}
+          </span>
+        </li>
+        <li className={"rounded-lg border p-3 text-sm " + (analysisStarted ? "border-emerald-200 bg-emerald-50/70" : "border-slate-200 bg-slate-50")}>
+          <span className="block text-xs font-semibold uppercase tracking-wide text-slate-500">Langkah 2</span>
+          <span className="mt-1 block font-medium">Mulai analisis</span>
+          <span className="mt-1 block text-xs text-muted-foreground">{analysisStarted ? "Sedang dikerjakan" : sampleReceiptReady ? "Siap dimulai" : "Aktif setelah perconto diterima"}</span>
+        </li>
+        <li className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
+          <span className="block text-xs font-semibold uppercase tracking-wide text-slate-500">Langkah 3</span>
+          <span className="mt-1 block font-medium">Kirim hasil ke Laboratorium</span>
+          <span className="mt-1 block text-xs text-muted-foreground">{task.hasil ? "Menunggu pemeriksaan Laboratorium" : "Kirim setelah pekerjaan selesai"}</span>
+        </li>
+      </ol>
+
       {requiresSample && (
-        <div className="mt-3 rounded-lg bg-muted/30 p-3">
-          <p className="text-sm font-medium">Perconto untuk tugas ini</p>
-          {distributions.length ? (
+        <div className="mt-4 rounded-xl border border-sky-200 bg-sky-50/50 p-3 sm:p-4">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <p className="text-sm font-semibold text-sky-950">1. Terima perconto dari Laboratorium</p>
+              <p className="mt-1 text-xs leading-5 text-sky-900/80">Cocokkan nomor dan jumlah fisik. Setelah dikonfirmasi, langkah berikutnya adalah memulai analisis.</p>
+            </div>
+            {pendingDistributions.length > 0 && !readOnly && (
+              <Button type="button" size="sm" disabled={busy === "terima-perconto:" + task.id} onClick={() => void acknowledgeAll()}>
+                <Check className="mr-2 h-4 w-4" /> Konfirmasi {pendingDistributions.length} perconto diterima
+              </Button>
+            )}
+          </div>
+          {distributions.length > 0 ? (
             <div className="mt-2 space-y-2">
               {distributions.map((distribution: AnyRow) => (
-                <div key={distribution.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-background p-2 text-sm">
-                  <span>
-                    <strong>{distribution.perconto?.nomor_perconto}</strong> · {distribution.perconto?.sifat_perconto} · {distribution.jumlah} {distribution.satuan}
-                  </span>
-                  {distribution.status === "MENUNGGU_PENERIMAAN" && !readOnly ? (
-                    <Button type="button" variant="outline" disabled={busy === `terima-perconto:${distribution.id}`} onClick={() => void acknowledge(distribution.id)}>
-                      Konfirmasi terima
-                    </Button>
-                  ) : distribution.status === "MENUNGGU_PENERIMAAN" ? (
-                    <span className="text-xs text-amber-700">Menunggu penerimaan</span>
-                  ) : (
-                    <span className="text-xs text-emerald-700">Diterima {distribution.penerima?.nama ? `oleh ${distribution.penerima.nama}` : ""}</span>
-                  )}
+                <div key={distribution.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-white p-2 text-sm">
+                  <span><strong>{distribution.perconto?.nomor_perconto}</strong> · {distribution.perconto?.sifat_perconto} · {distribution.jumlah} {distribution.satuan}</span>
+                  <StatusBadge status={distribution.status} />
                 </div>
               ))}
             </div>
           ) : (
-            <p className="mt-1 text-sm text-amber-800">{legacyReceiptRecorded ? "Tanda terima lama tercatat. Riwayat distribusi fisik belum tersedia untuk data ini." : "Laboratorium belum menyerahkan perconto ke tugas ini."}</p>
+            <p className="mt-2 text-sm text-amber-800">{legacyReceiptRecorded ? "Tanda terima lama tercatat. Riwayat distribusi fisik belum tersedia untuk data ini." : "Laboratorium belum menyerahkan perconto ke tugas ini."}</p>
           )}
         </div>
       )}
-      {!sampleReceiptReady && task.status === "DITUGASKAN" && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Konfirmasi semua perconto yang diserahkan sebelum memulai analisis.</p>}
+
       {task.catatan_pemeriksa && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Catatan Laboratorium: {task.catatan_pemeriksa}</p>}
-      <label className="mt-4 grid max-w-sm gap-1 text-sm">
-        Jumlah yang benar-benar dikerjakan *
-        <Input
-          required
-          type="number"
-          min="0.001"
-          step="0.001"
-          max={maxWorkedQuantity || undefined}
-          value={workedQuantity}
-          onChange={(event) => setWorkedQuantity(event.target.value)}
-          className="h-10"
-          aria-describedby={`worked-quantity-help-${task.id}`}
-        />
-        <span id={`worked-quantity-help-${task.id}`} className="text-xs text-muted-foreground">
-          Satuan {workUnit}. Maksimal {maxWorkedQuantity || 0} {workUnit} sesuai jumlah yang diterima atau ditugaskan.
-        </span>
-      </label>
-      {task.status === "DITUGASKAN" && <p className="mt-3 text-sm text-muted-foreground">Mulai analisis terlebih dahulu sebelum mengirim hasil.</p>}
-      {["DITUGASKAN", "PERLU_PERBAIKAN"].includes(task.status) && (
-        <Button type="button" className="mt-3" variant="outline" disabled={busy === `mulai:${task.id}` || !sampleReceiptReady} onClick={() => void start()}>
-          <Beaker className="mr-2 h-4 w-4" />
-          {task.status === "PERLU_PERBAIKAN" ? "Mulai ulang analisis" : "Mulai analisis"}
-        </Button>
+
+      {task.status === "DITUGASKAN" && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-200 bg-sky-50 p-3">
+          <p className="text-sm text-sky-950">{sampleReceiptReady ? "Perconto siap. Tekan tombol untuk mulai mencatat pekerjaan analisis." : "Konfirmasi penerimaan semua perconto terlebih dahulu. Tombol mulai akan aktif setelahnya."}</p>
+          <Button type="button" disabled={!sampleReceiptReady || busy === "mulai:" + task.id} onClick={() => void start()}>
+            <Beaker className="mr-2 h-4 w-4" /> Mulai analisis
+          </Button>
+        </div>
       )}
-      <label className="mt-4 grid gap-1 text-sm">
-        Catatan hasil / ringkasan analisis *
-        <textarea required minLength={2} maxLength={10000} value={result} onChange={(event) => setResult(event.target.value)} rows={3} className={textareaControlClass} />
-      </label>
-      <div className="mt-4 grid gap-3 xl:grid-cols-[minmax(0,1fr)_auto] xl:items-end">
-        <DocumentUploadField
-          label="Lampiran hasil (PDF, Excel, Word, atau gambar)"
-          accept=".pdf,.xlsx,.xls,.doc,.docx,.jpg,.jpeg,.png"
-          value={file}
-          onChange={setFile}
-          disabled={busy === `hasil:${task.id}`}
-          className="min-w-0 border-0 bg-transparent p-0 shadow-none"
-        />
-        <Button type="submit" className="w-full xl:w-auto" disabled={busy === `hasil:${task.id}` || task.status === "DITUGASKAN"}>
-          <FileText className="mr-2 h-4 w-4" /> Kirim hasil
-        </Button>
-      </div>
-    </form>
+      {task.status === "PERLU_PERBAIKAN" && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3">
+          <p className="text-sm text-amber-950">Laboratorium meminta perbaikan. Tinjau catatan di atas, lalu mulai ulang agar hasil dapat diperbarui.</p>
+          <Button type="button" variant="outline" disabled={busy === "mulai:" + task.id} onClick={() => void start()}><Beaker className="mr-2 h-4 w-4" /> Mulai perbaikan</Button>
+        </div>
+      )}
+
+      {analysisStarted && (
+        <form onSubmit={submit} className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50/30 p-3 sm:p-4">
+          <div className="mb-3">
+            <p className="text-sm font-semibold text-emerald-950">Catat pekerjaan analisis</p>
+            <p className="mt-1 text-xs text-emerald-900/80">Isi jumlah aktual dan ringkasan hasil. Setelah dikirim, hasil masuk ke Laboratorium untuk diperiksa.</p>
+          </div>
+          <label className="grid max-w-sm gap-1 text-sm">
+            Jumlah yang benar-benar dikerjakan *
+            <Input required type="number" min="0.001" step="0.001" max={maxWorkedQuantity || undefined} value={workedQuantity} onChange={(event) => setWorkedQuantity(event.target.value)} className="h-10 bg-white" aria-describedby={"worked-quantity-help-" + task.id} />
+            <span id={"worked-quantity-help-" + task.id} className="text-xs text-muted-foreground">Satuan {workUnit}. Maksimal {maxWorkedQuantity || 0} {workUnit} sesuai jumlah yang diterima atau ditugaskan.</span>
+          </label>
+          <label className="mt-3 grid gap-1 text-sm">
+            Catatan hasil / ringkasan analisis *
+            <textarea required minLength={2} maxLength={10000} value={result} onChange={(event) => setResult(event.target.value)} rows={3} className={textareaControlClass + " bg-white"} placeholder="Tuliskan ringkasan pekerjaan atau hasil analisis." />
+          </label>
+          <div className="mt-3 grid gap-3 xl:grid-cols-[minmax(0,1fr)_auto] xl:items-end">
+            <DocumentUploadField label="Lampiran hasil (PDF, Excel, Word, atau gambar)" accept=".pdf,.xlsx,.xls,.doc,.docx,.jpg,.jpeg,.png" value={file} onChange={setFile} disabled={busy === "hasil:" + task.id} className="min-w-0 border-0 bg-transparent p-0 shadow-none" />
+            <Button type="submit" className="w-full xl:w-auto" disabled={busy === "hasil:" + task.id}><FileText className="mr-2 h-4 w-4" /> Kirim hasil ke Laboratorium</Button>
+          </div>
+        </form>
+      )}
+    </section>
   );
 }
-
 function LabTaskReview({ task, busy, execute, readOnly = false }: { task: AnyRow; busy: string; execute: (key: string, action: () => Promise<unknown>, message: string) => Promise<void>; readOnly?: boolean }) {
   const [note, setNote] = useState("");
   async function review(decision: "SETUJU" | "PERLU_PERBAIKAN") {
@@ -3489,6 +3526,7 @@ function LabTaskReview({ task, busy, execute, readOnly = false }: { task: AnyRow
     <div className="rounded-xl border border-violet-200 bg-violet-50/40 p-4">
       <div className="flex flex-wrap justify-between gap-2">
         <div>
+          <p className="text-xs font-semibold uppercase tracking-wide text-violet-700">Langkah Laboratorium · periksa hasil Analis</p>
           <h3 className="font-medium">
             {task.nama_tugas} · {task.analis?.nama}
           </h3>
@@ -3518,6 +3556,7 @@ function LabTaskReview({ task, busy, execute, readOnly = false }: { task: AnyRow
           {task.catatan_pemeriksa ? ` Catatan: ${task.catatan_pemeriksa}` : ""}
         </p>
       ) : <>
+      <p className="mt-3 rounded-lg border border-violet-200 bg-white p-3 text-sm text-slate-700">Setujui bila hasil dan lampiran sesuai. Jika perlu revisi, isi catatan agar Analis tahu bagian yang harus diperbaiki. Setelah semua tugas disetujui, Job siap masuk ke penyusunan LHU.</p>
       <label className="mt-3 grid gap-1 text-sm">
         Catatan pemeriksaan
         <textarea value={note} onChange={(event) => setNote(event.target.value)} rows={2} className={textareaControlClass} placeholder="Wajib diisi jika dikembalikan." />

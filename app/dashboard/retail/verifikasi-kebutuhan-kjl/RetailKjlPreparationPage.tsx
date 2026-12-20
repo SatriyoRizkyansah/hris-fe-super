@@ -1,13 +1,14 @@
 "use client";
 
 import { useDeferredValue, useMemo, useState } from "react";
-import { ClipboardCheck, Eye, FlaskConical, LoaderCircle, RefreshCw } from "lucide-react";
+import { ClipboardCheck, FlaskConical, LoaderCircle, RefreshCw } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { DataTable } from "@/components/table";
 import { EmptyData } from "@/components/loading/EmptyData";
 import { StatusBadge } from "@/components/common/StatusBadge";
+import { Modal } from "@/components/modal/Modal";
 import { RetailCommercialWorkflow } from "@/components/retail/RetailCommercialWorkflow";
 import { kjlReadiness } from "@/components/retail/kjl-readiness";
 import { useCurrentUser } from "@/lib/api/hooks";
@@ -111,7 +112,7 @@ export default function RetailKjlPreparationPage() {
       key: "action",
       header: "AKSI",
       className: "min-w-[11rem] text-right",
-      render: (row: Row) => <Button size="sm" variant={selected?.id === row.id ? "default" : "outline"} onClick={() => { setSelected(row); requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById("kjl-pemtek-editor")?.scrollIntoView({ behavior: "smooth", block: "start" }))); }}><Eye size={15} /> Lengkapi KJL</Button>,
+      render: (row: Row) => <Button size="sm" variant={selected?.id === row.id ? "default" : "outline"} onClick={() => setSelected(row)}><ClipboardCheck size={15} /> Lengkapi KJL</Button>,
     },
   ];
 
@@ -123,7 +124,7 @@ export default function RetailKjlPreparationPage() {
       <div className="max-w-3xl">
         <div className="flex items-center gap-2 text-sm font-semibold text-violet-800"><FlaskConical size={17} /> Operasional · Retail</div>
         <h1 className="mt-2 text-2xl font-semibold tracking-tight">Verifikasi Kebutuhan KJL</h1>
-        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Pemtek melengkapi tarif, metode uji, mapping produk/sifat uji, dan rencana analis di sini. Setelah dikirim, KJL berpindah ke antrean Ketua Kelompok untuk ditinjau.</p>
+        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Layanan, jumlah, dan tarif sudah disusun PILT Customer Service. Pemtek memilih metode yang terhubung dengan tarif, memastikan kelompok pengujian dari Mapping Pengujian, dan menetapkan pelaksana sebelum mengirim KJL ke Ketua Kelompok.</p>
       </div>
       <Button type="button" variant="outline" onClick={() => void requirementsQuery.refetch()} disabled={requirementsQuery.isFetching}>
         {requirementsQuery.isFetching ? <LoaderCircle className="animate-spin" /> : <RefreshCw />} Muat ulang
@@ -132,7 +133,7 @@ export default function RetailKjlPreparationPage() {
 
     <Card>
       <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 border-b px-5 py-4">
-        <div><CardTitle>Antrean kebutuhan KJL</CardTitle><CardDescription className="mt-1">Prioritas awal menampilkan permohonan yang menunggu Pemtek. Gunakan filter untuk membuka kembali permohonan yang dikembalikan untuk perbaikan.</CardDescription></div>
+        <div><CardTitle>Antrean verifikasi teknis Pemtek</CardTitle><CardDescription className="mt-1">Tahap ini dimulai setelah PILT CS mengirimkan layanan dan tarif. Perbaikan dari Ketua Kelompok kembali ke Pemtek.</CardDescription></div>
         <span className="rounded-full border bg-muted/30 px-3 py-1 text-xs font-medium">{total} permohonan</span>
       </CardHeader>
       <CardContent className="p-5">
@@ -145,7 +146,7 @@ export default function RetailKjlPreparationPage() {
           onSearchChange={(value) => { setSearch(value); setPage(1); }}
           searchPlaceholder="Cari nomor order, Job, klien, atau rincian layanan"
           filters={[{ field: "status_validasi_teknis", label: "Status KJL", options: [
-            { label: "Menunggu Pemtek", value: "MENUNGGU_PEMTEK" },
+          { label: "Layanan dari PILT CS · menunggu Pemtek", value: "MENUNGGU_PEMTEK" },
             { label: "Perlu perbaikan Pemtek", value: "PERLU_PERBAIKAN" },
           ] }]}
           filterValues={{ status_validasi_teknis: statusFilter }}
@@ -157,14 +158,17 @@ export default function RetailKjlPreparationPage() {
       </CardContent>
     </Card>
 
-    {selected && <Card id="kjl-pemtek-editor" className="scroll-mt-24 overflow-hidden border-violet-200 shadow-sm">
-      <CardHeader className="border-b bg-violet-50/50 px-5 py-4 sm:px-6">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div><div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-violet-800"><ClipboardCheck size={15} /> Verifikasi Pemtek</div><CardTitle className="mt-1">{selected.nomor_job} · {selected.nama_pekerjaan || selected.nama_pelanggan || "Kebutuhan KJL"}</CardTitle><CardDescription className="mt-1">Order {selected.nomor_order_pilt ?? "belum tercatat"} · {selected.nama_pelanggan ?? selected.client?.nama ?? "Klien belum tercatat"}</CardDescription></div>
-          <Button type="button" variant="outline" size="sm" onClick={() => setSelected(null)}>Tutup rincian</Button>
-        </div>
-      </CardHeader>
-      <CardContent className="p-4 sm:p-5">
+    <Modal
+      open={Boolean(selected)}
+      onClose={() => setSelected(null)}
+      title="Verifikasi Kebutuhan KJL · Pemtek"
+      description={selected ? `${selected.nomor_job ?? "Job"} · Order ${selected.nomor_order_pilt ?? "belum tercatat"} · ${selected.nama_pelanggan ?? selected.client?.nama ?? "Klien belum tercatat"}` : undefined}
+      size="full"
+      contentClassName="!max-h-[94dvh]"
+      bodyClassName="space-y-4 bg-muted/20"
+      footer={<Button type="button" variant="outline" onClick={() => setSelected(null)}>Tutup</Button>}
+    >
+      {selected && <>
         <RetailCommercialWorkflow
           key={String(selected.id)}
           mode="pemtek"
@@ -172,7 +176,7 @@ export default function RetailKjlPreparationPage() {
           role={role}
           onChanged={async () => { await requirementsQuery.refetch(); setSelected(null); }}
         />
-      </CardContent>
-    </Card>}
+      </>}
+    </Modal>
   </main>;
 }
