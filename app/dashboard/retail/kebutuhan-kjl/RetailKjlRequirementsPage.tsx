@@ -117,7 +117,7 @@ export default function RetailKjlRequirementsPage() {
       key: "analysts",
       header: "PELAKSANA ANALISIS",
       className: "min-w-[13rem] max-w-[18rem]",
-      render: (row: Row) => { const readiness = kjlReadiness(row); return <div><p className="font-medium">{readiness.assignedTaskCount ? `${readiness.assignedTaskCount} tugas analis` : "Belum ditugaskan"}</p><p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{readiness.analysts.join(", ") || "Penugasan dicatat pada tahap pelaksanaan teknis."}</p></div>; },
+      render: (row: Row) => { const planned = [...new Set((row.rincian_layanan ?? []).flatMap((line: Row) => (line.analis_list ?? []).map((entry: Row) => entry.analis?.nama).filter(Boolean)))]; return <div><p className="font-medium">{planned.length ? `${planned.length} analis rencana` : "Belum ditetapkan"}</p><p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{planned.join(", ") || "Pemtek memilih pelaksana pada KJL."}</p></div>; },
     },
     {
       key: "status",
@@ -153,7 +153,7 @@ export default function RetailKjlRequirementsPage() {
 
     <Card>
       <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 border-b px-5 py-4">
-        <div><CardTitle>Daftar kebutuhan dan spesifikasi</CardTitle><CardDescription className="mt-1">Status kesiapan menunjukkan data kelompok dan metode pada rincian KJL. Penugasan analis mengikuti tahap pelaksanaan teknis.</CardDescription></div>
+        <div><CardTitle>Daftar kebutuhan dan spesifikasi</CardTitle><CardDescription className="mt-1">KJL menyimpan metode, kandidat produk/sifat uji dari Mapping Pengujian, serta rencana analis. Tugas aktual tetap dicatat pada pelaksanaan teknis.</CardDescription></div>
         <span className="rounded-full border bg-muted/30 px-3 py-1 text-xs font-medium">{total} KJL</span>
       </CardHeader>
       <CardContent className="p-5">
@@ -183,7 +183,7 @@ export default function RetailKjlRequirementsPage() {
       </CardContent>
     </Card>
 
-    <Modal open={Boolean(detail)} onClose={() => setDetail(null)} title={`Spesifikasi KJL · ${detail?.nomor_job ?? ""}`} description="Ruang lingkup, metode uji, kelompok pelaksana, dan analis yang sudah ditugaskan." size="xl" bodyClassName="space-y-4">
+    <Modal open={Boolean(detail)} onClose={() => setDetail(null)} title={`Spesifikasi KJL · ${detail?.nomor_job ?? ""}`} description="Ruang lingkup, metode uji, kandidat produk/sifat uji, dan analis rencana." size="xl" bodyClassName="space-y-4">
       {detail && readiness ? <>
         <ModalSection title="Identitas permohonan" description="Informasi order yang menaungi kebutuhan KJL ini.">
           <ModalDetailGrid>
@@ -196,31 +196,32 @@ export default function RetailKjlRequirementsPage() {
           </ModalDetailGrid>
         </ModalSection>
 
-        <ModalSection title="Kesiapan KJL" description="Kelengkapan ini membantu pemeriksa melihat data yang masih perlu dilengkapi.">
+        <ModalSection title="Kesiapan KJL" description="Periksa ruang lingkup, metode, produk/sifat uji, dan analis yang ditetapkan Pemtek sebelum KJL ditinjau.">
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/20 p-3"><span><strong>{readiness.itemCount}</strong> rincian · kelompok {readiness.groupCount}/{readiness.itemCount} · metode {readiness.methodCount}/{readiness.itemCount}</span><StatusBadge status={readiness.ready ? "ok" : "warn"}>{readiness.ready ? "Siap ditinjau" : "Perlu data"}</StatusBadge></div>
-            {readiness.missing.length ? <ul className="list-inside list-disc space-y-1 rounded-lg border border-amber-200 bg-amber-50/60 p-3 text-sm text-amber-900">{readiness.missing.map((item) => <li key={item}>{item}</li>)}</ul> : <p className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-3 text-sm text-emerald-900">Kelompok/unit dan metode tercatat pada semua rincian.</p>}
+            {readiness.missing.length ? <ul className="list-inside list-disc space-y-1 rounded-lg border border-amber-200 bg-amber-50/60 p-3 text-sm text-amber-900">{readiness.missing.map((item) => <li key={item}>{item}</li>)}</ul> : <p className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-3 text-sm text-emerald-900">Metode, kelompok/unit, mapping produk/sifat uji, dan pelaksana rencana sudah tercatat untuk rincian yang memerlukan sampel.</p>}
           </div>
         </ModalSection>
 
-        <ModalSection title="Spesifikasi dan metode" description="Rincian analisis, parameter, kelompok/unit layanan, metode, dan nilai per item.">
+        <ModalSection title="Spesifikasi dan metode" description="Rincian tarif, kelompok/unit, produk dan sifat uji yang akan diterima, metode, serta analis rencana.">
           {detail.rincian_layanan?.length ? <div className="divide-y rounded-xl border">{detail.rincian_layanan.map((line: Row, index: number) => {
             const mappings = kjlLineMappings(line);
-            const material = mappings.map((mapping) => mapping.bahan_produk).filter(Boolean).join("; ");
             return <article key={line.id ?? index} className="space-y-2 p-4">
               <div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><p className="font-semibold">{index + 1}. {line.nama_layanan}</p><p className="mt-1 text-xs text-muted-foreground">{line.jumlah} {line.satuan} · {formatRupiah(line.tarif)} / unit</p></div><strong className="shrink-0 text-sm tabular-nums">{formatRupiah(line.subtotal)}</strong></div>
               <dl className="grid gap-2 rounded-lg bg-muted/30 p-3 text-sm sm:grid-cols-2">
                 <div><dt className="text-xs text-muted-foreground">Analisis / parameter</dt><dd className="mt-0.5">{line.parameter_uji || line.tarif_master?.parameter_uji || line.nama_layanan || "Belum dicatat"}</dd></div>
                 <div><dt className="text-xs text-muted-foreground">Metode uji</dt><dd className="mt-0.5">{kjlLineMethod(line) || "Belum dicatat"}</dd></div>
                 <div><dt className="text-xs text-muted-foreground">Kelompok / unit pelaksana</dt><dd className="mt-0.5">{kjlLineGroup(line) || "Belum dipetakan"}</dd></div>
-                {material && <div><dt className="text-xs text-muted-foreground">Bahan yang tercatat</dt><dd className="mt-0.5">{material}</dd></div>}
+                <div><dt className="text-xs text-muted-foreground">Produk / sifat uji yang cocok</dt><dd className="mt-0.5">{mappings.length ? mappings.map((mapping) => `${mapping.bahan_produk} — ${mapping.nama_pengujian}`).join("; ") : "Belum ada mapping aktif untuk metode ini"}</dd></div>
+                <div><dt className="text-xs text-muted-foreground">Pelaksana rencana</dt><dd className="mt-0.5">{line.analis_list?.length ? line.analis_list.map((entry: Row) => entry.analis?.nama).filter(Boolean).join(", ") : "Belum ditetapkan"}</dd></div>
               </dl>
             </article>;
           })}</div> : <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">Rincian analisis belum dikirim oleh Pemtek.</p>}
         </ModalSection>
 
-        <ModalSection title="Penugasan analis" description="Nama analis dan metode tugas yang sudah dibuat pada proses teknis Job.">
-          {detailTasks.length ? <div className="divide-y rounded-xl border">{detailTasks.map((task: Row) => <div key={task.id} className="flex flex-wrap items-start justify-between gap-3 p-3 text-sm"><div><p className="font-medium">{task.nama_tugas}</p><p className="mt-1 text-xs text-muted-foreground">{task.parameter_uji ? `Analisis: ${task.parameter_uji} · ` : ""}Metode: {task.metode_uji_master?.nama || task.metode_uji || "Belum dicatat"} · Status: {String(task.status ?? "-").replaceAll("_", " ")}</p></div><span className="inline-flex items-center gap-1.5 font-medium"><Users size={14} />{task.analis?.nama ?? "Belum ditugaskan"}</span></div>)}</div> : <div className="flex items-start gap-3 rounded-lg border border-dashed p-3 text-sm text-muted-foreground"><FlaskConical size={17} className="mt-0.5 shrink-0" /><p>Belum ada tugas analis yang tercatat. Penugasan analis mengikuti tahap pelaksanaan teknis dan tidak mengubah status persetujuan KJL.</p></div>}
+        <ModalSection title="Pelaksanaan teknis" description="Pemtek menetapkan analis rencana di KJL. Tugas aktual tetap dicatat saat pembagian pekerjaan teknis.">
+          {detail.rincian_layanan?.some((line: Row) => line.analis_list?.length) && <div className="divide-y rounded-lg border">{detail.rincian_layanan.filter((line: Row) => line.analis_list?.length).map((line: Row) => <div key={line.id} className="flex flex-wrap items-start justify-between gap-2 p-3 text-sm"><span><strong>{line.nama_layanan}</strong><span className="block text-xs text-muted-foreground">{line.parameter_uji || "Analisis belum dicatat"} · {kjlLineMethod(line) || "Metode belum dicatat"}</span></span><span className="text-right font-medium">{line.analis_list.map((entry: Row) => entry.analis?.nama).filter(Boolean).join(", ")}</span></div>)}</div>}
+          {detailTasks.length ? <div className="divide-y rounded-xl border">{detailTasks.map((task: Row) => <div key={task.id} className="flex flex-wrap items-start justify-between gap-3 p-3 text-sm"><div><p className="font-medium">{task.nama_tugas}</p><p className="mt-1 text-xs text-muted-foreground">{task.parameter_uji ? `Analisis: ${task.parameter_uji} · ` : ""}Metode: {task.metode_uji_master?.nama || task.metode_uji || "Belum dicatat"} · Status: {String(task.status ?? "-").replaceAll("_", " ")}</p></div><span className="inline-flex items-center gap-1.5 font-medium"><Users size={14} />{task.analis?.nama ?? "Belum ditugaskan"}</span></div>)}</div> : <div className="flex items-start gap-3 rounded-lg border border-dashed p-3 text-sm text-muted-foreground"><FlaskConical size={17} className="mt-0.5 shrink-0" /><p>Tugas aktual dibuat pada tahap pembagian pekerjaan teknis. Daftar analis rencana dari KJL tampil di atas.</p></div>}
         </ModalSection>
         <div className="flex justify-end"><Link href={`/dashboard/retail/${encodeURIComponent(String(detail.id))}`} className="inline-flex items-center gap-2 text-sm font-medium text-primary hover:underline"><Eye size={15} /> Buka detail Job</Link></div>
       </> : null}

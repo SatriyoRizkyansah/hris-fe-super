@@ -1,8 +1,27 @@
 type Row = Record<string, any>;
 
 export function kjlLineMappings(line: Row): Row[] {
-  const mappings = line.tarif_master?.mapping_pengujian_list;
-  return Array.isArray(mappings) ? mappings : [];
+  const mappings = [
+    ...(Array.isArray(line.tarif_master?.mapping_pengujian_list) ? line.tarif_master.mapping_pengujian_list : []),
+    ...(Array.isArray(line.metode_uji_master?.mapping_list) ? line.metode_uji_master.mapping_list : []),
+  ];
+  if (!mappings.length) return [];
+  const methodId = String(line.metode_uji_id ?? "");
+  const normalize = (value: unknown) => String(value ?? "").trim().replace(/\s+/g, " ").toLocaleLowerCase("id-ID");
+  const methodNames = [line.metode_uji, line.metode_uji_master?.deskripsi, line.metode_uji_master?.nama].map(normalize).filter(Boolean);
+  const unique = new Map<string, Row>();
+  for (const item of mappings) {
+    const key = String(item.id ?? `${item.bahan_produk}|${item.nama_pengujian}|${item.metode}`);
+    if (unique.has(key)) continue;
+    if (item.tarif_retail_id && String(item.tarif_retail_id) !== String(line.tarif_retail_id ?? "")) continue;
+    const itemMethodId = String(item.metode_uji_id ?? item.metode_uji?.id ?? "");
+    if (itemMethodId && itemMethodId !== methodId) continue;
+    const itemMethod = normalize(item.metode ?? item.metode_uji?.deskripsi ?? item.metode_uji?.nama);
+    if (!itemMethodId && itemMethod && !methodNames.includes(itemMethod)) continue;
+    if (!itemMethodId && !itemMethod && !item.tarif_retail_id) continue;
+    unique.set(key, item);
+  }
+  return [...unique.values()];
 }
 
 export function kjlLineMethod(line: Row): string {
@@ -36,6 +55,7 @@ export function kjlAnalystTasks(job: Row): Row[] {
 
 export function kjlReadiness(job: Row) {
   const items: Row[] = Array.isArray(job.rincian_layanan) ? job.rincian_layanan : [];
+  const sampleBased = job.ada_sampel === true && job.kategori_job !== "KALIBRASI";
   const missing: string[] = [];
   if (items.length === 0) {
     missing.push("Rincian layanan KJL belum dikirim.");
@@ -44,16 +64,25 @@ export function kjlReadiness(job: Row) {
     const withoutMethod = items.filter((line) => !kjlLineMethod(line)).length;
     if (withoutGroup) missing.push(`Kelompok/ruang lingkup belum terpetakan pada ${withoutGroup} dari ${items.length} rincian.`);
     if (withoutMethod) missing.push(`Metode uji belum dicantumkan pada ${withoutMethod} dari ${items.length} rincian.`);
+    if (sampleBased) {
+      const withoutMapping = items.filter((line) => kjlLineMappings(line).length === 0).length;
+      const withoutAnalyst = items.filter((line) => !Array.isArray(line.analis_list) || line.analis_list.length === 0).length;
+      if (withoutMapping) missing.push(`Mapping produk/sifat uji untuk metode belum tersedia pada ${withoutMapping} dari ${items.length} rincian.`);
+      if (withoutAnalyst) missing.push(`Pelaksana analis belum ditetapkan pada ${withoutAnalyst} dari ${items.length} rincian.`);
+    }
   }
   const tasks = kjlAnalystTasks(job);
+  const plannedAnalysts = items.flatMap((line) => (line.analis_list ?? []).map((entry: Row) => entry.analis?.nama).filter(Boolean));
   const assignedTasks = tasks.filter((task) => task.analis?.nama);
-  const analysts = [...new Set(assignedTasks.map((task) => String(task.analis.nama)))];
+  const analysts = [...new Set([...plannedAnalysts, ...assignedTasks.map((task) => String(task.analis.nama))])];
   return {
     ready: missing.length === 0,
     missing,
     itemCount: items.length,
     groupCount: items.filter((line) => kjlLineGroup(line)).length,
     methodCount: items.filter((line) => kjlLineMethod(line)).length,
+    mappingCount: items.filter((line) => kjlLineMappings(line).length > 0).length,
+    plannedAnalystCount: items.filter((line) => (line.analis_list ?? []).length > 0).length,
     taskCount: tasks.length,
     assignedTaskCount: assignedTasks.length,
     analysts,

@@ -2247,7 +2247,7 @@ function SampleIntakeCard({ group, busy, execute, compact = false }: { group: Jo
     ? rowsOf(catalogQuery.data).filter((row) => row.jenis === "ALAT")
     : [];
   const mappingOptions = useMemo(
-    () => receiptCatalogType === "ALAT" ? [] : rowsOf(catalogQuery.data),
+    () => receiptCatalogType === "ALAT" ? [] : rowsOf(catalogQuery.data).filter((row) => row.status === "AKTIF"),
     [catalogQuery.data, receiptCatalogType],
   );
   const scopedMappingOptions = useMemo(() => {
@@ -2255,19 +2255,19 @@ function SampleIntakeCard({ group, busy, execute, compact = false }: { group: Jo
     if (receiveTarget?.sumber !== "RETAIL") return mappingOptions;
 
     const serviceLines = receiveTarget.nama_layanan_list ?? [];
-    const tariffIds = new Set(serviceLines.map((line) => String(line.tarif_retail_id ?? "")).filter(Boolean));
-    const tariffMatches = mappingOptions.filter((row) => tariffIds.has(String(row.tarif_retail_id ?? "")));
-    if (tariffMatches.length) return tariffMatches;
+    const normalize = (value: unknown) => String(value ?? "").trim().replace(/\s+/g, " ").toLocaleLowerCase("id-ID");
+    return mappingOptions.filter((mapping) => serviceLines.some((line) => {
+      const tariffMatches = !mapping.tarif_retail_id || String(mapping.tarif_retail_id) === String(line.tarif_retail_id ?? "");
+      if (!tariffMatches) return false;
 
-    const methodIds = new Set(serviceLines.map((line) => String(line.metode_uji_id ?? "")).filter(Boolean));
-    const methodMatches = mappingOptions.filter((row) => methodIds.has(String(row.metode_uji_id ?? "")));
-    if (methodMatches.length) return methodMatches;
+      const mappingMethodId = String(mapping.metode_uji_id ?? mapping.metode_uji?.id ?? "");
+      if (mappingMethodId) return mappingMethodId === String(line.metode_uji_id ?? "");
 
-    const normalize = (value: unknown) => String(value ?? "").trim().toLocaleLowerCase("id-ID");
-    return mappingOptions.filter((row) => serviceLines.some((line) =>
-      (normalize(line.parameter_uji) && normalize(line.parameter_uji) === normalize(row.nama_pengujian)) ||
-      (normalize(line.metode_uji) && normalize(line.metode_uji) === normalize(row.metode)),
-    ));
+      const mappedMethod = normalize(mapping.metode ?? mapping.metode_uji?.deskripsi ?? mapping.metode_uji?.nama);
+      if (!mappedMethod) return Boolean(mapping.tarif_retail_id && tariffMatches);
+      return [line.metode_uji, line.metode_uji_master?.deskripsi, line.metode_uji_master?.nama]
+        .some((value) => normalize(value) === mappedMethod);
+    }));
   }, [mappingOptions, receiveTarget, receiptCatalogType]);
   const [masterPercontoId, setMasterPercontoId] = useState("");
   const [mappingPengujianId, setMappingPengujianId] = useState("");
@@ -2277,6 +2277,19 @@ function SampleIntakeCard({ group, busy, execute, compact = false }: { group: Jo
   const [sampleSearch, setSampleSearch] = useState("");
   const [showReceiveForm, setShowReceiveForm] = useState(!compact);
   const selectedMapping = scopedMappingOptions.find((row) => String(row.id) === mappingPengujianId);
+  const selectedKjlLine = selectedMapping && receiveTarget?.sumber === "RETAIL"
+    ? (receiveTarget.nama_layanan_list ?? []).find((line) => {
+        const tariffMatches = !selectedMapping.tarif_retail_id || String(selectedMapping.tarif_retail_id) === String(line.tarif_retail_id ?? "");
+        if (!tariffMatches) return false;
+        const mappingMethodId = String(selectedMapping.metode_uji_id ?? selectedMapping.metode_uji?.id ?? "");
+        if (mappingMethodId) return mappingMethodId === String(line.metode_uji_id ?? "");
+        const normalize = (value: unknown) => String(value ?? "").trim().replace(/\s+/g, " ").toLocaleLowerCase("id-ID");
+        const mappedMethod = normalize(selectedMapping.metode ?? selectedMapping.metode_uji?.deskripsi ?? selectedMapping.metode_uji?.nama);
+        return mappedMethod
+          ? [line.metode_uji, line.metode_uji_master?.deskripsi, line.metode_uji_master?.nama].some((value) => normalize(value) === mappedMethod)
+          : Boolean(selectedMapping.tarif_retail_id && tariffMatches);
+      })
+    : undefined;
   useEffect(() => {
     setMasterPercontoId("");
     setMappingPengujianId("");
@@ -2409,6 +2422,10 @@ function SampleIntakeCard({ group, busy, execute, compact = false }: { group: Jo
                     <span className="block text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Sifat yang diuji</span>
                     <span className="mt-1 block break-words text-sm font-semibold">{selectedMapping.nama_pengujian}</span>
                   </div>
+                  {receiveTarget?.sumber === "RETAIL" && <>
+                    {selectedKjlLine && <div className="min-w-0"><span className="block text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Metode uji dari KJL</span><span className="mt-1 block break-words text-sm font-medium">{selectedKjlLine.metode_uji_master?.nama || selectedKjlLine.metode_uji || selectedMapping.metode || "Metode tercatat di KJL"}</span></div>}
+                    {selectedKjlLine && selectedKjlLine.analis_list?.length > 0 && <div className="min-w-0"><span className="block text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Analis rencana KJL</span><span className="mt-1 block break-words text-sm font-medium">{selectedKjlLine.analis_list.map((entry: AnyRow) => entry.analis?.nama).filter(Boolean).join(", ")}</span></div>}
+                  </>}
                 </div>
               ) : (
                 <span className="text-xs font-normal text-muted-foreground">

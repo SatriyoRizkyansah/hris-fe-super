@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Check, ChevronRight, CircleDollarSign, FolderTree, LoaderCircle, Plus, RotateCcw, Search, Send, Trash2 } from "lucide-react";
+import { Check, ChevronRight, CircleDollarSign, FlaskConical, FolderTree, LoaderCircle, Plus, RotateCcw, Search, Send, Trash2 } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/input";
@@ -16,9 +16,9 @@ import { formatRupiah } from "@/lib/hris/format";
 import { inferJobOutput, jobOutputLabel } from "@/lib/pengujian/job-workflow";
 
 type Row = Record<string, any>;
-type QuoteLine = { tarif_retail_id: string; metode_uji_id: string; tarif_disepakati: string; jumlah: string; catatan: string };
+type QuoteLine = { tarif_retail_id: string; metode_uji_id: string; analis_ids: string[]; tarif_disepakati: string; jumlah: string; catatan: string };
 type TariffNode = { label: string; path: string[]; children: Map<string, TariffNode>; tariffs: Row[] };
-const blankLine = (): QuoteLine => ({ tarif_retail_id: "", metode_uji_id: "", tarif_disepakati: "", jumlah: "1", catatan: "" });
+const blankLine = (): QuoteLine => ({ tarif_retail_id: "", metode_uji_id: "", analis_ids: [], tarif_disepakati: "", jumlah: "1", catatan: "" });
 function rowsOf(value: unknown): Row[] {
   let current: any = value;
   for (let i = 0; i < 5 && current && typeof current === "object"; i += 1) {
@@ -41,6 +41,27 @@ function totalPagesOf(value: unknown) {
 function money(value: unknown) {
   const amount = Number(value ?? 0);
   return Number.isFinite(amount) ? amount : 0;
+}
+
+function normalizeLookup(value: unknown) {
+  return String(value ?? "").trim().replace(/\s+/g, " ").toLocaleLowerCase("id-ID");
+}
+
+function mappingsForQuoteLine(mappings: Row[], tariff: Row | undefined, method: Row | undefined) {
+  if (!tariff || !method) return [];
+  return mappings.filter((mapping) => {
+    const exactTariff = String(mapping.tarif_retail_id ?? "") === String(tariff.id);
+    if (mapping.tarif_retail_id && !exactTariff) return false;
+    if (mapping.unit_kerja_id && tariff.unit_kerja_id && String(mapping.unit_kerja_id) !== String(tariff.unit_kerja_id)) return false;
+
+    const mappingMethodId = String(mapping.metode_uji_id ?? "");
+    if (mappingMethodId) return mappingMethodId === String(method.id);
+    const mappingMethod = normalizeLookup(mapping.metode);
+    if (mappingMethod) return [method.nama, method.deskripsi].some((value) => normalizeLookup(value) === mappingMethod);
+
+    // A mapping attached directly to this tariff is valid even if its legacy row has no method field.
+    return exactTariff;
+  });
 }
 
 function roleStatus(value: unknown) {
@@ -102,10 +123,10 @@ async function loadActiveMethods() {
   return [...rowsOf(first), ...remaining.flatMap(rowsOf)];
 }
 
-export function RetailCommercialWorkflow({ job, role, onChanged }: { job: Row; role: string; onChanged: () => Promise<unknown> }) {
+export function RetailCommercialWorkflow({ job, role, onChanged, mode = "detail" }: { job: Row; role: string; onChanged: () => Promise<unknown>; mode?: "detail" | "pemtek" }) {
   const [lines, setLines] = useState<QuoteLine[]>(() => {
     const existing = Array.isArray(job.rincian_layanan) ? job.rincian_layanan : [];
-    return existing.length ? existing.map((line: Row) => ({ tarif_retail_id: String(line.tarif_retail_id ?? ""), metode_uji_id: String(line.metode_uji_id ?? ""), tarif_disepakati: String(line.tarif ?? ""), jumlah: String(line.jumlah ?? 1), catatan: String(line.catatan ?? "") })) : [blankLine()];
+    return existing.length ? existing.map((line: Row) => ({ tarif_retail_id: String(line.tarif_retail_id ?? ""), metode_uji_id: String(line.metode_uji_id ?? ""), analis_ids: Array.isArray(line.analis_list) ? line.analis_list.map((entry: Row) => String(entry.analis_id ?? entry.analis?.id ?? "")).filter(Boolean) : [], tarif_disepakati: String(line.tarif ?? ""), jumlah: String(line.jumlah ?? 1), catatan: String(line.catatan ?? "") })) : [blankLine()];
   });
   const [reviewNote, setReviewNote] = useState("");
   const [workName, setWorkName] = useState(String(job.nama_pekerjaan ?? ""));
@@ -143,7 +164,7 @@ export function RetailCommercialWorkflow({ job, role, onChanged }: { job: Row; r
     tag: "retail",
     method: "retailTariffsForQuote",
     params: { id: job.id },
-    enabled: flow && canPemtek && ["MENUNGGU_PEMTEK", "PERLU_PERBAIKAN"].includes(techStatus),
+    enabled: mode === "pemtek" && flow && canPemtek && ["MENUNGGU_PEMTEK", "PERLU_PERBAIKAN"].includes(techStatus),
     queryFn: async () => requestHrisApi("/api/retail/tarif"),
   });
   const tariffs = useMemo(() => rowsOf(tariffsQuery.data), [tariffsQuery.data]);
@@ -151,10 +172,27 @@ export function RetailCommercialWorkflow({ job, role, onChanged }: { job: Row; r
     tag: "master-pengujian",
     method: "activeMethodsForRetailQuote",
     params: {},
-    enabled: flow && canPemtek && ["MENUNGGU_PEMTEK", "PERLU_PERBAIKAN"].includes(techStatus),
+    enabled: mode === "pemtek" && flow && canPemtek && ["MENUNGGU_PEMTEK", "PERLU_PERBAIKAN"].includes(techStatus),
     queryFn: loadActiveMethods,
   });
   const methods = useMemo(() => rowsOf(methodsQuery.data), [methodsQuery.data]);
+  const sampleBasedJob = job.ada_sampel === true && job.kategori_job !== "KALIBRASI";
+  const mappingsQuery = use_query({
+    tag: "master-pengujian",
+    method: "activeMappingsForRetailKjl",
+    params: { id: job.id },
+    enabled: mode === "pemtek" && flow && canPemtek && sampleBasedJob && ["MENUNGGU_PEMTEK", "PERLU_PERBAIKAN"].includes(techStatus),
+    queryFn: async () => requestHrisApi("/api/master-pengujian/pilihan-perconto"),
+  });
+  const mappings = useMemo(() => rowsOf(mappingsQuery.data).filter((mapping) => mapping.status === "AKTIF"), [mappingsQuery.data]);
+  const analystsQuery = use_query({
+    tag: "pengujian",
+    method: "activeAnalystsForRetailKjl",
+    params: { id: job.id },
+    enabled: mode === "pemtek" && flow && canPemtek && sampleBasedJob && ["MENUNGGU_PEMTEK", "PERLU_PERBAIKAN"].includes(techStatus),
+    queryFn: async () => requestHrisApi("/api/pengujian/analis"),
+  });
+  const analysts = useMemo(() => rowsOf(analystsQuery.data), [analystsQuery.data]);
   const methodOptions = useMemo(() => [
     { value: "", label: "Ikuti metode pada tarif / belum ditentukan" },
     ...methods.map((method) => ({
@@ -179,6 +217,11 @@ export function RetailCommercialWorkflow({ job, role, onChanged }: { job: Row; r
     const unitPrice = Number(line.tarif_disepakati || tariff?.tarif || 0);
     return sum + (tariff && Number.isSafeInteger(quantity) && quantity > 0 && Number.isSafeInteger(unitPrice) ? unitPrice * quantity : 0);
   }, 0);
+  const samplePlanReady = !sampleBasedJob || (!mappingsQuery.isLoading && !analystsQuery.isLoading && lines.every((line) => {
+    const tariff = tariffs.find((item) => String(item.id) === line.tarif_retail_id);
+    const method = methods.find((item) => String(item.id) === line.metode_uji_id);
+    return Boolean(tariff && method && line.analis_ids.length && mappingsForQuoteLine(mappings, tariff, method).length);
+  }));
 
   async function run(action: () => Promise<unknown>): Promise<boolean> {
     setBusy(true);
@@ -197,9 +240,21 @@ export function RetailCommercialWorkflow({ job, role, onChanged }: { job: Row; r
       setError("Pilih tarif dan jumlah untuk setiap rincian.");
       return;
     }
+    if (sampleBasedJob && lines.some((line) => !line.metode_uji_id || !line.analis_ids.length)) {
+      setError("Untuk setiap layanan yang memakai sampel, pilih metode uji dan minimal satu pelaksana.");
+      return;
+    }
+    if (sampleBasedJob && lines.some((line) => {
+      const tariff = tariffs.find((item) => String(item.id) === line.tarif_retail_id);
+      const method = methods.find((item) => String(item.id) === line.metode_uji_id);
+      return !tariff || !method || mappingsForQuoteLine(mappings, tariff, method).length === 0;
+    })) {
+      setError("Mapping Pengujian belum memiliki produk/sifat uji yang cocok untuk setiap metode dan tarif yang dipilih.");
+      return;
+    }
     await run(() => requestHrisApi(`/api/retail/jobs/${job.id}/penawaran-teknis`, {
       method: "POST",
-      body: JSON.stringify({ rincian: lines.map((line) => ({ tarif_retail_id: line.tarif_retail_id, ...(line.metode_uji_id ? { metode_uji_id: line.metode_uji_id } : {}), jumlah: Number(line.jumlah), ...(line.tarif_disepakati ? { tarif_disepakati: Number(line.tarif_disepakati) } : {}), catatan: line.catatan.trim() || undefined })) }),
+      body: JSON.stringify({ rincian: lines.map((line) => ({ tarif_retail_id: line.tarif_retail_id, ...(line.metode_uji_id ? { metode_uji_id: line.metode_uji_id } : {}), ...(line.analis_ids.length ? { analis_ids: line.analis_ids } : {}), jumlah: Number(line.jumlah), ...(line.tarif_disepakati ? { tarif_disepakati: Number(line.tarif_disepakati) } : {}), catatan: line.catatan.trim() || undefined })) }),
     }));
   }
 
@@ -227,7 +282,7 @@ export function RetailCommercialWorkflow({ job, role, onChanged }: { job: Row; r
   function chooseTariff(tariff: Row) {
     if (tariffPickerIndex === null) return;
     setLines((current) => current.map((item, row) => row === tariffPickerIndex
-      ? { ...item, tarif_retail_id: String(tariff.id), metode_uji_id: String(tariff.metode_uji_id ?? ""), tarif_disepakati: String(tariff.tarif ?? "") }
+      ? { ...item, tarif_retail_id: String(tariff.id), metode_uji_id: String(tariff.metode_uji_id ?? ""), analis_ids: [], tarif_disepakati: String(tariff.tarif ?? "") }
       : item));
     setTariffPickerIndex(null);
     setTariffSearch("");
@@ -237,16 +292,18 @@ export function RetailCommercialWorkflow({ job, role, onChanged }: { job: Row; r
   if (!flow) return null;
 
   return <>
-  <section className="overflow-hidden rounded-2xl border bg-background shadow-sm">
+  <section className={`overflow-hidden rounded-2xl border bg-background shadow-sm ${mode === "pemtek" ? "border-violet-200" : ""}`}>
+    {mode === "detail" && <>
     <div className="border-b bg-sky-50/60 px-5 py-4 sm:px-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div><p className="text-xs font-semibold uppercase tracking-wide text-sky-800">Alur Retail baru · nilai jasa &lt; Rp50 juta</p><h2 className="mt-1 text-lg font-semibold">Validasi teknis dan pembayaran dimuka</h2><p className="mt-1 max-w-3xl text-sm text-muted-foreground">Invoice akhir menautkan penerimaan uang muka yang sudah masuk kas, tanpa mencatat penerimaan kas kedua.</p></div>
         <div className="flex flex-wrap gap-2"><StatusBadge status={techStatus === "DISETUJUI" || techStatus === "SUBKONTRAK" ? "ok" : techStatus === "DITOLAK" ? "danger" : "warn"}>Teknis: {roleStatus(techStatus)}</StatusBadge><StatusBadge status={paymentStatus === "LUNAS" ? "ok" : paymentStatus.startsWith("REFUND") ? "danger" : "warn"}>Uang muka: {roleStatus(paymentStatus)}</StatusBadge></div>
       </div>
     </div>
+    </>}
 
     <div className="space-y-5 p-5 sm:p-6">
-      {job.rincian_layanan?.length > 0 && <section className="space-y-3 rounded-xl border p-4">
+      {mode === "detail" && job.rincian_layanan?.length > 0 && <section className="space-y-3 rounded-xl border p-4">
         <div><h3 className="font-semibold">Rincian layanan yang ditawarkan</h3><p className="mt-1 text-xs text-muted-foreground">Tarif dan subtotal disalin dari master saat Pemtek mengirim penawaran.</p></div>
         <div className="divide-y rounded-lg border">
           {job.rincian_layanan.map((line: Row, index: number) => <div key={line.id ?? index} className="flex flex-wrap items-center justify-between gap-3 p-3 text-sm"><div><p className="font-medium">{line.nama_layanan}</p><p className="mt-1 text-xs text-muted-foreground">{line.jumlah} {line.satuan} · Tarif {formatRupiah(line.tarif)}{line.parameter_uji ? ` · Analisa ${line.parameter_uji}` : ""}{line.metode_uji ? ` · Metode ${line.metode_uji}` : ""}</p></div><p className="font-semibold tabular-nums">{formatRupiah(line.subtotal)}</p></div>)}
@@ -257,12 +314,20 @@ export function RetailCommercialWorkflow({ job, role, onChanged }: { job: Row; r
         </div>
       </section>}
 
-      {canPemtek && ["MENUNGGU_PEMTEK", "PERLU_PERBAIKAN"].includes(techStatus) && <section className="space-y-4 rounded-xl border border-violet-200 bg-violet-50/30 p-4">
-        <div><h3 className="font-semibold">Susun penawaran teknis</h3><p className="mt-1 text-sm text-muted-foreground">Pilih tarif dan analisa/metode uji dari referensi aktif bila sudah diketahui. Total dihitung dari tarif × jumlah, dan harus kurang dari Rp50 juta sebelum pajak.</p><p className="mt-1 text-xs text-muted-foreground">{job.ada_sampel ? "Nomor perconto dibuat saat PILT mencatat sampel; metode pada penawaran menjadi acuan awal pelaksanaan." : "Untuk layanan tanpa sampel, pilih tarif dengan satuan layanan seperti Paket."}</p></div>
+      {mode === "detail" && canPemtek && ["MENUNGGU_PEMTEK", "PERLU_PERBAIKAN"].includes(techStatus) && <section className="space-y-3 rounded-xl border border-violet-200 bg-violet-50/30 p-4">
+        <div><h3 className="font-semibold">Kebutuhan KJL menunggu Pemtek</h3><p className="mt-1 text-sm text-muted-foreground">Pengisian tarif, metode uji, mapping produk/sifat uji, dan rencana analis dipindahkan ke antrean khusus agar terpisah dari detail order.</p></div>
+        <Link href="/dashboard/retail/verifikasi-kebutuhan-kjl"><Button><FlaskConical size={15} /> Buka Verifikasi Kebutuhan KJL</Button></Link>
+      </section>}
+
+      {mode === "pemtek" && canPemtek && ["MENUNGGU_PEMTEK", "PERLU_PERBAIKAN"].includes(techStatus) && <section className="space-y-4 rounded-xl border border-violet-200 bg-violet-50/30 p-4">
+        <div><h3 className="font-semibold">Susun KJL dan rencana pengujian</h3><p className="mt-1 text-sm text-muted-foreground">Pilih tarif, metode uji, dan satu atau beberapa pelaksana. Produk serta sifat uji mengikuti Mapping Pengujian untuk metode tersebut dan akan dipilih saat perconto diterima.</p><p className="mt-1 text-xs text-muted-foreground">Total dihitung dari tarif × jumlah dan harus kurang dari Rp50 juta sebelum pajak. Untuk layanan tanpa sampel, metode dan analis tidak wajib diisi.</p></div>
         {hasDummyTariffs && <Alert className="border-amber-300 bg-amber-50 text-amber-950"><AlertDescription>Daftar ini berisi tarif DUMMY-DEV untuk uji coba. Jangan kirim penawaran dummy untuk transaksi riil.</AlertDescription></Alert>}
         {tariffsQuery.isError ? <Alert variant="destructive"><AlertDescription>Master tarif belum dapat dimuat. Coba muat ulang atau periksa akses API.</AlertDescription></Alert> : tariffs.length === 0 ? <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">Master tarif belum berisi data. Pemtek belum dapat mengirim penawaran sampai tarif dimuat{isSuperadmin ? <>. <Link className="font-semibold underline" href="/dashboard/katalog-analisis">Buka Katalog Analisis</Link></> : "."}</div> : <>
           <div className="space-y-3">{lines.map((line, index) => {
             const selectedTariff = tariffs.find((item) => String(item.id) === line.tarif_retail_id);
+            const selectedMethod = methods.find((item) => String(item.id) === line.metode_uji_id);
+            const scopedMappings = mappingsForQuoteLine(mappings, selectedTariff, selectedMethod);
+            const selectedAnalysts = analysts.filter((analyst) => line.analis_ids.includes(String(analyst.id)));
             const priceMin = Number(selectedTariff?.harga_min ?? selectedTariff?.tarif ?? 0);
             const priceMax = Number(selectedTariff?.harga_max ?? selectedTariff?.tarif ?? 0);
             const hasPriceRange = Boolean(selectedTariff && priceMin !== priceMax);
@@ -274,8 +339,24 @@ export function RetailCommercialWorkflow({ job, role, onChanged }: { job: Row; r
                   <Button type="button" variant="outline" size="sm" onClick={() => { setTariffPickerIndex(index); setTariffSearch(""); setTariffPath([]); }}>Ganti layanan</Button>
                 </div> : <Button type="button" variant="outline" className="h-auto min-h-11 justify-between py-2.5 text-left" onClick={() => { setTariffPickerIndex(index); setTariffSearch(""); setTariffPath([]); }}><span className="text-muted-foreground">Pilih dari katalog layanan</span><FolderTree size={16} /></Button>}
               </div>
-              <div className="grid min-w-0 gap-3 md:grid-cols-[minmax(0,1fr)_minmax(13rem,1.2fr)]">
-                <label className="grid min-w-0 gap-1 text-xs">Analisa / metode uji<FilterCombobox options={methodOptions} value={line.metode_uji_id} onValueChange={(value) => setLines((current) => current.map((item, row) => row === index ? { ...item, metode_uji_id: value } : item))} label="Analisa / metode uji" />{methodsQuery.isError && <span className="text-[11px] text-amber-700">Master metode belum dapat dimuat.</span>}</label>
+              <div className={`grid min-w-0 gap-3 ${sampleBasedJob ? "lg:grid-cols-2" : "md:grid-cols-[minmax(0,1fr)_minmax(13rem,1.2fr)]"}`}>
+                <label className="grid min-w-0 content-start gap-1 text-xs">Metode uji{sampleBasedJob ? " *" : ""}<FilterCombobox options={methodOptions} value={line.metode_uji_id} onValueChange={(value) => setLines((current) => current.map((item, row) => row === index ? { ...item, metode_uji_id: value, analis_ids: [] } : item))} label="Pilih metode uji" />{methodsQuery.isError && <span className="text-[11px] text-amber-700">Master metode belum dapat dimuat.</span>}</label>
+                {sampleBasedJob && <div className="grid min-w-0 content-start gap-1.5 text-xs">
+                  <span>Produk / sifat uji dari mapping</span>
+                  <div className="rounded-lg border bg-muted/20 p-2.5 text-xs leading-relaxed text-muted-foreground">
+                    {mappingsQuery.isLoading ? "Memuat Mapping Pengujian…" : !line.metode_uji_id ? "Pilih metode agar mapping produk dan sifat uji yang sesuai ditampilkan." : mappingsQuery.isError ? "Mapping Pengujian belum dapat dimuat." : scopedMappings.length ? <><span className="font-medium text-foreground">{scopedMappings.length} mapping tersedia.</span> Contoh: {scopedMappings.slice(0, 3).map((mapping) => `${mapping.bahan_produk} — ${mapping.nama_pengujian}`).join("; ")}{scopedMappings.length > 3 ? "; dan lainnya" : ""}. PILT memilih perconto yang benar saat penerimaan.</> : "Belum ada mapping produk/sifat uji untuk tarif dan metode ini."}
+                  </div>
+                </div>}
+                {sampleBasedJob && <div className="grid min-w-0 content-start gap-1 text-xs">Pelaksana *
+                  <FilterCombobox
+                    options={analysts.map((analyst) => ({ value: String(analyst.id), label: String(analyst.nama), badges: [analyst.unit_kerja?.nama_unit].filter(Boolean).map(String) }))}
+                    value=""
+                    onValueChange={(value) => setLines((current) => current.map((item, row) => row === index && !item.analis_ids.includes(value) ? { ...item, analis_ids: [...item.analis_ids, value] } : item))}
+                    label="Pilih analis pelaksana"
+                    disabled={analystsQuery.isLoading || analysts.length === 0}
+                  />
+                  {selectedAnalysts.length ? <div className="flex flex-wrap gap-1.5">{selectedAnalysts.map((analyst) => <span key={analyst.id} className="inline-flex items-center gap-1 rounded-full border bg-background px-2 py-1 text-[11px]">{analyst.nama}<button type="button" className="font-semibold text-muted-foreground hover:text-foreground" aria-label={`Hapus ${analyst.nama}`} onClick={() => setLines((current) => current.map((item, row) => row === index ? { ...item, analis_ids: item.analis_ids.filter((id) => id !== String(analyst.id)) } : item))}>×</button></span>)}</div> : <span className="text-[11px] font-normal text-muted-foreground">Pilih satu atau beberapa analis yang direncanakan mengerjakan rincian ini.</span>}
+                </div>}
                 <div className={`grid gap-3 ${hasPriceRange ? "sm:grid-cols-2" : "sm:grid-cols-1"}`}>
                   <label className="grid gap-1 text-xs">Jumlah *<Input className="w-full min-w-0" type="number" min="1" step="1" value={line.jumlah} onChange={(event) => setLines((current) => current.map((item, row) => row === index ? { ...item, jumlah: event.target.value } : item))} />{selectedTariff?.satuan && <span className="text-[11px] font-normal text-muted-foreground">Satuan: {selectedTariff.satuan}</span>}</label>
                   {hasPriceRange && <label className="grid gap-1 text-xs">Tarif disepakati *<MoneyInput className="w-full min-w-0" value={line.tarif_disepakati} onValueChange={(value) => setLines((current) => current.map((item, row) => row === index ? { ...item, tarif_disepakati: value } : item))} placeholder={`${priceMin}–${priceMax}`} /><span className="text-[11px] font-normal text-muted-foreground">Rentang master: {formatRupiah(priceMin)}–{formatRupiah(priceMax)}</span></label>}
@@ -284,11 +365,11 @@ export function RetailCommercialWorkflow({ job, role, onChanged }: { job: Row; r
               <label className="grid min-w-0 gap-1 text-xs">Catatan layanan<textarea className="min-h-16 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm font-normal" value={line.catatan} onChange={(event) => setLines((current) => current.map((item, row) => row === index ? { ...item, catatan: event.target.value } : item))} placeholder="Catatan khusus untuk rincian layanan (opsional)" /></label>
             </article>})}</div>
           <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3"><Button type="button" variant="outline" size="sm" onClick={() => setLines((current) => [...current, blankLine()])}><Plus size={14} /> Tambah rincian</Button><div className="text-right text-sm"><p className="text-muted-foreground">Total sebelum pajak</p><p className="text-lg font-semibold">{formatRupiah(quoteTotal)}</p></div></div>
-          <div className="flex justify-end"><Button disabled={busy || tariffsQuery.isLoading || quoteTotal <= 0 || quoteTotal >= 50_000_000} onClick={submitQuote}>{busy ? <LoaderCircle className="animate-spin" size={16} /> : <Send size={15} />} Kirim ke Ketua Kelompok</Button></div>
+          <div className="flex justify-end"><Button disabled={busy || tariffsQuery.isLoading || quoteTotal <= 0 || quoteTotal >= 50_000_000 || !samplePlanReady} onClick={submitQuote}>{busy ? <LoaderCircle className="animate-spin" size={16} /> : <Send size={15} />} Kirim ke Ketua Kelompok</Button></div>
         </>}
       </section>}
 
-      {canKetua && techStatus === "MENUNGGU_KETUA_KELOMPOK" && <section className="space-y-3 rounded-xl border border-amber-200 bg-amber-50/30 p-4">
+      {mode === "detail" && canKetua && techStatus === "MENUNGGU_KETUA_KELOMPOK" && <section className="space-y-3 rounded-xl border border-amber-200 bg-amber-50/30 p-4">
         <div><h3 className="font-semibold">Tinjau KJL dan tetapkan kesepakatan</h3><p className="mt-1 text-sm text-muted-foreground">Ketua Kelompok menetapkan nama pekerjaan dan diskon final. Nilai setelah diskon menjadi dasar kontrak dan uang muka.</p></div>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="grid gap-1.5 text-sm">Nama pekerjaan *<Input value={workName} onChange={(event) => setWorkName(event.target.value)} maxLength={200} placeholder="Nama pekerjaan pada KJL/kontrak" /></label>
@@ -298,7 +379,7 @@ export function RetailCommercialWorkflow({ job, role, onChanged }: { job: Row; r
         <div className="flex flex-wrap justify-end gap-2"><Button variant="outline" disabled={busy} onClick={() => void decide("PERLU_PERBAIKAN")}><RotateCcw size={15} /> Minta perbaikan</Button><Button variant="outline" disabled={busy} onClick={() => void decide("DITOLAK")}>Tolak</Button><Button variant="outline" disabled={busy} onClick={() => void decide("SUBKONTRAK")}>Tandai subkontrak</Button><Button disabled={busy || !workName.trim() || discountValue >= quoteBeforeDiscount} onClick={() => void decide("DISETUJUI")}><Check size={15} /> Setujui KJL</Button></div>
       </section>}
 
-      {Array.isArray(job.validasi_teknis) && job.validasi_teknis.length > 0 && <section className="space-y-3 rounded-xl border p-4">
+      {mode === "detail" && Array.isArray(job.validasi_teknis) && job.validasi_teknis.length > 0 && <section className="space-y-3 rounded-xl border p-4">
         <div><h3 className="font-semibold">Riwayat validasi teknis</h3><p className="mt-1 text-sm text-muted-foreground">Catatan keputusan Ketua Kelompok tersimpan sebagai histori order.</p></div>
         <ol className="space-y-2">
           {job.validasi_teknis.map((review: Row) => <li key={review.id} className="flex flex-wrap items-start justify-between gap-2 rounded-lg bg-muted/30 p-3 text-sm">
@@ -308,12 +389,12 @@ export function RetailCommercialWorkflow({ job, role, onChanged }: { job: Row; r
         </ol>
       </section>}
 
-      {canPilt && ["DISETUJUI", "SUBKONTRAK"].includes(techStatus) && <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-200 bg-indigo-50/30 p-4">
+      {mode === "detail" && canPilt && ["DISETUJUI", "SUBKONTRAK"].includes(techStatus) && <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-200 bg-indigo-50/30 p-4">
         <div><h3 className="font-semibold">Kontrak Retail · PILT Customer Service</h3><p className="mt-1 text-sm text-muted-foreground">{contractSaved ? "Kontrak sudah tercatat. Kasir PILT dapat melanjutkan pencatatan uang muka." : "Buat kontrak dari KJL yang disetujui. Karena nilainya di bawah Rp50 juta, uang muka wajib lunas sebelum pekerjaan teknis dimulai; tidak ada pilihan termin."}</p></div>
         <Link href={job.kontrak?.id ? `/dashboard/kontrak/${job.kontrak.id}` : "/dashboard/kontrak?sumber=RETAIL"}><Button variant={contractSaved ? "outline" : "default"}>{contractSaved ? "Buka detail kontrak" : "Buat kontrak Retail"}</Button></Link>
       </section>}
 
-      {canKasir && ["DISETUJUI", "SUBKONTRAK"].includes(techStatus) && contractSaved && paymentStatus !== "LUNAS" && !["REFUND_DIAJUKAN", "REFUND_SELESAI"].includes(paymentStatus) && <section className="space-y-4 rounded-xl border border-emerald-200 bg-emerald-50/30 p-4">
+      {mode === "detail" && canKasir && ["DISETUJUI", "SUBKONTRAK"].includes(techStatus) && contractSaved && paymentStatus !== "LUNAS" && !["REFUND_DIAJUKAN", "REFUND_SELESAI"].includes(paymentStatus) && <section className="space-y-4 rounded-xl border border-emerald-200 bg-emerald-50/30 p-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="max-w-2xl"><h3 className="font-semibold">Pembayaran di muka perlu dicatat</h3><p className="mt-1 text-sm text-muted-foreground">Catat penerimaan, bukti transfer/EDC, dan riwayat kuitansi melalui halaman antrean Kasir PILT. Pembayaran boleh bertahap, tetapi bruto harus lunas sebelum pekerjaan teknis dimulai.</p></div>
           <Link href={`/dashboard/retail/pembayaran?job=${encodeURIComponent(String(job.nomor_job ?? ""))}`}>
@@ -322,9 +403,9 @@ export function RetailCommercialWorkflow({ job, role, onChanged }: { job: Row; r
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-background px-3 py-2 text-sm"><span>Sudah diterima <strong>{formatRupiah(receivedGross)}</strong> dari <strong>{formatRupiah(requiredGross)}</strong></span><strong>Sisa {formatRupiah(outstandingGross)}</strong></div>
       </section>}
-      {canKasir && ["DISETUJUI", "SUBKONTRAK"].includes(techStatus) && !contractSaved && paymentStatus !== "LUNAS" && <Alert><AlertDescription>Menunggu PILT Customer Service membuat kontrak di menu Kontrak. Kasir PILT baru dapat mencatat pembayaran dimuka setelah kontrak tercatat.</AlertDescription></Alert>}
+      {mode === "detail" && canKasir && ["DISETUJUI", "SUBKONTRAK"].includes(techStatus) && !contractSaved && paymentStatus !== "LUNAS" && <Alert><AlertDescription>Menunggu PILT Customer Service membuat kontrak di menu Kontrak. Kasir PILT baru dapat mencatat pembayaran dimuka setelah kontrak tercatat.</AlertDescription></Alert>}
 
-      {payments.length > 0 && <section className="space-y-3 rounded-xl border p-4">
+      {mode === "detail" && payments.length > 0 && <section className="space-y-3 rounded-xl border p-4">
         <div><h3 className="font-semibold">Riwayat uang muka</h3><p className="mt-1 text-sm text-muted-foreground">Nomor kwitansi dibuat otomatis. Nilai masuk kas dicatat sekali saat diterima.</p></div>
         <div className="divide-y rounded-lg border">{payments.map((payment) => <div key={payment.id} className="space-y-2 p-3">
           <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="font-medium">{payment.nomor_kwitansi} · {payment.metode === "EDC" ? "EDC" : "Transfer bank"}</p><p className="mt-1 text-xs text-muted-foreground">{new Date(String(payment.tanggal)).toLocaleDateString("id-ID")} · dicatat {payment.pencatat?.nama ?? "—"}{payment.referensi ? ` · ${payment.referensi}` : ""}</p></div><div className="text-right"><p className="font-semibold">{formatRupiah(payment.nominal_bruto)}</p><p className="text-xs text-muted-foreground">Jasa {formatRupiah(payment.nominal_netto)} · PPN {formatRupiah(payment.ppn)}</p></div><StatusBadge status={payment.status === "TERCATAT" ? "ok" : payment.status === "REFUND_DIAJUKAN" ? "warn" : "neutral"}>{roleStatus(payment.status)}</StatusBadge></div>
@@ -334,7 +415,7 @@ export function RetailCommercialWorkflow({ job, role, onChanged }: { job: Row; r
         </div>)}</div>
       </section>}
 
-      {paymentStatus === "LUNAS" && <Alert><AlertDescription>Uang muka telah lunas. PJU dapat memulai pekerjaan teknis. Setelah {jobOutputLabel(inferJobOutput(job.kategori_job, job.ada_sampel) ?? job.jenis_bukti_hasil)} final, Billing menerbitkan invoice yang direkonsiliasi dengan penerimaan ini.</AlertDescription></Alert>}
+      {mode === "detail" && paymentStatus === "LUNAS" && <Alert><AlertDescription>Uang muka telah lunas. PJU dapat memulai pekerjaan teknis. Setelah {jobOutputLabel(inferJobOutput(job.kategori_job, job.ada_sampel) ?? job.jenis_bukti_hasil)} final, Billing menerbitkan invoice yang direkonsiliasi dengan penerimaan ini.</AlertDescription></Alert>}
       {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
     </div>
   </section>
