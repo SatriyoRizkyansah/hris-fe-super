@@ -2,6 +2,8 @@
 
 import { useDeferredValue, useMemo, useState } from "react";
 import {
+  ChevronDown,
+  ChevronRight,
   ClipboardList,
   FlaskConical,
   FolderTree,
@@ -119,18 +121,34 @@ function countTariffs(group: CatalogGroup): number {
 
 function CatalogGroupRow({
   group,
+  depth,
+  expanded,
   selectedPath,
+  onToggle,
   onSelect,
 }: {
   group: CatalogGroup;
+  depth: number;
+  expanded: Set<string>;
   selectedPath: string;
+  onToggle: (path: string) => void;
   onSelect: (path: string) => void;
 }) {
   const active = selectedPath === group.path;
-  return <button type="button" onClick={() => onSelect(group.path)} className={`flex min-w-0 w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2.5 text-left transition ${active ? "bg-slate-900 text-white" : "text-slate-700 hover:bg-sky-50"}`}>
-    <span className="flex min-w-0 items-center gap-2"><FolderTree size={14} className={`shrink-0 ${active ? "text-sky-200" : "text-sky-700"}`} /><span className="truncate text-sm font-medium" title={group.name}>{group.name}</span></span>
-    <span className={`min-w-7 shrink-0 rounded-full px-2 py-0.5 text-center text-[10px] tabular-nums ${active ? "bg-white/15 text-white" : "bg-slate-100 text-slate-600"}`}>{countTariffs(group).toLocaleString("id-ID")}</span>
-  </button>;
+  const isOpen = expanded.has(group.path);
+  const hasChildren = group.children.length > 0;
+  return <div>
+    <div className="flex min-w-0 items-center gap-1" style={{ paddingLeft: `${depth * 13}px` }}>
+      {hasChildren ? <button type="button" onClick={() => onToggle(group.path)} aria-label={isOpen ? `Tutup ${group.name}` : `Buka ${group.name}`} className="grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted">{isOpen ? <ChevronDown size={15} /> : <ChevronRight size={15} />}</button> : <span className="w-7 shrink-0" />}
+      <button type="button" onClick={() => { onSelect(group.path); if (hasChildren && !isOpen) onToggle(group.path); }} className={`flex min-w-0 flex-1 items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left transition ${active ? "bg-slate-900 font-medium text-white" : depth === 0 ? "bg-sky-50/70 text-slate-800 hover:bg-sky-100" : "text-slate-700 hover:bg-sky-50"}`}>
+        <span className="flex min-w-0 items-center gap-2"><FolderTree size={14} className={`shrink-0 ${active ? "text-sky-200" : "text-sky-700"}`} /><span className="truncate text-sm font-medium" title={group.name}>{group.name}</span></span>
+        <span className={`min-w-7 shrink-0 rounded-full px-2 py-0.5 text-center text-[10px] tabular-nums ${active ? "bg-white/15 text-white" : "bg-slate-100 text-slate-600"}`}>{countTariffs(group).toLocaleString("id-ID")}</span>
+      </button>
+    </div>
+    {isOpen && hasChildren && <div className="mt-1 space-y-1 border-l border-slate-200 pb-1" style={{ marginLeft: `${depth * 13 + 14}px` }}>
+      {group.children.map((child) => <CatalogGroupRow key={child.path} group={child} depth={depth + 1} expanded={expanded} selectedPath={selectedPath} onToggle={onToggle} onSelect={onSelect} />)}
+    </div>}
+  </div>;
 }
 
 export default function RetailKjlCommercialPage() {
@@ -143,6 +161,7 @@ export default function RetailKjlCommercialPage() {
   const [selected, setSelected] = useState<Row | null>(null);
   const [catalogSearch, setCatalogSearch] = useState("");
   const [selectedGroupPath, setSelectedGroupPath] = useState("");
+  const [expandedCatalogGroups, setExpandedCatalogGroups] = useState<Set<string>>(new Set());
   const [browseAllCatalog, setBrowseAllCatalog] = useState(false);
   const [catalogPage, setCatalogPage] = useState(1);
   const [lines, setLines] = useState<ServiceLine[]>([]);
@@ -231,6 +250,15 @@ export default function RetailKjlCommercialPage() {
     const range = tariffRange(tariff);
     setLines((current) => [...current, { tarif_retail_id: id, jumlah: "1", tarif_disepakati: range.ranged ? String(range.minimum) : "", catatan: "" }]);
     setError("");
+  }
+
+  function toggleCatalogGroup(path: string) {
+    setExpandedCatalogGroups((current) => {
+      const next = new Set(current);
+      if (next.has(path)) next.delete(path);
+      else next.add(path);
+      return next;
+    });
   }
 
   function updateLine(tariffId: string, patch: Partial<ServiceLine>) {
@@ -379,7 +407,7 @@ export default function RetailKjlCommercialPage() {
               <div className="mb-2 flex items-center justify-between gap-2 px-1"><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Kelompok layanan</p><span className="text-xs text-muted-foreground">{searchedTariffs.length.toLocaleString("id-ID")} {deferredCatalogSearch ? "hasil" : "tarif aktif"}</span></div>
               <div className="max-h-[42dvh] space-y-1 overflow-y-auto pr-1">
                 <button type="button" onClick={() => { setSelectedGroupPath(""); setBrowseAllCatalog(true); setCatalogPage(1); }} className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-sm transition ${browseAllCatalog && !selectedGroupPath ? "bg-slate-900 font-medium text-white" : "hover:bg-slate-100"}`}><span className="flex items-center gap-2"><FolderTree size={14} /> Semua layanan</span><span className={`rounded-full px-2 py-0.5 text-[10px] ${browseAllCatalog && !selectedGroupPath ? "bg-white/15" : "bg-slate-100 text-slate-600"}`}>{searchedTariffs.length.toLocaleString("id-ID")}</span></button>
-                {visibleCatalog.map((group) => <CatalogGroupRow key={group.path} group={group} selectedPath={selectedGroupPath} onSelect={(path) => { setSelectedGroupPath(path); setBrowseAllCatalog(false); setCatalogPage(1); }} />)}
+                {visibleCatalog.map((group) => <CatalogGroupRow key={group.path} group={group} depth={0} expanded={expandedCatalogGroups} selectedPath={selectedGroupPath} onToggle={toggleCatalogGroup} onSelect={(path) => { setSelectedGroupPath(path); setBrowseAllCatalog(false); setCatalogPage(1); }} />)}
                 {deferredCatalogSearch && visibleCatalog.length === 0 && <p className="px-2 py-4 text-xs text-muted-foreground">Tidak ada kelompok layanan yang cocok.</p>}
               </div>
             </aside>

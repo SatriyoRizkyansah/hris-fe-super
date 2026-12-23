@@ -103,8 +103,8 @@ function pbjRemainingAmount(pbj: Row): bigint {
   const referenceValue = BigInt(String(pbj.nilai_spk ?? pbj.nilai_estimasi ?? 0));
   const alreadyRequested = (Array.isArray(pbj.pencairan_list) ? pbj.pencairan_list : [])
     .filter((item: Row) => !excludedPbjPayoutStatuses.has(String(item.status)))
-    .reduce((total: bigint, item: Row) => total + BigInt(String(item.jumlah ?? 0)), 0n);
-  return referenceValue > alreadyRequested ? referenceValue - alreadyRequested : 0n;
+    .reduce((total: bigint, item: Row) => total + BigInt(String(item.jumlah ?? 0)), BigInt(0));
+  return referenceValue > alreadyRequested ? referenceValue - alreadyRequested : BigInt(0);
 }
 const statusTone = (status?: string): "ok" | "warn" | "danger" | "neutral" => {
   if (["DIBAYAR", "DISETUJUI_KARWAS", "DISETUJUI_KEUANGAN", "DISETUJUI_KASUBAG", "DISETUJUI_KABAG"].includes(status ?? "")) return "ok";
@@ -973,7 +973,7 @@ export default function PengajuanBelanjaPageClient() {
       return;
     }
     if (selectedPbj && selectedPbjRemaining !== null) {
-      if (selectedPbjRemaining <= 0n) {
+      if (selectedPbjRemaining <= BigInt(0)) {
         setError(`Nilai PBJ ${selectedPbj.nomor_internal} sudah habis diajukan. Pilih PBJ lain atau tanpa referensi PBJ bila sesuai.`);
         return;
       }
@@ -1459,7 +1459,7 @@ export default function PengajuanBelanjaPageClient() {
             <Button variant="outline" onClick={() => { setOpen(false); setPanjarOnly(false); setLockedPbjContext(false); setNoPbjExceptionRequested(false); }}>
               Batal
             </Button>
-            <Button disabled={createMutation.isPending || Boolean(selectedPbjRemaining !== null && selectedPbjRemaining <= 0n) || selectedPbjAmountExceeded} onClick={submit}>
+            <Button disabled={createMutation.isPending || Boolean(selectedPbjRemaining !== null && selectedPbjRemaining <= BigInt(0)) || selectedPbjAmountExceeded} onClick={submit}>
               {createMutation.isPending && <LoaderCircle className="animate-spin" size={16} />} Kirim Pengajuan
             </Button>
           </>
@@ -1553,7 +1553,7 @@ export default function PengajuanBelanjaPageClient() {
             <div className="grid min-w-0 gap-3 sm:grid-cols-2">
               <label className="grid min-w-0 gap-1 text-sm sm:col-span-2">Nama kegiatan *<Input maxLength={200} value={form.nama_kegiatan} onChange={(event) => field("nama_kegiatan", event.target.value)} placeholder="Ringkasan tujuan pencairan" /></label>
               <label className="grid min-w-0 gap-1 text-sm">Tanggal *<Input type="date" value={form.tanggal} onChange={(event) => field("tanggal", event.target.value)} /></label>
-              <label className="grid min-w-0 gap-1 text-sm">Jumlah *<MoneyInput aria-invalid={selectedPbjAmountExceeded || selectedPbjRemaining === 0n} value={form.jumlah} onValueChange={(value) => field("jumlah", value)} />{selectedPbj ? <span className={`text-xs ${selectedPbjAmountExceeded || selectedPbjRemaining === 0n ? "text-destructive" : "text-muted-foreground"}`}>{selectedPbjRemaining === 0n ? "Sisa nilai PBJ sudah habis diajukan." : selectedPbjAmountExceeded ? `Jumlah melebihi sisa nilai PBJ ${formatRupiah(selectedPbjRemaining)}.` : `Terisi otomatis dari sisa nilai PBJ ${formatRupiah(selectedPbjRemaining)}. Bisa dikurangi untuk pencairan bertahap.`}</span> : null}</label>
+              <label className="grid min-w-0 gap-1 text-sm">Jumlah *<MoneyInput aria-invalid={selectedPbjAmountExceeded || selectedPbjRemaining === BigInt(0)} value={form.jumlah} onValueChange={(value) => field("jumlah", value)} />{selectedPbj ? <span className={`text-xs ${selectedPbjAmountExceeded || selectedPbjRemaining === BigInt(0) ? "text-destructive" : "text-muted-foreground"}`}>{selectedPbjRemaining === BigInt(0) ? "Sisa nilai PBJ sudah habis diajukan." : selectedPbjAmountExceeded ? `Jumlah melebihi sisa nilai PBJ ${formatRupiah(selectedPbjRemaining)}.` : `Terisi otomatis dari sisa nilai PBJ ${formatRupiah(selectedPbjRemaining)}. Bisa dikurangi untuk pencairan bertahap.`}</span> : null}</label>
               {form.jenis === "BELANJA_LANGSUNG" && <label className="grid min-w-0 gap-1 text-sm sm:col-span-2">Nomor kuitansi <Input maxLength={100} value={form.no_kuitansi} onChange={(event) => field("no_kuitansi", event.target.value)} placeholder="Isi bila kuitansi sudah tersedia" /></label>}
               <label className="grid min-w-0 gap-1 text-sm sm:col-span-2">Keterangan{form.permintaan_pbj_id === NO_PBJ_REFERENCE ? " *" : ""}<textarea className="min-h-20 rounded-md border border-input bg-background px-3 py-2 text-sm" maxLength={500} value={form.keterangan} onChange={(event) => field("keterangan", event.target.value)} placeholder={form.permintaan_pbj_id === NO_PBJ_REFERENCE ? "Jelaskan alasan pengeluaran tidak melalui PBJ" : "Catatan pendukung (opsional)"} />{form.permintaan_pbj_id === NO_PBJ_REFERENCE && <span className="text-xs text-muted-foreground">Alasan tanpa PBJ akan ikut tersimpan di catatan SLIP.</span>}</label>
             </div>

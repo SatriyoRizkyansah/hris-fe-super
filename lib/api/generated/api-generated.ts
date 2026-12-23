@@ -995,7 +995,7 @@ export interface CreateRoDto {
     | "TENAGA_AHLI"
     | "SPECIAL_CASE";
   /** Jawaban penggunaan sampel bila kategori Job meminta informasi ini */
-  ada_sampel?: object | null;
+  ada_sampel?: boolean | null;
   jenis_bukti_hasil?:
     | "LHU"
     | "LHS"

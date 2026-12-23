@@ -8,9 +8,9 @@ import PengujianWorkPage from "../PengujianWorkPage";
 type DistributionStage = "serah-lab" | "lab-perconto" | "analis" | "laboratorium";
 
 const stages: { id: DistributionStage; label: string; roleLabel: string; description: string; roles: string[]; icon: typeof PackageCheck }[] = [
-  { id: "serah-lab", label: "Kirim perconto", roleLabel: "PJU Admin / Ketua Kelompok", description: "Pilih perconto dari rencana Job, lalu catat jumlah fisik yang dikirim.", roles: ["superadmin", "pju_admin", "ketua_kelompok"], icon: Truck },
-  { id: "lab-perconto", label: "Terima & bagikan", roleLabel: "Laboratorium", description: "Cocokkan jumlah yang datang, lalu alokasikan perconto ke Analis yang ditugaskan.", roles: ["superadmin", "laboratorium"], icon: PackageCheck },
-  { id: "analis", label: "Kerjakan analisis", roleLabel: "Analis", description: "Konfirmasi perconto, mulai analisis, lalu kirim hasil ke Laboratorium.", roles: ["superadmin", "analis"], icon: Beaker },
+  { id: "serah-lab", label: "Serah perconto Proyek", roleLabel: "PJU Admin / Ketua Kelompok", description: "Khusus Proyek reguler: catat penyerahan sampel fisik sesuai rencana Job.", roles: ["superadmin", "pju_admin", "ketua_kelompok"], icon: Truck },
+  { id: "lab-perconto", label: "Persiapan Laboratorium", roleLabel: "Laboratorium", description: "Retail tampil di sini sebelum Lab meneruskan Job ke Analis. Proyek reguler: terima dan distribusikan perconto.", roles: ["superadmin", "laboratorium"], icon: PackageCheck },
+  { id: "analis", label: "Hasil Analis", roleLabel: "Analis", description: "Job Retail pindah ke sini setelah Lab mengirimkannya. Analis menerima tugas dan mengunggah hasil ke Laboratorium.", roles: ["superadmin", "analis"], icon: Beaker },
   { id: "laboratorium", label: "Periksa hasil", roleLabel: "Laboratorium", description: "Setujui hasil Analis atau kembalikan dengan catatan perbaikan.", roles: ["superadmin", "laboratorium"], icon: FlaskConical },
 ];
 
@@ -35,7 +35,7 @@ export default function PengujianDistributionPage({ requestedStage }: { requeste
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.15em] text-sky-800">Pelaksanaan Pengujian</p>
             <h1 className="mt-1 text-xl font-semibold tracking-tight">Alur Pelaksanaan Job</h1>
-            <p className="mt-1 max-w-4xl text-sm leading-6 text-muted-foreground">Pilih tahap yang menjadi tugas Anda. Setiap tahap menampilkan Job yang perlu ditangani dan satu tindakan utama berikutnya; status Job mengikuti catatan penerimaan, distribusi, dan hasil.</p>
+            <p className="mt-1 max-w-4xl text-sm leading-6 text-muted-foreground">Job tampil hanya pada antrean checkpoint yang sedang menunggu tindakan. Setelah checkpoint disimpan, Job berpindah ke antrean berikutnya.</p>
           </div>
         </div>
 
@@ -57,13 +57,16 @@ export default function PengujianDistributionPage({ requestedStage }: { requeste
         </ol>
       </header>
 
+      <p className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm leading-6 text-sky-950">Untuk Job Retail: status <strong>Menunggu persiapan Laboratorium</strong> ada di tab Persiapan Laboratorium. Setelah Lab mengirimnya, status <strong>Menunggu diterima / Ditugaskan</strong> pindah ke tab Hasil Analis, sehingga tidak tampil lagi di Persiapan Laboratorium.</p>
+      {activeStage === "serah-lab" && <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-950">Pengiriman Job Retail dilakukan langsung di <Link className="font-semibold underline underline-offset-2" href="/dashboard/pengujian/pembagian">Penugasan Job & Kirim ke Lab</Link>. Tahap ini hanya menangani serah-terima perconto untuk Proyek reguler.</p>}
+
       <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Tahap awal bersama, jalur hasil menyesuaikan Job</p>
           <p className="mt-1 text-sm leading-6 text-slate-700">Semua keluaran mulai dari Job/order. Pada persiapan teknis, Pemtek menetapkan layanan dan kebutuhan objek kerja, lalu metode serta pelaksana bila berlaku. Setelah perconto atau alat diterima, proses bercabang sesuai jenis keluaran:</p>
         </div>
         <div className="grid gap-2 md:grid-cols-3">
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3"><p className="text-sm font-semibold text-emerald-950">LHU · pengujian sampel</p><p className="mt-1 text-xs leading-5 text-slate-700">PJU/Ketua serahkan perconto → Laboratorium terima dan bagi → Analis kerja → Laboratorium periksa → LHU.</p></div>
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3"><p className="text-sm font-semibold text-emerald-950">LHU · pengujian sampel</p><p className="mt-1 text-xs leading-5 text-slate-700">Retail: Job dikirim ke Lab → Lab mencatat blending dan mengirim ke Analis → Lab memeriksa hasil → Ketua memverifikasi → LHU. Proyek reguler: Lab menerima dan membagi perconto sebelum Analis bekerja.</p></div>
           <div className="rounded-xl border border-sky-200 bg-sky-50/50 p-3"><p className="text-sm font-semibold text-sky-950">Sertifikat kalibrasi</p><p className="mt-1 text-xs leading-5 text-slate-700">Catat alat diterima → sertifikat diunggah dari luar aplikasi → Koordinator verifikasi. Tidak melewati antrean Analis.</p></div>
           <div className="rounded-xl border border-violet-200 bg-violet-50/50 p-3"><p className="text-sm font-semibold text-violet-950">LHS / dokumen hasil</p><p className="mt-1 text-xs leading-5 text-slate-700">Laboratorium susun atau unggah dokumen → dokumen diajukan ke tahap verifikasi yang berlaku.</p></div>
         </div>

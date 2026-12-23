@@ -5,7 +5,7 @@ export default function Page({
   searchParams,
 }: {
   params: { source: string; id: string };
-  searchParams?: { stage?: string; kembali?: string; tugas?: string };
+  searchParams?: { stage?: string; kembali?: string; tugas?: string; alokasi?: string };
 }) {
   const stages = ["sampel", "pembagian", "serah-lab", "lab-perconto", "analis", "laboratorium", "laporan", "verifikasi"] as const;
   const requestedReturnTo = searchParams?.kembali;
@@ -33,6 +33,7 @@ export default function Page({
       detailStage={detailStage}
       returnTo={returnTo}
       taskId={searchParams?.tugas}
+      allocationId={searchParams?.alokasi}
     />
   );
 }

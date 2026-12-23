@@ -94,8 +94,8 @@ const sections: SidebarSection[] = [
       {
         title: "Pelaksanaan Pengujian",
         items: [
-          { href: "/dashboard/pengujian/pembagian", label: "Pembagian Pekerjaan Teknis", icon: ClipboardCheck, roles: ["superadmin", "pju_admin", "laboratorium"] },
-          { href: "/dashboard/pengujian/distribusi", label: "Distribusi Perconto & Analisis", icon: PackageCheck, roles: ["superadmin", "pju_admin", "ketua_kelompok", "laboratorium", "analis"] },
+          { href: "/dashboard/pengujian/pembagian", label: "Penugasan Job & Kirim ke Lab", icon: ClipboardCheck, roles: ["superadmin", "pju_admin", "laboratorium", "ketua_kelompok"] },
+          { href: "/dashboard/pengujian/distribusi", label: "Persiapan Lab & Analisis", icon: PackageCheck, roles: ["superadmin", "pju_admin", "ketua_kelompok", "laboratorium", "analis"] },
         ],
       },
       {
@@ -220,7 +220,7 @@ const allowedPath: Record<string, string[]> = {
   "/dashboard/kontrak/proyek": ["superadmin", "pilt_cs", "pilt_manager_operasional", "koordinator", "subkoor", "keu_penguji", "keu_billing", "ro_verifikator_teknis", "kepala_bagian_umum", "pimpinan"],
   "/dashboard/pengujian": ["superadmin", "pilt_cs", "pilt_manager_operasional", "pilt_penerimaan_sampel", "pju_admin", "laboratorium", "analis", "ketua_kelompok", "koordinator", "pimpinan"],
   "/dashboard/pengujian/sampel": ["superadmin", "pilt_cs", "pilt_manager_operasional", "pilt_penerimaan_sampel"],
-  "/dashboard/pengujian/pembagian": ["superadmin", "pju_admin", "laboratorium"],
+  "/dashboard/pengujian/pembagian": ["superadmin", "pju_admin", "laboratorium", "ketua_kelompok"],
   "/dashboard/pengujian/distribusi": ["superadmin", "pju_admin", "ketua_kelompok", "laboratorium", "analis"],
   "/dashboard/pengujian/serah-lab": ["superadmin", "pju_admin", "ketua_kelompok"],
   "/dashboard/pengujian/tugas-analis": ["superadmin", "analis"],

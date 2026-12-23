@@ -434,6 +434,7 @@ export default function PanjarPageClient() {
   const reviewRequest = (reviewContext.pengajuan ?? reviewing ?? {}) as Row;
   const reviewProject = (reviewContext.proyek ?? {}) as Row;
   const reviewRoBalance = (reviewContext.ro_balance ?? {}) as Row;
+  const reviewOpsBalance = (reviewContext.ops_balance ?? {}) as Row;
   const reviewCashFlow = (reviewContext.arus_kas ?? {}) as Row;
   const reviewChecks = (reviewContext.pemeriksaan ?? {}) as Row;
   const reviewProjectRos = Array.isArray(reviewProject.ro_list) ? (reviewProject.ro_list as Row[]) : [];
@@ -1102,6 +1103,7 @@ export default function PanjarPageClient() {
         reviewRequest={reviewRequest}
         reviewProject={reviewProject}
         reviewRoBalance={reviewRoBalance}
+        reviewOpsBalance={reviewOpsBalance}
         reviewCashFlow={reviewCashFlow}
         reviewChecks={reviewChecks}
         reviewProjectRos={reviewProjectRos}

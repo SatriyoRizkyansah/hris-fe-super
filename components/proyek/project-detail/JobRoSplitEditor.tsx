@@ -46,6 +46,9 @@ export function JobRoSplitEditor({
   costLabel = "Direct Cost",
   marginLabel = "Margin Job",
   showSummary = true,
+  showRoSection = true,
+  allowRemoveLastRo = false,
+  addRoLabel = "Tambah RO split",
   children,
   footer,
   headerAccessory,
@@ -85,6 +88,9 @@ export function JobRoSplitEditor({
   costLabel?: string;
   marginLabel?: string;
   showSummary?: boolean;
+  allowRemoveLastRo?: boolean;
+  addRoLabel?: string;
+  showRoSection?: boolean;
   children?: ReactNode;
   footer?: ReactNode;
   headerAccessory?: ReactNode;
@@ -114,15 +120,16 @@ export function JobRoSplitEditor({
 
     {children}
 
-    <section className="min-w-0 space-y-3 rounded-lg border bg-muted/10 p-3 sm:p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2"><div><h5 className="text-sm font-semibold">Rencana RO dan MAK</h5><p className="mt-0.5 text-xs text-muted-foreground">Satu Job dapat dipecah menjadi beberapa RO. Setiap RO memakai satu MAK.</p></div>{linesEditable && onAddLine ? <Button type="button" size="sm" variant="outline" onClick={onAddLine}><Plus size={14} /> Tambah RO split</Button> : null}</div>
+    {showRoSection && <section className="min-w-0 space-y-3 rounded-lg border bg-muted/10 p-3 sm:p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2"><div><h5 className="text-sm font-semibold">Rencana RO dan MAK</h5><p className="mt-0.5 text-xs text-muted-foreground">Satu Job dapat dipecah menjadi beberapa RO. Setiap RO memakai satu MAK.</p></div>{linesEditable && onAddLine ? <Button type="button" size="sm" variant="outline" onClick={onAddLine}><Plus size={14} /> {addRoLabel}</Button> : null}</div>
+      {linesEditable && !lines.length ? <p className="rounded-md border border-dashed bg-background px-3 py-3 text-sm text-muted-foreground">Belum ada RO. Tambahkan RO hanya jika pekerjaan ini sudah memerlukannya.</p> : null}
       {linesEditable ? lines.map((line, index) => <div key={line.key} className="grid min-w-0 gap-3 rounded-md border bg-background p-3 sm:grid-cols-[minmax(0,1fr)_minmax(10rem,0.65fr)_auto] sm:items-end">
         <label className="grid min-w-0 gap-1.5 text-sm font-medium"><span className={!line.mak_id ? "text-rose-800" : undefined}>MAK *</span>{loadingMaks ? <span className="flex h-10 items-center rounded-md border px-3 text-xs font-normal text-muted-foreground">Memuat daftar MAK...</span> : makError ? <span className="flex h-10 items-center justify-between gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 text-xs font-normal text-amber-900"><span>Daftar MAK belum dapat dimuat.</span>{onReloadMaks ? <Button type="button" size="sm" variant="outline" onClick={onReloadMaks}>Coba lagi</Button> : null}</span> : <FilterCombobox options={makOptions} value={line.mak_id} onValueChange={(value) => onLineChange?.(line.key, "mak_id", value)} label={makOptions.length ? "Pilih MAK" : "MAK belum tersedia"} invalid={!line.mak_id} disabled={!makOptions.length} />}</label>
         <label className="grid min-w-0 gap-1.5 text-sm font-medium"><span className={Number(line.value) <= 0 ? "text-rose-800" : undefined}>{amountLabel} *</span><MoneyInput aria-label={amountLabel} aria-invalid={Number(line.value) <= 0} value={line.value} onValueChange={(value) => onLineChange?.(line.key, "value", value)} /></label>
-        {onRemoveLine ? <Button type="button" className="justify-self-end" size="icon" variant="ghost" aria-label={`Hapus RO ${index + 1}`} disabled={lines.length <= 1} onClick={() => onRemoveLine(line.key)}><Trash2 size={15} /></Button> : <span />}
+        {onRemoveLine ? <Button type="button" className="justify-self-end" size="icon" variant="ghost" aria-label={`Hapus RO ${index + 1}`} disabled={!allowRemoveLastRo && lines.length <= 1} onClick={() => onRemoveLine(line.key)}><Trash2 size={15} /></Button> : <span />}
       </div>) : lines.length ? <div className="divide-y rounded-lg border bg-background">{lines.map((line) => <div key={line.key} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm"><span>{makOptions.find((option) => option.value === line.mak_id)?.label ?? "MAK belum dipilih"}</span><strong className="tabular-nums">{formatRupiah(line.value)}</strong></div>)}</div> : <div className="rounded-md border border-dashed bg-background px-3 py-3 text-sm text-muted-foreground">DPM pemilik Job ini akan mengisi MAK dan pagu RO pada langkah berikutnya.</div>}
       {showSummary ? <div className="grid gap-2 rounded-md border bg-background p-3 sm:grid-cols-3"><div><p className="text-xs text-muted-foreground">Nilai alokasi Job</p><p className="mt-1 text-sm font-semibold tabular-nums">{formatRupiah(allocation)}</p></div><div><p className="text-xs text-muted-foreground">{costLabel}</p><p className="mt-1 text-sm font-semibold tabular-nums">{formatRupiah(directCost)}</p></div><div><p className="text-xs text-muted-foreground">{marginLabel}</p><p className={`mt-1 text-sm font-semibold tabular-nums ${margin < 0 ? "text-destructive" : "text-emerald-700"}`}>{formatRupiah(margin)}</p><p className="mt-0.5 text-xs text-muted-foreground">{marginPercent === null ? "Persentase tersedia setelah alokasi Job diisi" : `${marginPercent.toFixed(2)}% dari nilai alokasi Job`}</p></div></div> : null}
-    </section>
+    </section>}
 
     {footer}
   </article>;

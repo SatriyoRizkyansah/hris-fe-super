@@ -90,8 +90,9 @@ const normalizeUnitId = (value: unknown) =>
     .toLocaleLowerCase("en-US");
 const financeOf = (row: Row): Row => (row.balance && typeof row.balance === "object" ? (row.balance as Row) : {});
 const dateKey = (value: unknown) => String(value ?? "").slice(0, 10);
-export default function ProyekDetailClientPage({ id }: { id: string }) {
+export default function ProyekDetailClientPage({ id, returnTo }: { id: string; returnTo?: string }) {
   const queryClient = useQueryClient();
+  const safeReturnTo = returnTo?.startsWith("/dashboard/") ? returnTo : undefined;
   const [identity, setIdentity] = useState<ReturnType<typeof browserIdentity>>({ role: null, userId: "", unitKerjaId: "", token: "" });
   const [workflow, setWorkflow] = useState<Workflow>(null);
   const [approved, setApproved] = useState(true);
@@ -575,7 +576,7 @@ export default function ProyekDetailClientPage({ id }: { id: string }) {
   }
   if (detail.isLoading) return <div className="p-6 text-sm text-muted-foreground">Memuat detail Proyek &amp; RO...</div>;
   if (!project && retailDetail.isLoading) return <div className="p-6 text-sm text-muted-foreground">Memuat order Retail ke ruang Proyek &amp; RO...</div>;
-  if (!project && retailOrder) return <RetailProjectDetailWorkspace job={retailOrder} role={String(identity.role ?? "")} onChanged={() => retailDetail.refetch()} />;
+  if (!project && retailOrder) return <RetailProjectDetailWorkspace job={retailOrder} role={String(identity.role ?? "")} returnTo={safeReturnTo} onChanged={async () => { await retailDetail.refetch(); }} />;
   if (!project)
     return (
       <div className="space-y-4 p-6">
@@ -642,6 +643,10 @@ export default function ProyekDetailClientPage({ id }: { id: string }) {
 
   return (
     <section className="hris-page space-y-5">
+      {safeReturnTo && <section className="flex flex-col gap-3 rounded-xl border border-sky-200 bg-sky-50/60 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0"><p className="text-sm font-semibold text-sky-950">Workspace Job &amp; RO Proyek</p><p className="mt-1 text-sm leading-5 text-sky-900">Atur pembagian Job, DPM, dan RO proyek di halaman ini. Setelah selesai, kembali ke antrean Pengujian untuk melanjutkan tahap teknis.</p></div>
+        <Link href={safeReturnTo} className="inline-flex w-fit shrink-0 items-center gap-2 rounded-lg border border-sky-200 bg-white px-3 py-2 text-sm font-medium text-sky-950 hover:bg-sky-100"><ArrowLeft size={16} /> Kembali ke antrean Pengujian</Link>
+      </section>}
       <ProjectDetailHeader
         project={project}
         status={status}

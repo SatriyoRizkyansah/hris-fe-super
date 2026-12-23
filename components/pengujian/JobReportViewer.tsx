@@ -44,25 +44,30 @@ export function JobReportViewer({ source, jobId, reportId }: { source: string; j
   const job = jobQuery.data;
   const reports: Row[] = job?.riwayat_laporan ?? (job?.laporan_terakhir ? [job.laporan_terakhir] : []);
   const report = reports.find((item) => item.id === reportId);
-  const tasks: Row[] = job?.proses?.tugas ?? [];
+  const allocation = job?.retail_job_alokasi_list?.find((row: Row) => row.id === report?.retail_job_alokasi_id);
+  const tasks: Row[] = (job?.proses?.tugas ?? []).filter((task: Row) =>
+    sourceKey !== "RETAIL" || (task.retail_job_alokasi_id ?? null) === (report?.retail_job_alokasi_id ?? null));
   const reportResults: Row[] = report?.isi_laporan?.results ?? [];
-  const snapshotAttachments = reportResults.filter((result) => result.file?.path).map((result, index) => ({
+  const attachments: Row[] = report?.isi_laporan?.attachments
+    ?? reportResults.filter((row) => row.file?.path).map((row) => ({
+      ...row.file, task: row.file.task || row.penetapan, analyst: row.file.analyst || row.analis, result: row.hasil,
+    }));
+  const snapshotAttachments = attachments.map((file, index) => ({
     id: `${reportId}-attachment-${index}`,
-    name: result.file.name || String(result.file.path).split(/[\\/]/).pop() || "Lampiran hasil Analis",
-    path: result.file.path,
-    task: result.file.task || result.penetapan,
-    analyst: result.file.analyst || result.analis,
-    result: result.hasil,
+    name: file.name || String(file.path).split("/").at(-1) || "Lampiran hasil Analis",
+    path: file.path, task: file.task, analyst: file.analyst, result: file.result,
   }));
-  const analystAttachments = snapshotAttachments.length ? snapshotAttachments : tasks.filter((task) => task.file_hasil).map((task) => ({
-    id: task.id,
-    name: String(task.file_hasil).split(/[\\/]/).pop() || "Lampiran hasil Analis",
-    path: task.file_hasil,
-    task: task.nama_tugas,
-    analyst: task.analis?.nama,
-    result: task.hasil,
-  }));
-  const backHref = `/dashboard/pengujian/job/${source.toLowerCase()}/${jobId}?stage=verifikasi&kembali=%2Fdashboard%2Fpengujian%2Fverifikasi`;
+  const analystAttachments = snapshotAttachments.length ? snapshotAttachments : tasks.flatMap((task) => {
+    const files: Row[] = task.dokumen_hasil?.length
+      ? task.dokumen_hasil
+      : task.file_hasil ? [{ path: task.file_hasil, name: String(task.file_hasil).split("/").at(-1) }] : [];
+    return files.map((file, index) => ({
+      id: `${task.id}-${index}`, name: file.name || "Lampiran hasil Analis", path: file.path,
+      task: task.nama_tugas, analyst: task.analis?.nama, result: task.hasil,
+    }));
+  });
+  const backHref = `/dashboard/pengujian/job/${source.toLowerCase()}/${jobId}?stage=verifikasi&kembali=%2Fdashboard%2Fpengujian%2Fverifikasi${allocation?.id ? `&alokasi=${allocation.id}` : ""}`;
+
 
   if (jobQuery.isLoading) return <main className="mx-auto max-w-6xl p-6"><div className="rounded-2xl border bg-white p-8 text-sm text-muted-foreground">Memuat dokumen hasil…</div></main>;
   if (jobQuery.isError || !job) return <main className="mx-auto max-w-6xl space-y-4 p-6"><Link href={backHref} className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" />Kembali ke Job</Link><div className="rounded-2xl border border-rose-200 bg-rose-50 p-5 text-sm text-rose-900">{apiErrorMessage(jobQuery.error, "Detail Job tidak dapat dimuat.")}</div></main>;
@@ -81,7 +86,7 @@ export function JobReportViewer({ source, jobId, reportId }: { source: string; j
       <Link href={backHref} className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" />Kembali ke detail Job</Link>
       <section className="rounded-2xl border bg-white p-5 shadow-sm md:p-6">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-          <div className="min-w-0"><p className="text-xs font-semibold uppercase tracking-wide text-sky-800">{outputLabel}</p><h1 className="mt-1 text-xl font-semibold text-slate-950">{report.nomor_laporan}</h1><p className="mt-1 text-sm text-muted-foreground">{job.nomor_job} · {job.nama_job || "Job tanpa nama"}</p><p className="text-sm text-muted-foreground">{heading || job.parent_label || "Proyek / Order"} · {job.no_kontrak || job.referensi_kontrak || "Tanpa nomor kontrak"}</p></div>
+          <div className="min-w-0"><p className="text-xs font-semibold uppercase tracking-wide text-sky-800">{outputLabel}</p><h1 className="mt-1 text-xl font-semibold text-slate-950">{report.nomor_laporan}</h1><p className="mt-1 text-sm text-muted-foreground">{allocation?.nomor_job ?? job.nomor_job} · {allocation?.nama_job ?? job.nama_job ?? "Job tanpa nama"}</p><p className="text-sm text-muted-foreground">{heading || job.parent_label || "Proyek / Order"} · {job.no_kontrak || job.referensi_kontrak || "Tanpa nomor kontrak"}</p></div>
           <div className="flex flex-wrap items-center gap-2"><span className="rounded-full border border-sky-200 bg-sky-50 px-3 py-1 text-xs font-medium text-sky-900">{statusLabel(report.status)}</span>{report.file_path && !mismatch && <a href={pdfUrl} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center gap-2 rounded-lg bg-slate-900 px-4 text-sm font-medium text-white hover:bg-slate-800"><Download className="h-4 w-4" />Buka / unduh PDF</a>}<Button type="button" variant="outline" onClick={() => void jobQuery.refetch()} disabled={jobQuery.isFetching}><RefreshCw className={`mr-2 h-4 w-4 ${jobQuery.isFetching ? "animate-spin" : ""}`} />Muat ulang</Button></div>
         </div>
         <dl className="mt-5 grid gap-3 border-t pt-4 sm:grid-cols-2 lg:grid-cols-4"><div><dt className="text-xs text-muted-foreground">Pelanggan</dt><dd className="mt-1 text-sm font-medium">{job.nama_client || job.nama_pelanggan || "Belum dicatat"}</dd></div><div><dt className="text-xs text-muted-foreground">Tanggal laporan</dt><dd className="mt-1 text-sm font-medium">{dateLabel(report.tanggal_laporan)}</dd></div><div><dt className="text-xs text-muted-foreground">Disusun oleh</dt><dd className="mt-1 text-sm font-medium">{report.pengunggah?.nama || "Belum dicatat"}</dd></div>{isLhu && <div><dt className="text-xs text-muted-foreground">Koordinator tujuan</dt><dd className="mt-1 text-sm font-medium">{report.verifikator_koordinator?.nama || "Belum ditetapkan"}</dd></div>}</dl>

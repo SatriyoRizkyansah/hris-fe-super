@@ -479,12 +479,14 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
   ));
   function openCurrentRetailAction() {
     if (!currentRetailAction) return;
-    if ("href" in currentRetailAction) {
+    if ("href" in currentRetailAction && currentRetailAction.href) {
       window.location.assign(currentRetailAction.href);
       return;
     }
-    setActiveTab(currentRetailAction.tab);
-    window.setTimeout(() => document.getElementById(currentRetailAction.target)?.scrollIntoView({ behavior: "smooth", block: "center" }), 100);
+    if ("tab" in currentRetailAction && currentRetailAction.tab && currentRetailAction.target) {
+      setActiveTab(currentRetailAction.tab);
+      window.setTimeout(() => document.getElementById(currentRetailAction.target)?.scrollIntoView({ behavior: "smooth", block: "center" }), 100);
+    }
   }
 
   const technicalInfo = kjlTechnicalStatus(technicalStatus);

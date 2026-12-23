@@ -35,7 +35,7 @@ function field(label: string, value: unknown) {
   return <div className="min-w-0" key={label}><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 break-words text-sm font-medium">{value == null || value === "" ? "Belum dicatat" : String(value)}</p></div>;
 }
 
-export function RetailProjectDetailWorkspace({ job, role, onChanged }: { job: Row; role: string; onChanged: () => void | Promise<void> }) {
+export function RetailProjectDetailWorkspace({ job, role, returnTo, onChanged }: { job: Row; role: string; returnTo?: string; onChanged: () => void | Promise<void> }) {
   const contract = (job.kontrak ?? {}) as Row;
   const contractValue = Number(contract.nilai_kontrak_idr ?? job.nilai_layanan ?? 0);
   const roStatus = String(job.status_rencana_ro ?? "LEGACY");
@@ -58,12 +58,20 @@ export function RetailProjectDetailWorkspace({ job, role, onChanged }: { job: Ro
     DITOLAK: "Rencana RO ditolak",
   };
   const roTone = roStatus === "DISETUJUI" ? "ok" : roStatus.startsWith("MENUNGGU") || roStatus === "DRAFT" || roStatus === "BELUM_DIALOKASIKAN" ? "warn" : roStatus === "DITOLAK" ? "danger" : "neutral";
+  const planningPrerequisitesReady = job.status_validasi_teknis === "DISETUJUI" && Boolean(contract.id);
+  const fromSampleQueue = returnTo?.startsWith("/dashboard/pengujian/sampel") === true;
+  const fromAssignmentQueue = returnTo?.startsWith("/dashboard/pengujian/pembagian") === true;
 
   return <main className="hris-page space-y-5 pb-8">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <Link href="/dashboard/proyek" className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"><ArrowLeft size={16} /> Kembali ke Proyek &amp; RO</Link>
+      <Link href={returnTo ?? "/dashboard/proyek"} className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"><ArrowLeft size={16} /> {returnTo ? "Kembali ke antrean Pengujian" : "Kembali ke Proyek & RO"}</Link>
       <Button variant="outline" render={<Link href={`/dashboard/retail/${encodeURIComponent(String(job.id))}`} />}><FileText size={15} /> Buka proses KJL <ArrowUpRight size={14} /></Button>
     </div>
+
+    {returnTo && <section className="flex flex-col gap-2 rounded-xl border border-cyan-200 bg-cyan-50/60 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="min-w-0"><p className="text-sm font-semibold text-cyan-950">Workspace Job &amp; RO untuk Order Retail ini</p><p className="mt-1 text-sm leading-5 text-cyan-900">{fromSampleQueue && planningPrerequisitesReady ? "Perconto sudah diterima dan KJL siap dibagi. Atur pembagian analisis KJL ke Job dan rencana RO di halaman ini." : fromSampleQueue ? "Perconto sudah diterima. Pembagian Job & RO dapat dimulai setelah KJL disetujui Ketua Kelompok dan kontrak Retail dicatat. Gunakan tombol Buka proses KJL bila salah satu prasyarat belum selesai." : fromAssignmentQueue && planningPrerequisitesReady ? "Tinjau atau lengkapi pembagian KJL, DPM, dan RO. Setelah itu kembali ke antrean untuk mengirim Job ke Laboratorium." : fromAssignmentQueue ? "Pastikan KJL disetujui dan kontrak tercatat terlebih dahulu. Setelah itu, susun Job & RO di halaman ini lalu kembali untuk mengirim Job ke Laboratorium." : "Pembagian analisis KJL, Job, DPM, dan rencana RO dikelola dari workspace Order Retail ini."}</p></div>
+      <span className="inline-flex w-fit shrink-0 items-center gap-1 rounded-full border border-cyan-200 bg-white px-2.5 py-1 text-xs font-semibold text-cyan-900"><Check size={13} /> {roStatusLabel[roStatus] ?? roStatus.replaceAll("_", " ")}</span>
+    </section>}
 
     <header className="rounded-2xl border bg-gradient-to-r from-white via-white to-cyan-50 p-5 shadow-sm sm:p-7">
       <div className="flex flex-wrap items-start justify-between gap-4">
