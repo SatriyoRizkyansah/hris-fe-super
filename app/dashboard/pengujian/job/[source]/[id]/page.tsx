@@ -1,4 +1,5 @@
 import PengujianWorkPage from "../../../PengujianWorkPage";
+import { redirect } from "next/navigation";
 
 export default function Page({
   params,
@@ -15,8 +16,8 @@ export default function Page({
   const queueStages: Record<string, (typeof stages)[number]> = {
     "/dashboard/pengujian/sampel": "sampel",
     "/dashboard/pengujian/pembagian": "pembagian",
-    "/dashboard/pengujian/serah-lab": "serah-lab",
-    "/dashboard/pengujian/laboratorium/perconto": "lab-perconto",
+    "/dashboard/pengujian/serah-lab": "pembagian",
+    "/dashboard/pengujian/laboratorium/perconto": "pembagian",
     "/dashboard/pengujian/tugas-analis": "analis",
     "/dashboard/pengujian/laboratorium": "laboratorium",
     "/dashboard/pengujian/laboratorium/laporan": "laporan",
@@ -24,6 +25,12 @@ export default function Page({
   };
   const returnQueuePath = returnTo.split("?")[0];
   const requestedStage = stages.find((stage) => stage === searchParams?.stage);
+  if (requestedStage === "serah-lab" || requestedStage === "lab-perconto") {
+    const query = new URLSearchParams({ stage: "pembagian", kembali: "/dashboard/pengujian/pembagian" });
+    if (searchParams?.tugas) query.set("tugas", searchParams.tugas);
+    if (searchParams?.alokasi) query.set("alokasi", searchParams.alokasi);
+    redirect(`/dashboard/pengujian/job/${params.source}/${params.id}?${query.toString()}`);
+  }
   const detailStage = queueStages[returnQueuePath] ?? requestedStage;
   return (
     <PengujianWorkPage

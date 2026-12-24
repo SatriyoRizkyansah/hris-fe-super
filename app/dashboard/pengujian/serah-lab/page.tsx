@@ -1,5 +1,5 @@
-﻿import PengujianWorkPage from "../PengujianWorkPage";
+import { redirect } from "next/navigation";
 
 export default function SerahLabPage() {
-  return <PengujianWorkPage view="serah-lab" />;
+  redirect("/dashboard/pengujian/pembagian");
 }

@@ -5,11 +5,9 @@ import { CheckCircle2, Download, FileText, LoaderCircle, Upload, X } from "lucid
 import { Button } from "@/components/ui/Button";
 import { cn } from "cn";
 
-export type DocumentUploadFieldProps = {
+type DocumentUploadFieldBaseProps = {
   label: string;
   accept: string;
-  value: File | null;
-  onChange: (file: File | null) => void;
   onUpload?: () => void;
   currentFile?: string | null;
   apiBaseUrl?: string;
@@ -20,16 +18,33 @@ export type DocumentUploadFieldProps = {
   pendingLabel?: string;
 };
 
+export type DocumentUploadFieldProps = DocumentUploadFieldBaseProps & (
+  | { multiple?: false; value: File | null; onChange: (file: File | null) => void }
+  | { multiple: true; value: File[]; onChange: (files: File[]) => void }
+);
+
+function isAcceptedFile(file: File, accept: string) {
+  return accept.split(",").some((rule) => {
+    const normalized = rule.trim().toLowerCase();
+    return normalized.startsWith(".")
+      ? file.name.toLowerCase().endsWith(normalized)
+      : normalized.endsWith("/*")
+        ? file.type.toLowerCase().startsWith(normalized.slice(0, -1))
+        : file.type.toLowerCase() === normalized;
+  });
+}
+
 function documentUrl(path: string, apiBaseUrl?: string) {
   const normalizedPath = path.replace(/^\/+/, "").replace(/^api\//, "");
   const base = (apiBaseUrl ?? process.env.NEXT_PUBLIC_API_BASE_URL ?? "").replace(/\/$/, "");
   return `${base}/api/${normalizedPath.startsWith("uploaded/") ? normalizedPath : `uploaded/${normalizedPath.replace(/^uploads\//, "")}`}`;
 }
 
-export function DocumentUploadField({ label, accept, value, onChange, onUpload, currentFile, apiBaseUrl, pending = false, disabled = false, className, actionLabel = "Upload", pendingLabel = "Mengunggah..." }: DocumentUploadFieldProps) {
+export function DocumentUploadField({ label, accept, value, onChange, onUpload, currentFile, apiBaseUrl, pending = false, disabled = false, className, actionLabel = "Upload", pendingLabel = "Mengunggah...", multiple = false }: DocumentUploadFieldProps) {
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const [invalidFile, setInvalidFile] = useState(false);
+  const selectedFiles = multiple ? (value as File[]) : value ? [value as File] : [];
   const hasCurrentFile = Boolean(currentFile);
 
   return (
@@ -43,23 +58,29 @@ export function DocumentUploadField({ label, accept, value, onChange, onUpload, 
           ref={inputRef}
           id={inputId}
           type="file"
+          multiple={multiple}
           accept={accept}
           disabled={disabled || pending}
           className="sr-only"
           onChange={(event) => {
-            const file = event.target.files?.[0] ?? null;
-            setInvalidFile(Boolean(file && accept && !accept.split(",").some((extension) => file.name.toLowerCase().endsWith(extension.trim().toLowerCase()))));
-            onChange(file);
+            const files = Array.from(event.target.files ?? []);
+            setInvalidFile(Boolean(accept && files.some((file) => !isAcceptedFile(file, accept))));
+            if (multiple) (onChange as (files: File[]) => void)(files);
+            else (onChange as (file: File | null) => void)(files[0] ?? null);
           }}
         />
         <Button type="button" variant="outline" disabled={disabled || pending} onClick={() => inputRef.current?.click()}>
           <Upload /> Pilih File
         </Button>
         <div className="min-w-0 flex-1">
-          {value ? (
-            <p className="truncate text-sm font-medium" title={value.name}>
-              {value.name}
-            </p>
+          {selectedFiles.length ? (
+            multiple ? <ul className="space-y-1.5 text-sm">{selectedFiles.map((file, index) => <li key={`${file.name}-${file.lastModified}-${index}`} className="flex min-w-0 items-center gap-2"><span className="min-w-0 flex-1 truncate font-medium" title={file.name}>{file.name}</span><Button type="button" variant="ghost" size="icon" aria-label={`Hapus ${file.name}`} disabled={pending} onClick={() => {
+              const nextFiles = selectedFiles.filter((_, fileIndex) => fileIndex !== index);
+              (onChange as (files: File[]) => void)(nextFiles);
+              setInvalidFile(Boolean(accept && nextFiles.some((selectedFile) => !isAcceptedFile(selectedFile, accept))));
+              if (inputRef.current) inputRef.current.value = "";
+            }}><X /></Button></li>)}</ul>
+              : <p className="truncate text-sm font-medium" title={selectedFiles[0].name}>{selectedFiles[0].name}</p>
           ) : hasCurrentFile ? (
             <a className="inline-flex max-w-full items-center gap-2 truncate text-sm font-medium text-primary underline-offset-4 hover:underline" href={documentUrl(currentFile!, apiBaseUrl)} target="_blank" rel="noreferrer">
               <CheckCircle2 className="size-4 shrink-0" /> Lihat dokumen tersimpan
@@ -73,7 +94,7 @@ export function DocumentUploadField({ label, accept, value, onChange, onUpload, 
             </p>
           )}
         </div>
-        {value && (
+        {value && !multiple && (
           <Button
             type="button"
             variant="ghost"
@@ -81,7 +102,8 @@ export function DocumentUploadField({ label, accept, value, onChange, onUpload, 
             aria-label="Hapus pilihan file"
             disabled={pending}
             onClick={() => {
-              onChange(null);
+              (onChange as (file: File | null) => void)(null);
+              setInvalidFile(false);
               if (inputRef.current) inputRef.current.value = "";
             }}
           >

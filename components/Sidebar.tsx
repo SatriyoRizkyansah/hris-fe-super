@@ -94,8 +94,8 @@ const sections: SidebarSection[] = [
       {
         title: "Pelaksanaan Pengujian",
         items: [
-          { href: "/dashboard/pengujian/pembagian", label: "Penugasan Job & Kirim ke Lab", icon: ClipboardCheck, roles: ["superadmin", "pju_admin", "laboratorium", "ketua_kelompok"] },
-          { href: "/dashboard/pengujian/distribusi", label: "Persiapan Lab & Analisis", icon: PackageCheck, roles: ["superadmin", "pju_admin", "ketua_kelompok", "laboratorium", "analis"] },
+          { href: "/dashboard/pengujian/pembagian", label: "Pembagian Job & Persiapan Perconto", icon: ClipboardCheck, roles: ["superadmin", "pju_admin", "laboratorium", "ketua_kelompok"] },
+          { href: "/dashboard/pengujian/distribusi", label: "Pekerjaan & Validasi Job", icon: FlaskConical, roles: ["superadmin", "analis", "laboratorium", "ketua_kelompok"] },
         ],
       },
       {
@@ -221,7 +221,7 @@ const allowedPath: Record<string, string[]> = {
   "/dashboard/pengujian": ["superadmin", "pilt_cs", "pilt_manager_operasional", "pilt_penerimaan_sampel", "pju_admin", "laboratorium", "analis", "ketua_kelompok", "koordinator", "pimpinan"],
   "/dashboard/pengujian/sampel": ["superadmin", "pilt_cs", "pilt_manager_operasional", "pilt_penerimaan_sampel"],
   "/dashboard/pengujian/pembagian": ["superadmin", "pju_admin", "laboratorium", "ketua_kelompok"],
-  "/dashboard/pengujian/distribusi": ["superadmin", "pju_admin", "ketua_kelompok", "laboratorium", "analis"],
+  "/dashboard/pengujian/distribusi": ["superadmin", "laboratorium", "analis", "ketua_kelompok"],
   "/dashboard/pengujian/serah-lab": ["superadmin", "pju_admin", "ketua_kelompok"],
   "/dashboard/pengujian/tugas-analis": ["superadmin", "analis"],
   "/dashboard/pengujian/laboratorium/perconto": ["superadmin", "laboratorium"],
@@ -277,7 +277,7 @@ const homeForRole = (value: string) =>
               : value === "pju_admin"
                 ? "/dashboard/pengujian/pembagian"
                 : value === "analis"
-                  ? "/dashboard/pengujian/distribusi?tahap=analis"
+                  ? "/dashboard/pengujian/distribusi"
                   : value === "laboratorium"
                     ? "/dashboard/pengujian/distribusi"
                     : value === "ketua_kelompok"
