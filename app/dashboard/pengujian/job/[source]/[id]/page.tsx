@@ -8,7 +8,7 @@ export default function Page({
   params: { source: string; id: string };
   searchParams?: { stage?: string; kembali?: string; tugas?: string; alokasi?: string };
 }) {
-  const stages = ["sampel", "pembagian", "serah-lab", "lab-perconto", "analis", "laboratorium", "laporan", "verifikasi"] as const;
+  const stages = ["sampel", "pembagian", "serah-lab", "lab-perconto", "analis", "laboratorium", "laporan"] as const;
   const requestedReturnTo = searchParams?.kembali;
   const returnTo = requestedReturnTo?.startsWith("/dashboard/pengujian/") && !requestedReturnTo.startsWith("//")
     ? requestedReturnTo
@@ -21,9 +21,9 @@ export default function Page({
     "/dashboard/pengujian/tugas-analis": "analis",
     "/dashboard/pengujian/laboratorium": "laboratorium",
     "/dashboard/pengujian/laboratorium/laporan": "laporan",
-    "/dashboard/pengujian/verifikasi": "verifikasi",
   };
   const returnQueuePath = returnTo.split("?")[0];
+  if (searchParams?.stage === "verifikasi") redirect(returnTo);
   const requestedStage = stages.find((stage) => stage === searchParams?.stage);
   if (requestedStage === "serah-lab" || requestedStage === "lab-perconto") {
     const query = new URLSearchParams({ stage: "pembagian", kembali: "/dashboard/pengujian/pembagian" });

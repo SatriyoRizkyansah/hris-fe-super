@@ -1,5 +1,5 @@
-import PengujianWorkPage from "../../PengujianWorkPage";
+import { redirect } from "next/navigation";
 
 export default function Page() {
-  return <PengujianWorkPage view="laporan" />;
+  redirect("/dashboard/pengujian/laboratorium/laporan/lhu");
 }

@@ -101,8 +101,10 @@ const sections: SidebarSection[] = [
       {
         title: "Laporan Hasil",
         items: [
-          { href: "/dashboard/pengujian/laboratorium/laporan", label: "Penyusunan LHU / LHS / Sertifikat Kalibrasi", icon: ClipboardCheck, roles: ["superadmin", "laboratorium"] },
-          { href: "/dashboard/pengujian/verifikasi", label: "Verifikasi LHU / LHS / Sertifikat Kalibrasi", icon: ClipboardCheck, roles: ["superadmin", "ketua_kelompok", "koordinator", "pimpinan"] },
+          { href: "/dashboard/pengujian/laboratorium/laporan/lhu", label: "Laporan Hasil Uji", icon: FileText, roles: ["superadmin", "laboratorium", "ketua_kelompok", "koordinator", "pilt_cs"] },
+          { href: "/dashboard/pengujian/laboratorium/laporan/sertifikat-kalibrasi", label: "Sertifikat Kalibrasi", icon: ClipboardCheck, roles: ["superadmin", "laboratorium", "ketua_kelompok", "koordinator", "pimpinan", "pilt_cs"] },
+          { href: "/dashboard/pengujian/laboratorium/laporan/lhs", label: "Laporan Hasil Studi", icon: FileText, roles: ["superadmin", "laboratorium", "ketua_kelompok", "koordinator", "pilt_cs"] },
+          { href: "/dashboard/pengujian/laboratorium/laporan/penyerahan", label: "Penyerahan Dokumen", icon: PackageCheck, roles: ["superadmin", "pilt_cs", "koordinator", "subkoor"] },
         ],
       },
     ],
@@ -226,7 +228,11 @@ const allowedPath: Record<string, string[]> = {
   "/dashboard/pengujian/tugas-analis": ["superadmin", "analis"],
   "/dashboard/pengujian/laboratorium/perconto": ["superadmin", "laboratorium"],
   "/dashboard/pengujian/laboratorium": ["superadmin", "laboratorium"],
-  "/dashboard/pengujian/laboratorium/laporan": ["superadmin", "laboratorium"],
+  "/dashboard/pengujian/laboratorium/laporan": ["superadmin", "laboratorium", "ketua_kelompok", "koordinator", "pilt_cs"],
+  "/dashboard/pengujian/laboratorium/laporan/lhu": ["superadmin", "laboratorium", "ketua_kelompok", "koordinator", "pilt_cs"],
+  "/dashboard/pengujian/laboratorium/laporan/sertifikat-kalibrasi": ["superadmin", "laboratorium", "ketua_kelompok", "koordinator", "pimpinan", "pilt_cs"],
+  "/dashboard/pengujian/laboratorium/laporan/lhs": ["superadmin", "laboratorium", "ketua_kelompok", "koordinator", "pilt_cs"],
+  "/dashboard/pengujian/laboratorium/laporan/penyerahan": ["superadmin", "pilt_cs", "koordinator", "subkoor"],
   "/dashboard/pengujian/verifikasi": ["superadmin", "ketua_kelompok", "koordinator", "pimpinan"],
   "/dashboard/client": clientReaders,
   "/dashboard/master-pengujian": ["superadmin"],
@@ -281,7 +287,7 @@ const homeForRole = (value: string) =>
                   : value === "laboratorium"
                     ? "/dashboard/pengujian/distribusi"
                     : value === "ketua_kelompok"
-                      ? "/dashboard/pengujian/verifikasi"
+                      ? "/dashboard/pengujian/laboratorium/laporan/lhu"
                       : "/dashboard";
 
 export default function Sidebar({ collapsed, open, onToggle, role = "", accesses = [], activeToken = "" }: Props) {
@@ -308,10 +314,20 @@ export default function Sidebar({ collapsed, open, onToggle, role = "", accesses
         "lab-perconto": "/dashboard/pengujian/distribusi",
         analis: "/dashboard/pengujian/distribusi",
         laboratorium: "/dashboard/pengujian/distribusi",
-        laporan: "/dashboard/pengujian/laboratorium/laporan",
-        verifikasi: "/dashboard/pengujian/verifikasi",
+        laporan: "/dashboard/pengujian/laboratorium/laporan/lhu",
+        lhu: "/dashboard/pengujian/laboratorium/laporan/lhu",
+        lhs: "/dashboard/pengujian/laboratorium/laporan/lhs",
+        sertifikat: "/dashboard/pengujian/laboratorium/laporan/sertifikat-kalibrasi",
+        penyerahan: "/dashboard/pengujian/laboratorium/laporan/penyerahan",
+        verifikasi: "/dashboard/pengujian/laboratorium/laporan/lhu",
       };
-      const validReturnPath = Object.values(queuePathByStage).includes(returnPath ?? "") ? returnPath : null;
+      const reportPaths = [
+        "/dashboard/pengujian/laboratorium/laporan/lhu",
+        "/dashboard/pengujian/laboratorium/laporan/lhs",
+        "/dashboard/pengujian/laboratorium/laporan/sertifikat-kalibrasi",
+        "/dashboard/pengujian/laboratorium/laporan/penyerahan",
+      ];
+      const validReturnPath = [...Object.values(queuePathByStage), ...reportPaths].includes(returnPath ?? "") ? returnPath : null;
       setActivePengujianDetailHref(validReturnPath ?? queuePathByStage[params.get("stage") ?? ""] ?? "/dashboard/pengujian");
     };
     resolveActivePengujianRoute();

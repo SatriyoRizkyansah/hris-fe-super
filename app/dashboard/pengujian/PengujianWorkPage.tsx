@@ -257,7 +257,9 @@ function dateLabel(value: unknown) {
 
 function statusLabel(value: unknown) {
   if (value === "BELUM_DIKIRIM_KE_LAB") return "Belum dikirim ke Lab";
-  if (value === "SIAP_DISUSUN_LHS" || value === "SIAP_DISUSUN_HASIL") return "Siap Disusun Dokumen Hasil";
+  if (value === "SIAP_DISUSUN_LHS") return "Siap Disusun LHS";
+  if (value === "SIAP_DISUSUN_HASIL") return "Siap Disusun Dokumen Hasil";
+  if (value === "DRAFT") return "Draf";
   if (value === "MENUNGGU_KETUA_KELOMPOK") return "Menunggu Ketua Kelompok";
   if (value === "DISETUJUI_KETUA") return "Disetujui Ketua Kelompok";
   if (value === "MENUNGGU_L1") return "Menunggu Koordinator";
@@ -376,7 +378,7 @@ function queueStageStatus(view: View, job: Job) {
   if (view === "pembagian") {
     if (job.sumber === "RETAIL" && retailHasUnassignedJob(job)) return "BELUM_DIKIRIM_KE_LAB";
     if (!tasks.length) return "BELUM_DIBAGI";
-    if (tasks.every((task) => task.status === (job.sumber === "RETAIL" ? "DISETUJUI_KETUA" : "DISETUJUI_LAB") || task.status === "DITARIK")) return "TUGAS_SELESAI";
+    if (tasks.every((task) => task.status === "DISETUJUI_KETUA" || task.status === "DITARIK")) return "TUGAS_SELESAI";
     return "TUGAS_DIBAGIKAN";
   }
   if (view === "serah-lab") {
@@ -397,6 +399,7 @@ function queueStageStatus(view: View, job: Job) {
     if (view === "laporan") return certificates.find((row) => row.status === "PERLU_REVISI")?.status ?? certificates[0]?.status ?? "SIAP_DISUSUN_HASIL";
     if (view === "verifikasi") return certificates.find((row) => ["MENUNGGU_KETUA_KELOMPOK", "MENUNGGU_L1", "MENUNGGU_L2"].includes(String(row.status)))?.status ?? "BELUM_DIAJUKAN";
   }
+  if (view === "laporan" && outputOfJob(job) === "LHS" && !job.laporan_terakhir) return job.proses?.status === "SIAP_DISUSUN_LHS" ? "SIAP_DISUSUN_LHS" : "MENUNGGU_KETUA_KELOMPOK";
   if (view === "laporan" && outputOfJob(job) && outputOfJob(job) !== "LHU" && !job.laporan_terakhir) return "SIAP_DISUSUN_HASIL";
   if (view === "laporan" || view === "verifikasi") return job.laporan_terakhir?.status ?? job.proses?.status ?? "BELUM_DIAJUKAN";
   return job.laporan_terakhir?.status ?? job.proses?.status ?? job.status_pelaksanaan;
@@ -437,8 +440,8 @@ const viewPaths: Partial<Record<View, string>> = {
   analis: "/dashboard/pengujian/distribusi",
   laboratorium: "/dashboard/pengujian/distribusi",
   distribusi: "/dashboard/pengujian/distribusi",
-  laporan: "/dashboard/pengujian/laboratorium/laporan",
-  verifikasi: "/dashboard/pengujian/verifikasi",
+  laporan: "/dashboard/pengujian/laboratorium/laporan/lhu",
+  verifikasi: "/dashboard/pengujian/laboratorium/laporan/lhu",
 };
 
 function sourceLabel(job: Job) {
@@ -493,7 +496,7 @@ function printPercontoLabel(sample: AnyRow) {
   printWindow.document.close();
 }
 
-export default function PengujianWorkPage({ view, source, jobId, detailStage, returnTo, taskId, allocationId }: { view: View; source?: string; jobId?: string; detailStage?: View; returnTo?: string; taskId?: string; allocationId?: string }) {
+export default function PengujianWorkPage({ view, source, jobId, detailStage, returnTo, taskId, allocationId, embedded = false, onClose }: { view: View; source?: string; jobId?: string; detailStage?: View; returnTo?: string; taskId?: string; allocationId?: string; embedded?: boolean; onClose?: () => void }) {
   const queryClient = useQueryClient();
   const user = useCurrentUser();
   const [hasHydrated, setHasHydrated] = useState(false);
@@ -634,7 +637,13 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
   const waitingVerification = jobs.filter((job) => (stageByRole[role] ?? []).includes(reportStatus(job)));
   const readyReport = activeJobs.filter((job) => {
     const output = outputOfJob(job);
-    return Boolean(output && (output === "LHU" ? job.proses?.status === "SIAP_PENERBITAN_LAPORAN" : isInTechnicalStage(job)) && ["BELUM_DIAJUKAN", "PERLU_REVISI"].includes(reportStatus(job)));
+    const tasks = (job.proses?.tugas ?? []).filter((task: AnyRow) => task.status !== "DITARIK");
+    const ready = output === "LHU"
+      ? tasks.length > 0 && tasks.every((task: AnyRow) => task.status === "DISETUJUI_KETUA")
+      : output === "LHS"
+        ? job.proses?.status === "SIAP_DISUSUN_LHS"
+        : isInTechnicalStage(job);
+    return Boolean(output && ready && isInTechnicalStage(job) && ["BELUM_DIAJUKAN", "DRAFT", "PERLU_REVISI"].includes(reportStatus(job)));
   });
   const tasks = activeJobs.filter((job) => job.ada_sampel === true).flatMap((job) => job.proses?.tugas ?? []);
   const waitingLabReceiptCount = activeJobs.reduce((total, job) => total + (job.proses?.serah_terima_lab_list ?? []).filter((handoff: AnyRow) => handoff.status === "MENUNGGU_PENERIMAAN").length, 0);
@@ -715,12 +724,12 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
     },
     {
       title: "Penyusunan dokumen hasil",
-      owner: "LABORATORIUM",
+      owner: "LABORATORIUM · KETUA KELOMPOK · PILT",
       icon: FileText,
       color: "indigo",
-      summary: "LHU menunggu seluruh hasil tugas disetujui. Keluaran lain mengikuti jenis dokumen yang ditetapkan pada Job.",
+      summary: "Kelola Sertifikat Kalibrasi, LHU, LHS, dan penyerahan dokumen dalam daftar terpisah sesuai keluaran Job.",
       result: jobsLoading ? "Memuat antrean…" : `${readyReport.length} Job siap dibuatkan laporan`,
-      next: "Retail: hasil Job disetujui Ketua Kelompok sebelum penyusunan LHU; LHU dikirim ke Koordinator. Proyek reguler memakai checkpoint LHU Ketua Kelompok.",
+      next: "Pilih Buat LHU atau dokumen lain untuk melihat Job yang memenuhi prasyarat. Hasil yang sudah dibuat tampil bersama status verifikasi dan penerbitannya.",
     },
     {
       title: "Verifikasi laporan final",
@@ -740,8 +749,7 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
     flowAction(["laboratorium"], "lab-perconto", "Buka Pembagian & Persiapan Perconto", "/dashboard/pengujian/pembagian"),
     flowAction(["analis"], "analis", "Buka Pekerjaan Analis", "/dashboard/pengujian/distribusi"),
     flowAction(["laboratorium", "ketua_kelompok"], "laboratorium", "Buka validasi hasil Job", "/dashboard/pengujian/distribusi"),
-    flowAction(["laboratorium"], "laporan", "Susun dokumen hasil", "/dashboard/pengujian/laboratorium/laporan"),
-    flowAction(["ketua_kelompok", "koordinator"], "verifikasi", "Buka verifikasi", "/dashboard/pengujian/verifikasi"),
+    flowAction(["laboratorium", "ketua_kelompok", "koordinator", "pilt_cs"], "laporan", "Buka Laporan Hasil Uji", "/dashboard/pengujian/laboratorium/laporan/lhu"),
   ];
   const initialFlowStage: Record<View, number> = {
     dashboard: 0,
@@ -994,7 +1002,7 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
       label: "Status",
       options: [
         { label: "Semua status", value: "__all" },
-        ...["BELUM_DIMULAI", "DALAM_PENGUJIAN", "MENUNGGU_VERIFIKASI_HASIL", "SELESAI_TEKNIS", "PERMOHONAN_DITERIMA", "PERCONTO_DITERIMA", "PENGUJIAN", "LHU_TERBIT", "SIAP_DITAGIH", "INVOICE_DITERBITKAN", "LUNAS", "SELESAI", "DIBATALKAN", "MENUNGGU_LAB", "DITUGASKAN", "DALAM_ANALISIS", "MENUNGGU_PEMERIKSAAN_LAB", "DISETUJUI_LAB", "DISETUJUI_KETUA", "DITARIK", "MENUNGGU_PENERIMAAN", "DITERIMA", "DITERIMA_SEBAGIAN", "DITOLAK", "PERLU_PERBAIKAN", "SIAP_DISUSUN_HASIL", "BELUM_DIAJUKAN", "PERLU_REVISI", "MENUNGGU_KETUA_KELOMPOK", "MENUNGGU_L1", "FINAL_VERIFIED"].map((value) => ({
+        ...["BELUM_DIMULAI", "DALAM_PENGUJIAN", "MENUNGGU_VERIFIKASI_HASIL", "SELESAI_TEKNIS", "PERMOHONAN_DITERIMA", "PERCONTO_DITERIMA", "PENGUJIAN", "LHU_TERBIT", "SIAP_DITAGIH", "INVOICE_DITERBITKAN", "LUNAS", "SELESAI", "DIBATALKAN", "MENUNGGU_LAB", "DITUGASKAN", "DALAM_ANALISIS", "MENUNGGU_PEMERIKSAAN_LAB", "DISETUJUI_LAB", "DISETUJUI_KETUA", "DITARIK", "MENUNGGU_PENERIMAAN", "DITERIMA", "DITERIMA_SEBAGIAN", "DITOLAK", "PERLU_PERBAIKAN", "SIAP_DISUSUN_HASIL", "SIAP_DISUSUN_LHS", "BELUM_DIAJUKAN", "DRAFT", "PERLU_REVISI", "MENUNGGU_KETUA_KELOMPOK", "MENUNGGU_L1", "FINAL_VERIFIED"].map((value) => ({
           label: statusLabel(value),
           value,
         })),
@@ -1053,7 +1061,7 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
       className: "w-52 min-w-52",
       render: (row: QueueTableRow) => {
         const tasks: AnyRow[] = row.job.proses?.tugas ?? [];
-        const pendingTasks = tasks.filter((task) => ![row.job.sumber === "RETAIL" ? "DISETUJUI_KETUA" : "DISETUJUI_LAB", "DITARIK"].includes(task.status));
+        const pendingTasks = tasks.filter((task) => !["DISETUJUI_KETUA", "DITARIK"].includes(task.status));
         const pendingHandoffs = (row.job.proses?.serah_terima_lab_list ?? []).filter((handoff: AnyRow) => handoff.status === "MENUNGGU_PENERIMAAN");
         const summary =
           view === "sampel"
@@ -1069,10 +1077,8 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
                 : view === "distribusi"
                   ? row.task?.status === "MENUNGGU_PEMERIKSAAN_LAB"
                     ? "Menunggu validasi Laboratorium"
-                    : row.task?.status === "DISETUJUI_LAB" && row.job.sumber === "RETAIL"
+                    : row.task?.status === "DISETUJUI_LAB"
                       ? "Menunggu validasi Ketua Kelompok"
-                      : row.task?.status === "DISETUJUI_LAB"
-                        ? "Disetujui Lab · siap disusun hasil"
                         : row.task?.status === "DISETUJUI_KETUA"
                           ? "Disetujui Ketua · siap disusun LHU"
                           : row.task?.status === "PERLU_PERBAIKAN"
@@ -1148,7 +1154,9 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
               <Check className="mr-1.5 h-4 w-4" /> Validasi
             </Button>}
             <Link href={jobDetailHref(row.job, view === "distribusi"
-              ? (["DITUGASKAN", "DALAM_ANALISIS", "PERLU_PERBAIKAN"].includes(String(row.task?.status)) && ["superadmin", "analis"].includes(role) ? "analis" : "laboratorium")
+              ? (role === "ketua_kelompok" && ["DISETUJUI_LAB", "DISETUJUI_KETUA"].includes(String(row.task?.status))
+                ? "distribusi"
+                : (["DITUGASKAN", "DALAM_ANALISIS", "PERLU_PERBAIKAN"].includes(String(row.task?.status)) && ["superadmin", "analis"].includes(role) ? "analis" : "laboratorium"))
               : view, queueReturnHref, row.task?.id)} className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg border px-3 py-2 text-sm font-medium hover:bg-muted">
               Buka detail <ArrowRight className="h-4 w-4" />
             </Link>
@@ -1159,7 +1167,7 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
   ];
 
   return (
-    <main className="hris-page mx-auto w-full max-w-7xl space-y-6 px-4 py-6 md:px-8">
+    <main className={embedded ? "w-full space-y-4" : "hris-page mx-auto w-full max-w-7xl space-y-6 px-4 py-6 md:px-8"}>
       {view !== "detail" ? (
         <header className="flex flex-col gap-4 rounded-2xl border bg-white p-6 shadow-sm md:flex-row md:items-start md:justify-between">
           <div className="flex gap-4">
@@ -1202,9 +1210,9 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
                 <Button variant="outline" onClick={() => void queryClient.invalidateQueries({ queryKey: ["pengujian", "job-detail", source, jobId] })} disabled={jobDetailQuery.isFetching}>
                   <RefreshCw className={`mr-2 h-4 w-4 ${jobDetailQuery.isFetching ? "animate-spin" : ""}`} /> Muat ulang
                 </Button>
-                <Link href={returnTo || "/dashboard/pengujian"} className="inline-flex h-10 items-center gap-2 rounded-lg border bg-white px-3 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50">
+                {embedded ? <Button variant="outline" onClick={onClose}>Tutup form</Button> : <Link href={returnTo || "/dashboard/pengujian"} className="inline-flex h-10 items-center gap-2 rounded-lg border bg-white px-3 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50">
                   <ArrowRight className="h-4 w-4 rotate-180" /> Kembali ke antrean
-                </Link>
+                </Link>}
               </div>
             </div>
           </div>
@@ -1409,7 +1417,7 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
                 )}
               </div>
             </section>
-            <details className="group overflow-hidden rounded-2xl border bg-white shadow-sm">
+            {!embedded && <details className="group overflow-hidden rounded-2xl border bg-white shadow-sm">
               <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 px-4 py-4 [&::-webkit-details-marker]:hidden md:px-5">
                 <div>
                   <p className="font-semibold text-slate-950">Rincian Job dan riwayat proses</p>
@@ -1424,7 +1432,7 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
               <div className="border-t px-4 py-4">
                 <JobDetail job={selectedJob} />
               </div>
-            </details>
+            </details>}
           </section>
         ) : !jobsLoading ? (
           <Card>
@@ -1588,8 +1596,8 @@ function DashboardSummary({ jobs, loading, role, userId }: { jobs: Job[]; loadin
       icon: Beaker,
     },
     {
-      title: "Validasi hasil Job Retail",
-      value: active.reduce((n, job) => n + (job.sumber === "RETAIL" ? (job.proses?.tugas ?? []).filter((task: AnyRow) => task.status === "DISETUJUI_LAB").length : 0), 0),
+      title: "Validasi hasil Job oleh Ketua",
+      value: active.reduce((n, job) => n + (job.proses?.tugas ?? []).filter((task: AnyRow) => task.status === "DISETUJUI_LAB").length, 0),
       href: "/dashboard/pengujian/distribusi",
       roles: ["superadmin", "ketua_kelompok"],
       icon: ShieldCheck,
@@ -1598,18 +1606,17 @@ function DashboardSummary({ jobs, loading, role, userId }: { jobs: Job[]; loadin
       title: "Siap disusun dokumen hasil",
       value: active.filter((job) => {
         const output = outputOfJob(job);
-        return Boolean(output && ["BELUM_DIAJUKAN", "PERLU_REVISI"].includes(reportStatus(job)) && isInTechnicalStage(job) && (output !== "LHU" || job.proses?.status === "SIAP_PENERBITAN_LAPORAN"));
+        const tasks = (job.proses?.tugas ?? []).filter((task: AnyRow) => task.status !== "DITARIK");
+        const ready = output === "LHU"
+          ? tasks.length > 0 && tasks.every((task: AnyRow) => task.status === "DISETUJUI_KETUA")
+          : output === "LHS"
+            ? job.proses?.status === "SIAP_DISUSUN_LHS"
+            : isInTechnicalStage(job);
+        return Boolean(output && ["BELUM_DIAJUKAN", "DRAFT", "PERLU_REVISI"].includes(reportStatus(job)) && isInTechnicalStage(job) && ready);
       }).length,
-      href: "/dashboard/pengujian/laboratorium/laporan",
-      roles: ["superadmin", "laboratorium"],
+      href: "/dashboard/pengujian/laboratorium/laporan/lhu",
+      roles: ["superadmin", "laboratorium", "ketua_kelompok"],
       icon: FileText,
-    },
-    {
-      title: "Menunggu verifikasi laporan",
-      value: jobs.filter((job) => ["MENUNGGU_KETUA_KELOMPOK", "MENUNGGU_L1", "MENUNGGU_L2"].includes(reportStatus(job))).length,
-      href: "/dashboard/pengujian/verifikasi",
-      roles: ["superadmin", "ketua_kelompok", "koordinator"],
-      icon: ShieldCheck,
     },
   ];
   return (
@@ -1727,10 +1734,10 @@ function JobCard({
     : job.laporan_terakhir;
   const reportAuthorRole = expectedOutput === "LHU" || expectedOutput === "SERTIFIKAT_KALIBRASI" ? "laboratorium" : "ketua_kelompok";
   const canAuthorReport = currentUserRole === "superadmin" || currentUserRole === reportAuthorRole;
-  const reportNumber = latest?.status === "PERLU_REVISI" ? latest.nomor_laporan : null;
-  const reportNumberHint = latest?.status === "PERLU_REVISI"
-    ? "Nomor yang sama dipertahankan untuk versi revisi laporan ini."
-    : "Nomor laporan dibuat otomatis saat LHU diajukan.";
+  const reportNumber = ["DRAFT", "PERLU_REVISI"].includes(String(latest?.status)) ? latest?.nomor_laporan : null;
+  const reportNumberHint = reportNumber
+    ? "Nomor ini dipertahankan saat draft diperbarui dan diajukan."
+    : "Nomor laporan dibuat otomatis saat draft disimpan.";
   const isGenericCertificateReport = expectedOutput === "SERTIFIKAT_KALIBRASI" && latest?.jenis_laporan === "SERTIFIKAT_KALIBRASI";
   const reportSamples = retailMode
     ? [...new Map(reportTasks.flatMap((task) => retailTaskSamples(job, task)).map((sample) => [String(sample.id), sample])).values()]
@@ -1739,8 +1746,14 @@ function JobCard({
   const draftLinesSignature = retailLines.map((line) => line.id).join("|");
   const [draftRows, setDraftRows] = useState<DraftRow[]>([]);
   useEffect(() => {
+    if (!latest || !["DRAFT", "PERLU_REVISI"].includes(String(latest.status))) return;
+    if (latest.tanggal_laporan) setReportDate(String(latest.tanggal_laporan).slice(0, 10));
+    if (latest.verifikator_koordinator_id) setReportVerifierId(String(latest.verifikator_koordinator_id));
+    if (latest.nomor_laporan) setExternalReportNumber(String(latest.nomor_laporan));
+  }, [latest?.id, latest?.tanggal_laporan, latest?.verifikator_koordinator_id, latest?.nomor_laporan]);
+  useEffect(() => {
     if (!retailMode || !isRetailReportFormView) return;
-    const saved = latest?.status === "PERLU_REVISI" ? latest.isi_laporan?.results : undefined;
+    const saved = ["DRAFT", "PERLU_REVISI"].includes(String(latest?.status)) ? latest?.isi_laporan?.results : undefined;
     if (Array.isArray(saved) && saved.some((row) => row.perconto_id && row.layanan_id)) {
       setDraftRows(saved.filter((row) => row.perconto_id && row.layanan_id).map((row) => ({
         perconto_id: row.perconto_id, layanan_id: row.layanan_id, penetapan: row.penetapan,
@@ -1754,7 +1767,7 @@ function JobCard({
       tanggal_analisis: String(reportTasks[0]?.diselesaikan_pada ?? dateToday()).slice(0, 10),
       satuan: line.metode_uji_master?.satuan ?? "",
     })) : []);
-  }, [retailMode, isRetailReportFormView, job.id, retailScope, reportSampleIds, draftLinesSignature, latest?.id, reportTasks[0]?.diselesaikan_pada]);
+  }, [retailMode, isRetailReportFormView, job.id, retailScope, reportSampleIds, draftLinesSignature, latest?.id, latest?.isi_laporan, reportTasks[0]?.diselesaikan_pada]);
   const hasRetailDraft = retailMode && expectedOutput === "LHU" && retailLines.length > 0 && reportSamples.length > 0;
   const draftValid = !hasRetailDraft || (draftRows.length > 0 && draftRows.every((row) =>
     row.penetapan.trim() && row.tanggal_analisis && reportSamples.some((sample) => sample.id === row.perconto_id)
@@ -1770,7 +1783,7 @@ function JobCard({
     .filter((handoff: AnyRow) => handoff.status === "DITERIMA")
     .map((handoff: AnyRow) => String(handoff.laboratorium?.nama ?? ""))
     .filter(Boolean))].join(", ");
-  const approvedReportTasks = reportTasks.filter((task) => task.status === (retailMode ? "DISETUJUI_KETUA" : "DISETUJUI_LAB"));
+  const approvedReportTasks = reportTasks.filter((task) => task.status === "DISETUJUI_KETUA");
   const reportIdentity = [
     ["No. Order / Order Number", job.nomor_order_pilt || job.nomor_job],
     ["Nomor PK / PO WO", job.no_kontrak || job.referensi_kontrak],
@@ -1817,22 +1830,46 @@ function JobCard({
     setMethodId("");
   }
 
-  async function submitReport(event: FormEvent) {
-    event.preventDefault();
-    const documentNumber = externalReportNumber.trim() || (latest?.status === "PERLU_REVISI" ? String(latest.nomor_laporan ?? "") : "");
-    if (expectedOutput === "LHU" ? !reportVerifierId || !draftValid : !reportFile || !documentNumber) return;
+  async function persistReport(saveDraft: boolean) {
+    const documentNumber = externalReportNumber.trim() || String(latest?.nomor_laporan ?? "");
+    const existingDraft = latest?.status === "DRAFT";
+    if (expectedOutput === "LHU") {
+      if (!reportVerifierId || !draftValid) return;
+      if (!saveDraft && !existingDraft) return;
+    } else if (!documentNumber || (saveDraft && !reportFile && !existingDraft) || (!saveDraft && !existingDraft)) {
+      return;
+    }
     const path = job.sumber === "PROYEK" ? `/api/proyek/jobs/${job.id}/bukti-hasil` : `/api/retail/jobs/${job.id}/bukti-hasil`;
+    const payload = {
+      tanggal_laporan: reportDate,
+      ...(expectedOutput === "LHU" ? lhuPayload : { nomor_laporan: documentNumber }),
+      simpan_draft: saveDraft,
+    };
     await execute(
       `laporan:${job.id}`,
-      () => expectedOutput === "LHU"
-        ? requestHrisApi(path, {
-            method: "POST",
-            body: JSON.stringify(lhuPayload),
+      () => expectedOutput !== "LHU" && reportFile
+        ? uploadHrisFile(path, reportFile, {
+            tanggal_laporan: reportDate,
+            nomor_laporan: documentNumber,
+            simpan_draft: String(saveDraft),
           })
-        : uploadHrisFile(path, reportFile!, { tanggal_laporan: reportDate, nomor_laporan: documentNumber }),
-      expectedOutput === "LHU"
-        ? (retailMode ? "LHU disimpan dan diajukan ke Koordinator." : "Draf LHU diajukan ke Ketua Kelompok untuk checkpoint.")
-        : `Dokumen ${jobOutputLabel(expectedOutput)} diajukan langsung ke Koordinator untuk verifikasi.`,
+        : requestHrisApi(path, { method: "POST", body: JSON.stringify(payload) }),
+      saveDraft
+        ? `Draft ${jobOutputLabel(expectedOutput)} berhasil disimpan.`
+        : `${jobOutputLabel(expectedOutput)} diajukan ke Koordinator untuk verifikasi.`,
+    );
+  }
+
+  async function submitReport(event: FormEvent) {
+    event.preventDefault();
+    await persistReport(false);
+  }
+
+  async function confirmLhsReady() {
+    await execute(
+      `siap-lhs:${job.id}`,
+      () => requestHrisApi(`/api/pengujian/jobs/${job.sumber}/${job.id}/siap-disusun-lhs`, { method: "POST" }),
+      "Pekerjaan teknis ditandai siap disusun menjadi LHS.",
     );
   }
 
@@ -1855,11 +1892,18 @@ function JobCard({
 
   const showAssignmentForm = view === "pembagian";
   const showAnalystTasks = view === "analis";
-  const showLabTasks = ["laboratorium", "laporan"].includes(view);
-  const reportReady = Boolean(expectedOutput && (expectedOutput !== "LHU" || (retailMode
-    ? reportTasks.some((task) => task.status === "DISETUJUI_KETUA") && reportTasks.every((task) => ["DISETUJUI_KETUA", "DITARIK"].includes(task.status))
-    : job.proses?.status === "SIAP_PENERBITAN_LAPORAN")));
-  const showReportForm = canMutateJob && canAuthorReport && isReportFormView && reportReady && ["BELUM_DIAJUKAN", "PERLU_REVISI"].includes(latestReportStatus);
+  const showLabTasks = ["laboratorium", "laporan", "distribusi"].includes(view);
+  const activeReportTasks = reportTasks.filter((task) => task.status !== "DITARIK");
+  const lhsReady = job.proses?.status === "SIAP_DISUSUN_LHS";
+  const reportReady = Boolean(expectedOutput && (
+    expectedOutput === "LHU"
+      ? activeReportTasks.length > 0 && activeReportTasks.every((task) => task.status === "DISETUJUI_KETUA")
+      : expectedOutput === "LHS"
+        ? lhsReady
+        : isInTechnicalStage(job)
+  ));
+  const showReportForm = canMutateJob && canAuthorReport && isReportFormView && expectedOutput !== "SERTIFIKAT_KALIBRASI" && reportReady && ["BELUM_DIAJUKAN", "DRAFT", "PERLU_REVISI"].includes(latestReportStatus);
+  const canMarkLhsReady = view === "laporan" && expectedOutput === "LHS" && canMutateJob && ["superadmin", "ketua_kelompok"].includes(currentUserRole) && !lhsReady && ["BELUM_DIAJUKAN", "DRAFT", "PERLU_REVISI"].includes(latestReportStatus);
   const showVerification = view === "verifikasi";
 
   return (
@@ -1893,7 +1937,7 @@ function JobCard({
             ? sampleReceived(job) ? `Diterima · ${job.perconto_list?.length ?? 1} alat` : "Belum diterima"
             : !jobNeedsSampleAnswer(job.kategori_job) ? "Tidak ditanyakan untuk kategori ini" : job.ada_sampel == null ? "Belum dijawab" : job.ada_sampel ? (sampleReceived(job) ? `Diterima · ${job.perconto_list?.length ?? 1} perconto` : "Belum diterima") : "Tidak memakai sampel"}
         />
-        <Info label="Penugasan Analis" value={expectedOutput !== "LHU" ? "Tidak diperlukan untuk keluaran ini" : `${tasks.filter((task) => task.status !== "DITARIK").length} aktif · ${tasks.filter((task) => task.status === "DISETUJUI_LAB").length} disetujui${tasks.some((task) => task.status === "DITARIK") ? ` · ${tasks.filter((task) => task.status === "DITARIK").length} ditarik` : ""}`} />
+        <Info label="Penugasan Analis" value={expectedOutput !== "LHU" ? "Tidak diperlukan untuk keluaran ini" : `${tasks.filter((task) => task.status !== "DITARIK").length} aktif · ${tasks.filter((task) => task.status === "DISETUJUI_KETUA").length} disetujui Ketua${tasks.some((task) => task.status === "DITARIK") ? ` · ${tasks.filter((task) => task.status === "DITARIK").length} ditarik` : ""}`} />
         <StatusInfo label="Laporan terakhir" status={latest?.status ?? "BELUM_DIAJUKAN"} />
       </div>}
 
@@ -2039,10 +2083,20 @@ function JobCard({
 
       {showLabTasks && (
         <div className="mt-5 space-y-4">
+          {view === "distribusi" && expectedOutput === "LHU" && tasks.filter((task) => ["DISETUJUI_LAB", "DISETUJUI_KETUA"].includes(task.status)).map((task) => (
+            <GroupResultReview key={task.id} task={task} busy={busy} execute={execute} canReview={canMutateJob && ["superadmin", "ketua_kelompok"].includes(currentUserRole)} />
+          ))}
           {view === "laboratorium" && expectedOutput === "LHU" && tasks.filter((task) => Boolean(task.hasil) || ["MENUNGGU_PEMERIKSAAN_LAB", "DISETUJUI_LAB", "DISETUJUI_KETUA", "PERLU_PERBAIKAN"].includes(task.status)).map((task) => retailMode && ["DISETUJUI_LAB", "DISETUJUI_KETUA"].includes(task.status)
             ? <RetailGroupResultReview key={task.id} job={job} task={task} busy={busy} execute={execute} canReview={canMutateJob && ["superadmin", "ketua_kelompok"].includes(currentUserRole)} />
             : <LabTaskReview key={task.id} task={task} retailJob={retailMode ? job : undefined} busy={busy} execute={execute} readOnly={!canMutateJob || !["superadmin", "laboratorium"].includes(currentUserRole) || task.status !== "MENUNGGU_PEMERIKSAAN_LAB"} />)}
           {view === "laboratorium" && expectedOutput !== "LHU" && tasks.length > 0 && <p className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-950">Riwayat tugas Analis tidak menjadi prasyarat untuk {jobOutputLabel(expectedOutput)}.</p>}
+          {view === "laporan" && expectedOutput === "LHS" && !lhsReady && (
+            <section className="flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50/70 p-4 sm:flex-row sm:items-center sm:justify-between">
+              <div><h3 className="font-semibold text-amber-950">Konfirmasi kesiapan pekerjaan teknis</h3><p className="mt-1 text-sm leading-5 text-amber-900">Ketua Kelompok menandai pekerjaan teknis selesai sebelum formulir LHS dibuka. Status Job tetap berjalan sampai LHS diajukan untuk verifikasi.</p></div>
+              {canMarkLhsReady && <Button type="button" disabled={busy === `siap-lhs:${job.id}`} onClick={() => void confirmLhsReady()}><Check className="mr-2 size-4" />Tandai siap disusun</Button>}
+              {!canMarkLhsReady && <StatusBadge status="MENUNGGU_KETUA_KELOMPOK" label="Menunggu Ketua Kelompok" />}
+            </section>
+          )}
           {retailMode && view === "laporan" && !retailScope && !showReportForm && (job.retail_job_alokasi_list ?? []).length > 0 && (
             <section className="space-y-3 rounded-xl border bg-white p-4">
               <h3 className="font-semibold">Penyusunan LHU per Job</h3>
@@ -2071,11 +2125,30 @@ function JobCard({
               })}
             </section>
           )}
+          {view === "laporan" && expectedOutput === "LHU" && !reportReady && !(retailMode && !retailScope && (job.retail_job_alokasi_list ?? []).length > 0) && (
+            <section className="space-y-3 rounded-xl border border-amber-200 bg-amber-50/70 p-4">
+              <div>
+                <h3 className="font-semibold text-amber-950">LHU belum siap dibuat</h3>
+                <p className="mt-1 text-sm leading-5 text-amber-900">Draft LHU tersedia setelah pengujian teknis selesai, seluruh hasil diperiksa Laboratorium, lalu disetujui Ketua Kelompok.</p>
+              </div>
+              {activeReportTasks.length ? (
+                <div className="divide-y rounded-lg border border-amber-200 bg-white">
+                  {activeReportTasks.map((task) => (
+                    <div key={task.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5">
+                      <span className="text-sm font-medium">{task.nama_tugas || task.parameter_uji || "Tugas pengujian"}</span>
+                      <StatusBadge status={task.status} />
+                    </div>
+                  ))}
+                </div>
+              ) : <p className="rounded-lg border border-amber-200 bg-white px-3 py-2.5 text-sm text-muted-foreground">Belum ada tugas teknis aktif untuk Job ini.</p>}
+              <p className="text-xs text-amber-900">{activeReportTasks.filter((task) => task.status === "DISETUJUI_KETUA").length} dari {activeReportTasks.length} tugas aktif sudah disetujui Ketua Kelompok.</p>
+            </section>
+          )}
           {showReportForm && (
             <form onSubmit={submitReport} className="grid grid-cols-1 gap-4 rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 md:grid-cols-2 xl:grid-cols-3">
               <div className="md:col-span-2 xl:col-span-3">
                 <h3 className="font-semibold">Susun {jobOutputLabel(expectedOutput)}</h3>
-                <p className="mt-1 text-sm text-muted-foreground">{expectedOutput === "LHU" ? (retailMode ? "Hasil Job telah disetujui Lab dan Ketua Kelompok. Lengkapi rincian pengujian, lalu simpan LHU untuk verifikasi Koordinator." : "Semua hasil tugas Analis telah disetujui Laboratorium. LHU selanjutnya masuk checkpoint Ketua Kelompok, lalu Koordinator.") : `${jobOutputLabel(expectedOutput)} diajukan langsung ke Koordinator untuk verifikasi.`} Persetujuan Kepala Balai/Pimpinan dilewati saat ini.</p>
+                <p className="mt-1 text-sm text-muted-foreground">{expectedOutput === "LHU" ? "Semua tugas aktif telah disetujui Laboratorium dan Ketua Kelompok. Simpan draft untuk meninjau isinya; pengajuan ke Koordinator dilakukan terpisah." : `${jobOutputLabel(expectedOutput)} dapat disimpan sebagai draft setelah kesiapan pekerjaan teknis dikonfirmasi. Ajukan draft ke Koordinator setelah isinya siap.`} Verifikasi final Pimpinan belum diaktifkan pada alur ini.</p>
               </div>
               {hasRetailDraft && (
                 <RetailLhuEditor samples={reportSamples} lines={retailLines} rows={draftRows}
@@ -2133,7 +2206,7 @@ function JobCard({
                               </div>
                             ))}
                           </div>
-                        ) : <p className="mt-2 text-xs text-muted-foreground">Hasil yang sudah disetujui Laboratorium akan muncul di sini.</p>}
+                        ) : <p className="mt-2 text-xs text-muted-foreground">Hasil yang sudah lolos pemeriksaan Laboratorium dan validasi Ketua Kelompok akan muncul di sini.</p>}
                       </div>
                     </div>
                   </details>
@@ -2145,7 +2218,7 @@ function JobCard({
                 <span className="text-xs leading-5 text-muted-foreground">{reportNumberHint}</span>
               </label> : <label className="grid gap-1 text-sm">
                 Nomor / ID dokumen eksternal *
-                <Input required maxLength={100} value={externalReportNumber || (latest?.status === "PERLU_REVISI" ? String(latest.nomor_laporan ?? "") : "")} onChange={(event) => setExternalReportNumber(event.target.value)} className="h-10" placeholder={`Nomor pada ${jobOutputLabel(expectedOutput)}`} />
+                <Input required maxLength={100} value={externalReportNumber || (["DRAFT", "PERLU_REVISI"].includes(String(latest?.status)) ? String(latest?.nomor_laporan ?? "") : "")} onChange={(event) => setExternalReportNumber(event.target.value)} className="h-10" placeholder={`Nomor pada ${jobOutputLabel(expectedOutput)}`} />
                 {expectedOutput === "SERTIFIKAT_KALIBRASI" && <span className="text-xs leading-5 text-muted-foreground">Isi nomor yang tercetak pada sertifikat dari luar aplikasi.</span>}
               </label>}
               <label className="grid gap-1 text-sm">
@@ -2172,7 +2245,7 @@ function JobCard({
                     <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Belum ada akun Koordinator aktif yang terhubung ke unit Job ini. Hubungkan akun Koordinator terlebih dahulu agar LHU bisa diajukan.</p>
                   ) : (
                     <p className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm leading-5 text-sky-950">
-                      Sistem menyusun PDF LHU dari data Job, perconto, metode, dan hasil yang sudah disetujui Laboratorium. File hasil yang diunggah Analis dilampirkan setelah halaman laporan. {retailMode ? "Hasil Job sudah disetujui Ketua Kelompok. LHU masuk ke Koordinator yang dipilih." : "LHU lebih dulu melewati checkpoint Ketua Kelompok, lalu masuk ke Koordinator yang dipilih."}
+                      Sistem menyusun PDF LHU dari data Job, perconto, metode, dan hasil yang sudah disetujui Laboratorium serta Ketua Kelompok. File hasil yang diunggah Analis dilampirkan setelah halaman laporan. Draft dapat diperiksa sebelum diajukan ke Koordinator yang dipilih.
                     </p>
                   )}
                 </div>
@@ -2188,14 +2261,18 @@ function JobCard({
               )}
               <div className="flex items-end justify-end md:col-span-2 xl:col-span-3">
                 {expectedOutput === "LHU" && (
-                <Button type="button" variant="outline" onClick={() => void previewLhu()} disabled={!reportDate || !reportVerifierId || !draftValid || lhuPreviewLoading || reportVerifierQuery.isLoading || busy === `laporan:${job.id}`}>
+                  <Button type="button" variant="outline" onClick={() => void previewLhu()} disabled={!reportDate || !reportVerifierId || !draftValid || lhuPreviewLoading || reportVerifierQuery.isLoading || busy === `laporan:${job.id}`}>
                     <FileText className="mr-2 h-4 w-4" />
                     {lhuPreviewLoading ? "Membuat pratinjau..." : "Pratinjau PDF LHU"}
                   </Button>
                 )}
-                <Button type="submit" disabled={(expectedOutput === "LHU" ? !reportVerifierId || !draftValid || reportVerifierQuery.isLoading : !reportFile || (!externalReportNumber.trim() && latest?.status !== "PERLU_REVISI")) || busy === `laporan:${job.id}`}>
+                <Button type="button" variant="outline" onClick={() => void persistReport(true)} disabled={(expectedOutput === "LHU" ? !reportVerifierId || !draftValid || reportVerifierQuery.isLoading : (!reportFile && latest?.status !== "DRAFT") || (!externalReportNumber.trim() && !latest?.nomor_laporan)) || busy === `laporan:${job.id}`}>
                   <FileText className="mr-2 h-4 w-4" />
-                  {hasRetailDraft ? "Simpan LHU dan kirim ke Koordinator" : `Ajukan ${expectedOutput}`}
+                  {latest?.status === "DRAFT" ? "Perbarui draft" : "Simpan draft"}
+                </Button>
+                <Button type="submit" disabled={latest?.status !== "DRAFT" || (expectedOutput === "LHU" ? !reportVerifierId || !draftValid || reportVerifierQuery.isLoading : !externalReportNumber.trim() && !latest?.nomor_laporan) || busy === `laporan:${job.id}`}>
+                  <ArrowRight className="mr-2 h-4 w-4" />
+                  Ajukan verifikasi
                 </Button>
               </div>
               {lhuPreviewError && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-900 md:col-span-2 xl:col-span-3">{lhuPreviewError}</p>}
@@ -2217,7 +2294,7 @@ function JobCard({
         </div>
       )}
 
-      {expectedOutput === "SERTIFIKAT_KALIBRASI" && view !== "laporan" && !isGenericCertificateReport && (
+      {expectedOutput === "SERTIFIKAT_KALIBRASI" && ["laporan", "verifikasi", "detail"].includes(view) && !isGenericCertificateReport && (
         <CalibrationCertificatePanel
           job={job}
           view={view}
@@ -3872,7 +3949,9 @@ function AnalystTask({
         </div>
         <p className="mt-3 rounded-lg bg-slate-50 p-3 text-sm text-slate-700">
           {task.status === "DISETUJUI_LAB"
-            ? "Selesai: hasil telah disetujui Laboratorium."
+            ? "Pemeriksaan Laboratorium selesai; hasil menunggu validasi Ketua Kelompok."
+            : task.status === "DISETUJUI_KETUA"
+              ? "Selesai: hasil telah disetujui Laboratorium dan Ketua Kelompok."
             : task.status === "MENUNGGU_PEMERIKSAAN_LAB"
               ? "Hasil sudah dikirim Analis. Berikutnya Laboratorium memeriksa hasil."
               : task.status === "DITARIK"
@@ -4070,11 +4149,11 @@ function LabTaskReview({ task, retailJob, busy, execute, readOnly = false }: { t
       )}
       {readOnly ? (
         <p className="mt-3 rounded-lg bg-white p-3 text-sm text-muted-foreground">
-          {task.status === "DISETUJUI_LAB" ? "Hasil ini telah disetujui Laboratorium." : task.status === "PERLU_PERBAIKAN" ? "Hasil dikembalikan kepada Analis untuk diperbaiki." : "Riwayat pemeriksaan tugas."}
+          {task.status === "DISETUJUI_KETUA" ? "Hasil ini telah disetujui Laboratorium dan Ketua Kelompok." : task.status === "DISETUJUI_LAB" ? "Hasil ini telah disetujui Laboratorium dan menunggu validasi Ketua Kelompok." : task.status === "PERLU_PERBAIKAN" ? "Hasil dikembalikan kepada Analis untuk diperbaiki." : "Riwayat pemeriksaan tugas."}
           {task.catatan_pemeriksa ? ` Catatan: ${task.catatan_pemeriksa}` : ""}
         </p>
       ) : <>
-      <p className="mt-3 rounded-lg border border-violet-200 bg-white p-3 text-sm text-slate-700">Setujui bila hasil dan lampiran sesuai. Jika perlu revisi, isi catatan agar Analis tahu bagian yang harus diperbaiki. Setelah semua tugas disetujui, Job siap masuk ke penyusunan LHU.</p>
+      <p className="mt-3 rounded-lg border border-violet-200 bg-white p-3 text-sm text-slate-700">Setujui bila hasil dan lampiran sesuai. Jika perlu revisi, isi catatan agar Analis tahu bagian yang harus diperbaiki. Setelah disetujui Laboratorium, hasil menunggu validasi Ketua Kelompok. LHU baru dapat disusun setelah semua tugas disetujui Ketua.</p>
       <label className="mt-3 grid gap-1 text-sm">
         Catatan pemeriksaan
         <textarea value={note} onChange={(event) => setNote(event.target.value)} rows={2} className={textareaControlClass} placeholder="Wajib diisi jika dikembalikan." />
@@ -4138,6 +4217,36 @@ function RetailValidationChecklist({ task }: { task: AnyRow }) {
         </div>
       </li>)}
     </ol>
+  </section>;
+}
+
+function GroupResultReview({ task, busy, execute, canReview }: {
+  task: AnyRow;
+  busy: string;
+  execute: (key: string, action: () => Promise<unknown>, message: string) => Promise<void>;
+  canReview: boolean;
+}) {
+  const [note, setNote] = useState("");
+  const approved = task.status === "DISETUJUI_KETUA";
+  async function decide(keputusan: "SETUJU" | "PERLU_PERBAIKAN") {
+    if (keputusan === "PERLU_PERBAIKAN" && !note.trim()) return;
+    await execute(`ketua:${task.id}`, () => requestHrisApi(`/api/pengujian/tugas/${task.id}/verifikasi`, {
+      method: "POST",
+      body: JSON.stringify({ keputusan, ...(note.trim() ? { catatan: note.trim() } : {}) }),
+    }), keputusan === "SETUJU" ? "Hasil Job disetujui Ketua Kelompok." : "Hasil dikembalikan kepada Analis untuk diperbaiki.");
+    setNote("");
+  }
+  return <section className="space-y-4 rounded-xl border border-sky-200 bg-white p-5">
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div><p className="text-xs font-semibold uppercase tracking-wide text-sky-800">Validasi hasil Job · Ketua Kelompok</p><h3 className="mt-1 font-semibold">{task.nama_tugas}</h3><p className="mt-1 text-sm text-muted-foreground">Analis: {task.analis?.nama ?? "Belum tercatat"} · Pemeriksaan Laboratorium sudah selesai</p><p className="mt-1 text-xs text-muted-foreground">{[task.parameter_uji, task.metode_uji].filter(Boolean).join(" · ") || "Parameter dan metode belum dicatat"}</p></div>
+      <StatusBadge status={task.status} label={approved ? "Disetujui Ketua Kelompok" : "Menunggu Ketua Kelompok"} />
+    </div>
+    <RetailValidationChecklist task={task} />
+    <div className="space-y-2"><h4 className="text-sm font-semibold">Hasil teknis Analis</h4><p className="whitespace-pre-wrap rounded-lg border bg-slate-50 p-3 text-sm">{task.hasil || "Analis belum menambahkan ringkasan hasil."}</p><RetailResultFiles task={task} /></div>
+    {approved ? <p className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">Validasi Ketua selesai. LHU dapat disusun setelah seluruh tugas aktif pada Job ini disetujui.</p> : canReview ? <>
+      <label className="grid gap-2 text-sm font-medium">Catatan pemeriksaan<textarea rows={3} maxLength={1000} className={textareaControlClass} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Wajib diisi jika hasil perlu diperbaiki." /></label>
+      <div className="flex flex-wrap justify-end gap-2"><Button type="button" variant="outline" disabled={!note.trim() || busy === `ketua:${task.id}`} onClick={() => void decide("PERLU_PERBAIKAN")}>Kembalikan ke Analis</Button><Button type="button" disabled={busy === `ketua:${task.id}`} onClick={() => void decide("SETUJU")}><Check className="mr-2 size-4" />Setujui hasil Job</Button></div>
+    </> : <p className="rounded-lg bg-sky-50 p-3 text-sm text-sky-950">Validasi ini menunggu Ketua Kelompok. Setelah disetujui, tugas menjadi prasyarat penyusunan LHU.</p>}
   </section>;
 }
 
