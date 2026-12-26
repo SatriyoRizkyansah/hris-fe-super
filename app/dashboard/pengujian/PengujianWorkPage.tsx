@@ -372,6 +372,8 @@ function retailHasUnassignedJob(job: Job) {
 }
 
 function queueStageStatus(view: View, job: Job) {
+  if (isCalibrationJob(job) && view === "pembagian") return sampleReceived(job) ? "ALAT_DITERIMA" : "MENUNGGU_PENERIMAAN_ALAT";
+  if (isCalibrationJob(job) && view === "distribusi") return reportStatus(job) === "BELUM_DIAJUKAN" ? "SIAP_DISUSUN_HASIL" : reportStatus(job);
   const tasks: AnyRow[] = job.proses?.tugas ?? [];
   const handoffs: AnyRow[] = job.proses?.serah_terima_lab_list ?? [];
   if (view === "sampel") return job.perconto_list?.length ? "PERCONTO_TERCATAT" : "BELUM_DITERIMA";
@@ -1153,7 +1155,7 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
             {quickTarget && <Button type="button" size="sm" onClick={() => openQuickVerification(quickTarget)}>
               <Check className="mr-1.5 h-4 w-4" /> Validasi
             </Button>}
-            <Link href={jobDetailHref(row.job, view === "distribusi"
+            <Link href={jobDetailHref(row.job, view === "distribusi" && isCalibrationJob(row.job) ? "distribusi" : view === "distribusi"
               ? (role === "ketua_kelompok" && ["DISETUJUI_LAB", "DISETUJUI_KETUA"].includes(String(row.task?.status))
                 ? "distribusi"
                 : (["DITUGASKAN", "DALAM_ANALISIS", "PERLU_PERBAIKAN"].includes(String(row.task?.status)) && ["superadmin", "analis"].includes(role) ? "analis" : "laboratorium"))
@@ -1371,7 +1373,7 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
               <div className="p-4 md:p-5">
                 {detailStage === "sampel" ? (
                   <SampleIntakeCard group={selectedJob.related_jobs?.length ? selectedJob.related_jobs : [selectedJob]} busy={busy} execute={execute} compact />
-                ) : selectedJob.sumber === "RETAIL" && selectedJob.mengikuti_flow_jlt === true && detailStage === "pembagian" ? (
+                ) : selectedJob.sumber === "RETAIL" && !isCalibrationJob(selectedJob) && selectedJob.mengikuti_flow_jlt === true && detailStage === "pembagian" ? (
                   <div className="space-y-4">
                     <section className="flex flex-col gap-3 rounded-xl border border-cyan-200 bg-cyan-50/60 p-4 sm:flex-row sm:items-center sm:justify-between">
                       <div className="min-w-0">
@@ -1889,7 +1891,7 @@ function JobCard({
     }
   }
 
-  const showAssignmentForm = view === "pembagian";
+  const showAssignmentForm = view === "pembagian" && expectedOutput !== "SERTIFIKAT_KALIBRASI";
   const showAnalystTasks = view === "analis";
   const showLabTasks = ["laboratorium", "laporan", "distribusi"].includes(view);
   const activeReportTasks = reportTasks.filter((task) => task.status !== "DITARIK");
@@ -1940,6 +1942,13 @@ function JobCard({
         <StatusInfo label="Laporan terakhir" status={latest?.status ?? "BELUM_DIAJUKAN"} />
       </div>}
 
+      {view === "pembagian" && expectedOutput === "SERTIFIKAT_KALIBRASI" && (
+        <section className="mt-5 rounded-xl border bg-sky-50 p-4 space-y-3">
+          <h3 className="font-semibold">Persiapan kalibrasi alat</h3>
+          <p className="text-sm">Pelaksana, rentang ukur, peralatan standar, dan acuan metode mengikuti KJL. Catat penerimaan alat sebelum menyusun sertifikat per alat.</p>
+          <SampleIntakeCard group={[job]} busy={busy} execute={execute} compact />
+        </section>
+      )}
       {showAssignmentForm && (
         <div className="mt-5 space-y-4">
           <section className="overflow-hidden rounded-xl border bg-white">
@@ -2292,7 +2301,7 @@ function JobCard({
         </div>
       )}
 
-      {expectedOutput === "SERTIFIKAT_KALIBRASI" && ["laporan", "verifikasi", "detail"].includes(view) && !isGenericCertificateReport && (
+      {expectedOutput === "SERTIFIKAT_KALIBRASI" && ["laporan", "verifikasi", "detail", "distribusi"].includes(view) && !isGenericCertificateReport && (
         <CalibrationCertificatePanel
           job={job}
           view={view}
@@ -2330,7 +2339,7 @@ function CalibrationCertificatePanel({
   const certificatesQuery = useQuery({
     queryKey: ["pengujian", "sertifikat-kalibrasi", job.sumber, job.id],
     queryFn: async () => rowsOf(await requestHrisApi(`/api/pengujian/jobs/${job.sumber}/${job.id}/sertifikat-kalibrasi`)),
-    enabled: ["laporan", "verifikasi", "detail"].includes(view),
+    enabled: ["laporan", "verifikasi", "detail", "distribusi"].includes(view),
   });
   const certificates = certificatesQuery.data ?? [];
   const certificateByTool = new Map<string, AnyRow>(certificates.map((row: AnyRow) => [String(row.perconto_id), row]));
@@ -2382,7 +2391,7 @@ function CalibrationCertificatePanel({
     { value: "", label: "Pilih alat diterima" },
     ...tools.map((tool: AnyRow) => ({ value: String(tool.id), label: `${tool.nomor_perconto} · ${tool.sifat_perconto}`, badges: [`Diterima ${dateLabel(tool.tanggal_diterima)}`] })),
   ];
-  const canSubmit = view === "laporan" && canMutateJob && ["laboratorium", "superadmin"].includes(currentUserRole);
+  const canSubmit = ["laporan", "distribusi"].includes(view) && canMutateJob && ["laboratorium", "superadmin"].includes(currentUserRole);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -2488,7 +2497,7 @@ function CalibrationCertificateCard({
     MENUNGGU_L2: "pimpinan",
   };
   const stage = String(certificate.status ?? "");
-  const canReview = view === "verifikasi" && (currentUserRole === "superadmin" || currentUserRole === stageRole[stage]);
+  const canReview = ["verifikasi", "distribusi"].includes(view) && Boolean(stageRole[stage]) && (currentUserRole === "superadmin" || currentUserRole === stageRole[stage]);
 
   async function decide(decision: "SETUJU" | "PERLU_REVISI") {
     if (decision === "PERLU_REVISI" && !note.trim()) return;
