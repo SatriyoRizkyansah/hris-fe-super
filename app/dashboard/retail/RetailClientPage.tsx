@@ -301,7 +301,7 @@ export default function RetailClientPage() {
       label: canCreateOrder ? "Buat order baru" : "Lihat permohonan",
       onClick: () => {
         if (!canCreateOrder) return showRetailQueue();
-        window.location.assign("/dashboard/proyek/inisiasi");
+        window.location.assign("/dashboard/proyek?buat=order");
       },
     },
     ...(canSubmitKjlServices ? [{ label: "Susun layanan & tarif KJL", onClick: () => window.location.assign("/dashboard/retail/susun-kjl") }] : []),
@@ -398,7 +398,7 @@ export default function RetailClientPage() {
         {canPrepareKjlTechnical && <Button variant="outline" render={<Link href="/dashboard/retail/verifikasi-kebutuhan-kjl" />}><FlaskConical size={16} /> Verifikasi Pemtek</Button>}
         {canOpenRoPlan && <Link href="/dashboard/retail/pembagian-pekerjaan"><Button variant="outline"><ClipboardList size={16} /> Pembagian Job Retail</Button></Link>}
         {canManageTariffs && <Button variant="outline" render={<Link href="/dashboard/katalog-analisis" />}><Settings2 size={16} /> Katalog & Tarif</Button>}
-        {canCreateOrder && <Button render={<Link href="/dashboard/proyek/inisiasi" />}><Plus size={16} /> Buat order baru</Button>}
+        {canCreateOrder && <Button render={<Link href="/dashboard/proyek?buat=order" />}><Plus size={16} /> Buat order baru</Button>}
       </div>
     </header>
 

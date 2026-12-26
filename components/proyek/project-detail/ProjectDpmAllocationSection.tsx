@@ -94,8 +94,8 @@ function projectInfoFrom(project: ProjectDetail): ProjectInfoForm {
       : (project.nilai_kontrak ? String(project.nilai_kontrak) : ""),
     kurs_kontrak: project.kurs_kontrak == null ? "" : String(project.kurs_kontrak),
     termin_list: existingTerms.length
-      ? existingTerms.map((term) => ({ key: createClientId(), persentase: String(term.persentase) }))
-      : [{ key: createClientId(), persentase: "100" }],
+      ? existingTerms.map((term, index) => ({ key: `project-info-term-${index + 1}`, persentase: String(term.persentase) }))
+      : [{ key: "project-info-term-1", persentase: "100" }],
   };
 }
 
@@ -297,12 +297,16 @@ export function ProjectDpmAllocationSection({
   })();
   const readyToSubmit = allSubmitted && persistedProjectInfoReady && savedTotalsMatch;
   const pendingUnits = participants.filter((unit) => !unit.alokasi_dikirim_pada);
-  async function reserveJobNumber(key: string) {
+  async function reserveJobNumber(key: string, unitId?: string) {
     if (reservationRequests.current.has(key)) return;
+    if (!unitId) {
+      setError("Pilih DPM pemilik Job sebelum nomor Job disiapkan.");
+      return;
+    }
     reservationRequests.current.add(key);
     try {
       setBrowserToken();
-      const response = await requestHrisApi<{ data?: { id: string; nomor_job: string } }>("/api/proyek/job-number/reserve", { method: "POST" });
+      const response = await requestHrisApi<{ data?: { id: string; nomor_job: string } }>("/api/proyek/job-number/reserve", { method: "POST", body: JSON.stringify({ unit_pemilik_id: unitId }) });
       const reservation = bodyData<{ id: string; nomor_job: string }>(response);
       if (!reservation?.id || !reservation.nomor_job) throw new Error("Nomor Job tidak diterima dari server.");
       setJobs((current) => current.map((job) => job.key === key && !job.job_proyek_id ? { ...job, nomor_job: reservation.nomor_job, nomor_job_reservasi_id: reservation.id } : job));
@@ -366,7 +370,7 @@ export function ProjectDpmAllocationSection({
     setProjectInfo(nextProjectInfo);
     setJobs(nextJobs);
     setError("");
-    for (const job of nextJobs) if (!job.job_proyek_id && !job.nomor_job_reservasi_id) void reserveJobNumber(job.key);
+    for (const job of nextJobs) if (!job.job_proyek_id && !job.nomor_job_reservasi_id) void reserveJobNumber(job.key, job.unit_pemilik_id);
   }
 
   function requestCloseAllocation() {
@@ -425,7 +429,7 @@ export function ProjectDpmAllocationSection({
 
   useEffect(() => {
     if (!open || !targetUnitId) return;
-    for (const job of jobs) if (!job.job_proyek_id && !job.nomor_job_reservasi_id) void reserveJobNumber(job.key);
+    for (const job of jobs) if (!job.job_proyek_id && !job.nomor_job_reservasi_id) void reserveJobNumber(job.key, job.unit_pemilik_id);
   }, [open, targetUnitId, jobs]);
 
   const saveAllocation = use_mutation({
@@ -504,6 +508,7 @@ export function ProjectDpmAllocationSection({
 
   function changeJobOwner(key: string, unitId: string) {
     setJobs((current) => current.map((job) => job.key === key ? { ...job, unit_pemilik_id: unitId } : job));
+    if (!jobs.find((job) => job.key === key)?.job_proyek_id) void reserveJobNumber(key, unitId);
   }
 
   function updateRo(jobKey: string, roKey: string, field: "mak_id" | "plafon", value: string) {
@@ -513,7 +518,7 @@ export function ProjectDpmAllocationSection({
   function addJob() {
     const job = newJob(targetUnitId, projectInfo.termin_list);
     setJobs((current) => [...current, job]);
-    void reserveJobNumber(job.key);
+    void reserveJobNumber(job.key, targetUnitId);
   }
 
   function updateJobTermAllocation(jobKey: string, termKey: string, value: string) {

@@ -64,7 +64,7 @@ export function RetailProjectDetailWorkspace({ job, role, returnTo, onChanged }:
 
   return <main className="hris-page space-y-5 pb-8">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <Link href={returnTo ?? "/dashboard/proyek"} className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"><ArrowLeft size={16} /> {returnTo ? "Kembali ke antrean Pengujian" : "Kembali ke Proyek & RO"}</Link>
+      <Link href={returnTo ?? "/dashboard/proyek"} className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"><ArrowLeft size={16} /> {returnTo ? "Kembali ke antrean Pengujian" : "Kembali ke Pemantauan Proyek"}</Link>
       <Button variant="outline" render={<Link href={`/dashboard/retail/${encodeURIComponent(String(job.id))}`} />}><FileText size={15} /> Buka proses KJL <ArrowUpRight size={14} /></Button>
     </div>
 
@@ -109,7 +109,7 @@ export function RetailProjectDetailWorkspace({ job, role, returnTo, onChanged }:
 
     <Card>
       <CardHeader className="flex flex-wrap items-start justify-between gap-3 border-b px-5 py-4">
-        <div><CardTitle className="flex items-center gap-2 text-base"><Wallet size={17} className="text-sky-700" /> Status pengajuan RO</CardTitle><p className="text-sm text-muted-foreground">Alur Retail memakai tahapan validasi Proyek &amp; RO. Tahap notulen proyek tidak berlaku untuk Retail.</p></div>
+        <div><CardTitle className="flex items-center gap-2 text-base"><Wallet size={17} className="text-sky-700" /> Status pengajuan RO</CardTitle><p className="text-sm text-muted-foreground">Alur Retail memakai tahapan validasi proyek. Tahap notulen tidak berlaku untuk Retail.</p></div>
         <div className="flex flex-wrap items-center gap-2">
           {validationStage ? <StatusBadge status="warn">Menunggu {validationStage}</StatusBadge> : null}
           {canReview ? <Button type="button" variant="outline" render={<Link href="/dashboard/proyek/validasi-ro?sumber=RETAIL" />}>Buka antrean validasi</Button> : null}

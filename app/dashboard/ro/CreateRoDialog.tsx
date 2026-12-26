@@ -129,7 +129,7 @@ export function CreateRoDialog({ open, onOpenChange, onCreated }: { open: boolea
     reservationRequests.current.add(requestKey);
     void (async () => {
       try {
-        const response = await requestHrisApi("/api/proyek/job-number/reserve", { method: "POST" });
+        const response = await requestHrisApi("/api/proyek/job-number/reserve", { method: "POST", body: JSON.stringify({ unit_pemilik_id: form.id_unit_koordinator }) });
         const reservation = unwrapEnvelope<{ id: string; nomor_job: string }>(response).data;
         if (!reservation?.id || !reservation.nomor_job) throw new Error("Nomor Job tidak diterima dari server.");
         setForm((current) => current.id_proyek === projectId && current.job_proyek_id === jobId

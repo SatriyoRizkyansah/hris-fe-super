@@ -158,7 +158,7 @@ export type ProjectDetail = Omit<ProyekItemDto, "nama_client" | "client_id" | "c
       jenis_laporan: "LHU" | "LHS" | "SERTIFIKAT_KALIBRASI" | "LAPORAN_TENAGA_AHLI" | "DOKUMEN_HASIL";
       nomor_laporan: string;
       tanggal_laporan: string;
-      status: "MENUNGGU_KETUA_KELOMPOK" | "MENUNGGU_L1" | "MENUNGGU_L2" | "FINAL_VERIFIED" | "PERLU_REVISI";
+      status: "DRAFT" | "MENUNGGU_KETUA_KELOMPOK" | "MENUNGGU_L1" | "MENUNGGU_L2" | "FINAL_VERIFIED" | "PERLU_REVISI";
       file_path: string;
       catatan_pengaju?: string | null;
       diunggah_pada: string;

@@ -55,10 +55,9 @@ const sections: SidebarSection[] = [
     icon: BriefcaseBusiness,
     groups: [
       {
-        title: "Proyek & RO",
+        title: "Pembuatan & Pemantauan Proyek",
         items: [
-          { href: "/dashboard/proyek/inisiasi", label: "Buat Order", icon: FileText, roles: ["superadmin", "pilt_cs", "pilt_manager_operasional", "koordinator", "subkoor"] },
-          { href: "/dashboard/proyek", label: "Proyek & RO", icon: BriefcaseBusiness, roles: ["superadmin", "pilt_cs", "pilt_manager_operasional", "koordinator", "subkoor", "keu_penguji", "keu_billing", "ro_verifikator_teknis", "kepala_bagian_umum", "pimpinan", "laboratorium", "ketua_kelompok"] },
+          { href: "/dashboard/proyek", label: "Pembuatan & Pemantauan Proyek", icon: BriefcaseBusiness, roles: ["superadmin", "pilt_cs", "pilt_manager_operasional", "koordinator", "subkoor", "keu_penguji", "keu_billing", "ro_verifikator_teknis", "kepala_bagian_umum", "pimpinan", "laboratorium", "ketua_kelompok"] },
           { href: "/dashboard/proyek/validasi-ro", label: "Validasi RO", icon: ClipboardCheck, roles: ["superadmin", "ro_verifikator_teknis", "kepala_bagian_umum", "pimpinan"] },
           { href: "/dashboard/kontrak", label: "Kontrak", icon: FileText, roles: ["superadmin", "pilt_cs", "pilt_manager_operasional", "pilt_pemtek", "pilt_kasir", "ketua_kelompok", "laboratorium", "analis", "pju_admin", "koordinator", "subkoor", "ro_verifikator_teknis", "keu_penguji", "keu_billing", "keu_bendahara_pendapatan", "keu_subkoor", "keu_kasubag", "kepala_bagian_umum", "pimpinan"] },
           { href: "/dashboard/ro", label: "RO", icon: ClipboardCheck, roles: ["superadmin", "koordinator", "subkoor", "keu_penguji", "ro_verifikator_teknis", "kepala_bagian_umum"] },
@@ -216,7 +215,6 @@ const allowedPath: Record<string, string[]> = {
   "/dashboard/pegawai": ["superadmin", "koordinator"],
   "/dashboard/unit-kerja": ["superadmin", "koordinator"],
   "/dashboard/proyek": ["superadmin", "pilt_cs", "pilt_manager_operasional", "koordinator", "subkoor", "keu_penguji", "keu_billing", "ro_verifikator_teknis", "kepala_bagian_umum", "pimpinan", "laboratorium", "ketua_kelompok"],
-  "/dashboard/proyek/inisiasi": ["superadmin", "pilt_cs", "pilt_manager_operasional", "koordinator", "subkoor"],
   "/dashboard/retail/pembagian-pekerjaan": ["superadmin", "koordinator", "subkoor", "pilt_cs", "pju_admin", "ro_verifikator_teknis", "kepala_bagian_umum", "pimpinan"],
   "/dashboard/proyek/validasi-ro": ["superadmin", "ro_verifikator_teknis", "kepala_bagian_umum", "pimpinan"],
   "/dashboard/kontrak/proyek": ["superadmin", "pilt_cs", "pilt_manager_operasional", "koordinator", "subkoor", "keu_penguji", "keu_billing", "ro_verifikator_teknis", "kepala_bagian_umum", "pimpinan"],

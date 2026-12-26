@@ -84,6 +84,8 @@ const blankProjectForm = (): ProjectForm => ({
 const blankRevisionRo = (): RoDraft => ({ key: createClientId(), mak_id: "", plafon: 0, plafonText: "", detailMode: "later", no_kontrak: "", pj: "" });
 const blankRevisionJob = (unitId = ""): JobDraft => ({ key: createClientId(), unit_pemilik_id: unitId, nama_job: "", kategori_job: "", ada_sampel: null, jenis_bukti_hasil: null, ros: [blankRevisionRo()] });
 const blankRevisionTerm = (percentage = ""): TerminDraft => ({ key: createClientId(), nomor_termin: 1, persentase: Number(percentage) || 0, persentaseText: percentage });
+const initialRevisionJob = (): JobDraft => ({ key: "revision-initial-job", unit_pemilik_id: "", nama_job: "", kategori_job: "", ada_sampel: null, jenis_bukti_hasil: null, ros: [{ key: "revision-initial-ro", mak_id: "", plafon: 0, plafonText: "", detailMode: "later", no_kontrak: "", pj: "" }] });
+const initialRevisionTerm = (): TerminDraft => ({ key: "revision-initial-term", nomor_termin: 1, persentase: 100, persentaseText: "100" });
 const normalizeUnitId = (value: unknown) =>
   String(value ?? "")
     .trim()
@@ -99,11 +101,11 @@ export default function ProyekDetailClientPage({ id, returnTo }: { id: string; r
   const [requestRevision, setRequestRevision] = useState(false);
   const [revisionOpen, setRevisionOpen] = useState(false);
   const [revisionForm, setRevisionForm] = useState<ProjectForm>(blankProjectForm);
-  const [revisionJobs, setRevisionJobs] = useState<JobDraft[]>([blankRevisionJob()]);
+  const [revisionJobs, setRevisionJobs] = useState<JobDraft[]>([initialRevisionJob()]);
   const reservationRequests = useRef(new Set<string>());
   const [revisionLeadUnitId, setRevisionLeadUnitId] = useState("");
   const [revisionCollaboratorIds, setRevisionCollaboratorIds] = useState<string[]>([]);
-  const [revisionTerms, setRevisionTerms] = useState<TerminDraft[]>([blankRevisionTerm("100")]);
+  const [revisionTerms, setRevisionTerms] = useState<TerminDraft[]>([initialRevisionTerm()]);
   const [revisionContractFile, setRevisionContractFile] = useState<File | null>(null);
   const [revisionRabFile, setRevisionRabFile] = useState<File | null>(null);
   const [revisionError, setRevisionError] = useState("");
@@ -264,12 +266,13 @@ export default function ProyekDetailClientPage({ id, returnTo }: { id: string; r
   const isUmum = ["superadmin", "kepala_bagian_umum"].includes(identity.role ?? "");
   const isSubmitter = identity.role === "superadmin" || (["koordinator", "subkoor"].includes(identity.role ?? "") && identity.userId === String(project?.diajukan_oleh_id ?? ""));
 
-  async function reserveRevisionJobNumber(jobKey: string) {
+  async function reserveRevisionJobNumber(jobKey: string, unitId?: string) {
+    if (!unitId) return;
     if (reservationRequests.current.has(jobKey)) return;
     reservationRequests.current.add(jobKey);
     try {
       setBrowserToken();
-      const response = await requestHrisApi("/api/proyek/job-number/reserve", { method: "POST" });
+      const response = await requestHrisApi("/api/proyek/job-number/reserve", { method: "POST", body: JSON.stringify({ unit_pemilik_id: unitId }) });
       const reservation = unwrapEnvelope<{ id: string; nomor_job: string }>(response).data;
       if (!reservation?.id || !reservation.nomor_job) throw new Error("Nomor Job tidak diterima dari server.");
       setRevisionJobs((current) => current.map((job) => (job.key === jobKey && !job.id ? { ...job, nomor_job: reservation.nomor_job, nomor_job_reservasi_id: reservation.id } : job)));
@@ -283,7 +286,7 @@ export default function ProyekDetailClientPage({ id, returnTo }: { id: string; r
   useEffect(() => {
     if (!revisionOpen) return;
     for (const job of revisionJobs) {
-      if (!job.id && !job.nomor_job_reservasi_id) void reserveRevisionJobNumber(job.key);
+      if (!job.id && !job.nomor_job_reservasi_id) void reserveRevisionJobNumber(job.key, job.unit_pemilik_id);
     }
   }, [revisionOpen, revisionJobs]);
   const invalidate = async (): Promise<void> => {
@@ -574,8 +577,8 @@ export default function ProyekDetailClientPage({ id, returnTo }: { id: string; r
       setActionError(apiErrorMessage(error));
     }
   }
-  if (detail.isLoading) return <div className="p-6 text-sm text-muted-foreground">Memuat detail Proyek &amp; RO...</div>;
-  if (!project && retailDetail.isLoading) return <div className="p-6 text-sm text-muted-foreground">Memuat order Retail ke ruang Proyek &amp; RO...</div>;
+  if (detail.isLoading) return <div className="p-6 text-sm text-muted-foreground">Memuat detail proyek...</div>;
+  if (!project && retailDetail.isLoading) return <div className="p-6 text-sm text-muted-foreground">Memuat order Retail...</div>;
   if (!project && retailOrder) return <RetailProjectDetailWorkspace job={retailOrder} role={String(identity.role ?? "")} returnTo={safeReturnTo} onChanged={async () => { await retailDetail.refetch(); }} />;
   if (!project)
     return (

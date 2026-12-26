@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, Eye, LoaderCircle, Plus, Trash2, FilePenLine, Upload } from "lucide-react";
+import { ArrowRight, BriefcaseBusiness, Check, Eye, FilePenLine, FlaskConical, LoaderCircle, Plus, Trash2, Upload } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Modal } from "@/components/modal/Modal";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { DataTable } from "@/components/table/DataTable";
 import { EmptyData } from "@/components/loading/EmptyData";
@@ -20,7 +21,7 @@ import { use_mutation } from "@/lib/api/use_mutation";
 import { use_query } from "@/lib/api/use_query";
 import { useCurrentUser } from "@/lib/api/hooks";
 import { bodyData, envelopeRows, unwrapEnvelope, apiErrorMessage, requestHrisApi } from "@/lib/hris/api";
-import { formatDate, formatRupiah, humanizeStatus, projectStatusLabel, projectStatusTone } from "@/lib/hris/format";
+import { formatDate, formatRupiah, projectStatusLabel, projectStatusTone } from "@/lib/hris/format";
 import { browserIdentity } from "@/lib/hris/identity";
 import { createClientId } from "@/lib/utils/client-id";
 import type { ProyekItemDto } from "@/lib/api/generated/api-generated";
@@ -38,36 +39,34 @@ type UnifiedOrderRow = {
   nomor_order: string;
   nomor_job: string;
   nomor_kontrak: string;
-  kontrak_id: string;
   nama: string;
   klien: string;
   tahun: string;
   unit: string;
   unit_id: string;
   status: string;
-  service_status: string;
   jobs_count: number;
   ro_count: number;
   nilai: number;
+  tracking: OrderTracking;
   raw: ProyekItemDto | Record<string, any>;
 };
+type OrderTracking = {
+  code: string;
+  label: string;
+  owner: string;
+  summary: string;
+  tone: "ok" | "warn" | "danger" | "neutral";
+  step: number;
+  steps: number;
+  href: string;
+  actionLabel: string;
+};
 const DRAFTS_STORAGE_KEY = "lemigas:proyek:drafts:v1";
-const PROJECT_STATUS_FILTERS = [
-  { label: "Menunggu alokasi Job/RO DPM", value: "MENUNGGU_ALOKASI_DPM" },
-  { label: "Menunggu verifikasi RO Teknis", value: "MENUNGGU_VALIDASI_LAYANAN" },
-  { label: "Menunggu notulen", value: "MENUNGGU_NOTULEN" },
-  { label: "Menunggu validasi Bagian Umum", value: "MENUNGGU_VALIDASI_UMUM" },
-  { label: "Menunggu persetujuan Pimpinan", value: "MENUNGGU_VALIDASI_PIMPINAN" },
-  { label: "Perlu revisi Verifikator RO Teknis", value: "PERLU_REVISI_LAYANAN" },
-  { label: "Perlu revisi Bagian Umum", value: "PERLU_REVISI_UMUM" },
-  { label: "Perlu revisi Pimpinan", value: "PERLU_REVISI_PIMPINAN" },
-  { label: "Berjalan · Disetujui Pimpinan", value: "DISETUJUI_PIMPINAN" },
-  { label: "Selesai", value: "SELESAI" },
-  { label: "Ditolak Verifikator RO Teknis", value: "DITOLAK_LAYANAN" },
-  { label: "Ditolak Bagian Umum", value: "DITOLAK_UMUM" },
-  { label: "Ditolak Pimpinan", value: "DITOLAK_PIMPINAN" },
-];
 const currentYear = new Date().getFullYear();
+const INITIAL_JOB_KEY = "project-form-initial-job";
+const INITIAL_RO_KEY = "project-form-initial-ro";
+const INITIAL_TERM_KEY = "project-form-initial-term";
 const normalizeUnitId = (value: unknown) =>
   String(value ?? "")
     .trim()
@@ -97,6 +96,149 @@ const blankRo = (): RoDraft => ({
 });
 const blankJob = (unitId = ""): JobDraft => ({ key: createClientId(), unit_pemilik_id: unitId, nama_job: "", kategori_job: "", ada_sampel: null, jenis_bukti_hasil: null, ros: [blankRo()] });
 const blankTermin = (persentase = ""): TerminDraft => ({ key: createClientId(), nomor_termin: 1, persentase: Number(persentase) || 0, persentaseText: persentase });
+const initialJob = (): JobDraft => ({ key: INITIAL_JOB_KEY, unit_pemilik_id: "", nama_job: "", kategori_job: "", ada_sampel: null, jenis_bukti_hasil: null, ros: [{ key: INITIAL_RO_KEY, mak_id: "", plafon: 0, plafonText: "", detailMode: "later", no_kontrak: "", pj: "" }] });
+const initialTerm = (): TerminDraft => ({ key: INITIAL_TERM_KEY, nomor_termin: 1, persentase: 100, persentaseText: "100" });
+
+function projectTracking(project: ProyekItemDto): OrderTracking {
+  const status = String(project.status_proyek ?? "");
+  const base = {
+    code: status || "BELUM_DITETAPKAN",
+    label: status === "MENUNGGU_ALOKASI_DPM" ? "Menunggu alokasi Job & RO" : projectStatusLabel(status),
+    tone: projectStatusTone(status),
+    steps: 7,
+    href: `/dashboard/proyek/${encodeURIComponent(project.id)}`,
+    actionLabel: "Lihat alur",
+  } satisfies Omit<OrderTracking, "owner" | "summary" | "step">;
+  const byStatus: Record<string, { owner: string; summary: string; step: number }> = {
+    MENUNGGU_ALOKASI_DPM: { owner: "DPM / unit pelaksana", summary: "Susun pembagian Job dan RO", step: 1 },
+    MENUNGGU_VALIDASI_LAYANAN: { owner: "Verifikator RO Teknis", summary: "Pemeriksaan rencana Job dan RO", step: 2 },
+    MENUNGGU_NOTULEN: { owner: "Verifikator RO Teknis", summary: "Unggah notulen pembahasan", step: 3 },
+    MENUNGGU_VALIDASI_UMUM: { owner: "Bagian Umum", summary: "Pemeriksaan anggaran dan administrasi", step: 4 },
+    MENUNGGU_VALIDASI_PIMPINAN: { owner: "Pimpinan", summary: "Persetujuan akhir proyek", step: 5 },
+    DISETUJUI_PIMPINAN: { owner: "Unit pelaksana", summary: "Proyek berjalan", step: 6 },
+    SELESAI: { owner: "Selesai", summary: "BAST telah diunggah", step: 7 },
+    PERLU_REVISI_LAYANAN: { owner: "DPM / unit pelaksana", summary: "Perbaiki rencana sesuai catatan teknis", step: 2 },
+    PERLU_REVISI_UMUM: { owner: "DPM / unit pelaksana", summary: "Perbaiki data sesuai catatan Bagian Umum", step: 4 },
+    PERLU_REVISI_PIMPINAN: { owner: "DPM / unit pelaksana", summary: "Perbaiki data sesuai catatan Pimpinan", step: 5 },
+    DITOLAK_LAYANAN: { owner: "Ditolak", summary: "Pengajuan ditolak pada verifikasi teknis", step: 2 },
+    DITOLAK_UMUM: { owner: "Ditolak", summary: "Pengajuan ditolak pada pemeriksaan Bagian Umum", step: 4 },
+    DITOLAK_PIMPINAN: { owner: "Ditolak", summary: "Pengajuan ditolak pada persetujuan Pimpinan", step: 5 },
+  };
+  return { ...base, ...(byStatus[status] ?? { owner: "Unit pengelola", summary: "Tahap proyek belum dipetakan", step: 1 }) };
+}
+
+function retailTracking(order: Record<string, any>): OrderTracking {
+  const validation = String(order.status_validasi_teknis ?? "LEGACY");
+  const roStatus = String(order.status_rencana_ro ?? "LEGACY");
+  const contract = order.kontrak && typeof order.kontrak === "object" ? order.kontrak : null;
+  const contractId = String(contract?.id ?? "");
+  const payment = String(order.status_pembayaran_dimuka ?? "TIDAK_BERLAKU");
+  const paymentLabels: Record<string, string> = {
+    BELUM_DIBAYAR: "Pembayaran di muka: belum dibayar",
+    SEBAGIAN: "Pembayaran di muka: sebagian",
+    LUNAS: "Pembayaran di muka: lunas",
+    REFUND_DIAJUKAN: "Pembayaran di muka: refund diajukan",
+    REFUND_SEBAGIAN: "Pembayaran di muka: refund sebagian",
+    REFUND_SELESAI: "Pembayaran di muka: refund selesai",
+  };
+  const kjlLabels: Record<string, string> = {
+    MENUNGGU_PILT_CS: "Menunggu susun KJL",
+    MENUNGGU_PEMTEK: "Menunggu pemeriksaan Pemtek",
+    MENUNGGU_KETUA_KELOMPOK: "Menunggu validasi Ketua Kelompok",
+    PERLU_PERBAIKAN: "Perlu perbaikan KJL",
+    DISETUJUI: "KJL disetujui",
+    DITOLAK: "KJL ditolak",
+    SUBKONTRAK: "Subkontrak disetujui",
+  };
+  const roStages: Record<string, { label: string; owner: string; summary: string; tone: OrderTracking["tone"]; step: number }> = {
+    BELUM_DIALOKASIKAN: { label: "Menunggu pembagian Job & RO", owner: "PILT / DPM", summary: "KJL dan kontrak sudah tercatat", tone: "warn", step: 3 },
+    DRAFT: { label: "Penyusunan Job & RO", owner: "DPM / unit pelaksana", summary: "Pembagian Job dan RO sedang disiapkan", tone: "warn", step: 3 },
+    MENUNGGU_VALIDASI_LAYANAN: { label: "Menunggu verifikasi RO Teknis", owner: "Verifikator RO Teknis", summary: "Paket Job dan RO sedang diperiksa", tone: "warn", step: 3 },
+    MENUNGGU_VALIDASI_UMUM: { label: "Menunggu validasi Bagian Umum", owner: "Bagian Umum", summary: "Rencana RO sedang diperiksa", tone: "warn", step: 3 },
+    MENUNGGU_VALIDASI_PIMPINAN: { label: "Menunggu persetujuan Pimpinan", owner: "Pimpinan", summary: "Persetujuan akhir rencana RO", tone: "warn", step: 3 },
+    PERLU_PERBAIKAN: { label: "Perlu perbaikan Job & RO", owner: "DPM / unit pelaksana", summary: "Perbaiki paket sesuai catatan verifikator", tone: "danger", step: 3 },
+    DISETUJUI: { label: "Job & RO disetujui", owner: "Unit pelaksana", summary: "Siap dilanjutkan ke proses pengujian", tone: "ok", step: 3 },
+    DITOLAK: { label: "Rencana Job & RO ditolak", owner: "Ditolak", summary: "Rencana Job & RO tidak disetujui", tone: "danger", step: 3 },
+  };
+  const kjlOwners: Record<string, string> = {
+    MENUNGGU_PILT_CS: "PILT Customer Service",
+    MENUNGGU_PEMTEK: "PILT Pemtek",
+    MENUNGGU_KETUA_KELOMPOK: "Ketua Kelompok",
+    PERLU_PERBAIKAN: "PILT / Pemtek",
+  };
+  const detailPath = `/dashboard/proyek/${encodeURIComponent(String(order.id ?? ""))}`;
+  const paymentSummary = paymentLabels[payment];
+  const statusSummary = (summary: string) => [summary, paymentSummary].filter(Boolean).join(" · ");
+
+  if (["MENUNGGU_PILT_CS", "MENUNGGU_PEMTEK", "MENUNGGU_KETUA_KELOMPOK", "PERLU_PERBAIKAN", "DITOLAK"].includes(validation)) {
+    const rejected = validation === "DITOLAK";
+    return {
+      code: `KJL_${validation}`,
+      label: kjlLabels[validation] ?? "Menunggu proses KJL",
+      owner: rejected ? "Ditolak" : kjlOwners[validation] ?? "PILT / Pemtek",
+      summary: statusSummary(validation === "PERLU_PERBAIKAN" ? "KJL dikembalikan untuk perbaikan" : "Proses persetujuan layanan Retail"),
+      tone: rejected ? "danger" : validation === "PERLU_PERBAIKAN" ? "danger" : "warn",
+      step: 1,
+      steps: 4,
+      href: `/dashboard/retail/${encodeURIComponent(String(order.id ?? ""))}`,
+      actionLabel: "Buka proses KJL",
+    };
+  }
+
+  if (validation === "DISETUJUI" && !contractId) {
+    return {
+      code: "MENUNGGU_KONTRAK_RETAIL",
+      label: "Menunggu kontrak dibuat",
+      owner: "PILT Customer Service",
+      summary: "KJL disetujui · kontrak belum dicatat",
+      tone: "warn",
+      step: 2,
+      steps: 4,
+      href: "/dashboard/kontrak?sumber=RETAIL",
+      actionLabel: "Buat kontrak",
+    };
+  }
+
+  if (roStatus !== "LEGACY" && roStages[roStatus]) {
+    const stage = roStages[roStatus];
+    return {
+      code: `RETAIL_${roStatus}`,
+      label: stage.label,
+      owner: stage.owner,
+      summary: statusSummary(stage.summary),
+      tone: stage.tone,
+      step: stage.step,
+      steps: 4,
+      href: detailPath,
+      actionLabel: "Lihat alur",
+    };
+  }
+
+  const legacyLabels: Record<string, { label: string; owner: string; tone: OrderTracking["tone"]; step: number }> = {
+    PERMOHONAN_DITERIMA: { label: "Permohonan Retail diterima", owner: "PILT", tone: "neutral", step: 2 },
+    PERCONTO_DITERIMA: { label: "Perconto diterima", owner: "PILT", tone: "warn", step: 4 },
+    PENGUJIAN: { label: "Dalam pengujian", owner: "Laboratorium / analis", tone: "warn", step: 4 },
+    LHU_TERBIT: { label: "LHU terbit", owner: "PILT", tone: "warn", step: 4 },
+    SIAP_DITAGIH: { label: "Siap ditagih", owner: "Keuangan", tone: "warn", step: 4 },
+    INVOICE_DITERBITKAN: { label: "Invoice diterbitkan", owner: "Pelanggan / Keuangan", tone: "warn", step: 4 },
+    LUNAS: { label: "Lunas", owner: "Selesai", tone: "ok", step: 4 },
+    SELESAI: { label: "Selesai", owner: "Selesai", tone: "ok", step: 4 },
+    DIBATALKAN: { label: "Dibatalkan", owner: "Ditutup", tone: "danger", step: 4 },
+  };
+  const legacy = legacyLabels[String(order.status ?? "")] ?? { label: "Tahap Retail belum dipetakan", owner: "PILT", tone: "neutral" as const, step: contractId ? 3 : 1 };
+  const contractSummary = contractId ? `Kontrak ${contract?.nomor_kontrak ? `· ${contract.nomor_kontrak}` : "tercatat"}` : "Kontrak belum dicatat";
+  return {
+    code: `RETAIL_${String(order.status ?? "BELUM_DITETAPKAN")}`,
+    label: legacy.label,
+    owner: legacy.owner,
+    summary: statusSummary(`${contractSummary} · ${legacy.label}`),
+    tone: legacy.tone,
+    step: legacy.step,
+    steps: 4,
+    href: detailPath,
+    actionLabel: "Lihat alur",
+  };
+}
 
 function restoreJobDrafts(draft: ProjectLocalDraft, defaultUnitId: string): JobDraft[] {
   if (draft.jobs?.length) {
@@ -150,13 +292,14 @@ export default function ProyekClientPage() {
   const [sourceFilter, setSourceFilter] = useState("__all");
   const [open, setOpen] = useState(false);
   const [retailIntakeOpen, setRetailIntakeOpen] = useState(false);
+  const [createChoiceOpen, setCreateChoiceOpen] = useState(false);
   const [orderNotice, setOrderNotice] = useState("");
   const [form, setForm] = useState<ProjectForm>(blankForm);
-  const [jobs, setJobs] = useState<JobDraft[]>([blankJob()]);
+  const [jobs, setJobs] = useState<JobDraft[]>([initialJob()]);
   const [unitPengusulId, setUnitPengusulId] = useState("");
   const [unitKolaborasiIds, setUnitKolaborasiIds] = useState<string[]>([]);
   const [orderReservation, setOrderReservation] = useState<{ id: string; nomor_order: string } | null>(null);
-  const [terms, setTerms] = useState<TerminDraft[]>([blankTermin("100")]);
+  const [terms, setTerms] = useState<TerminDraft[]>([initialTerm()]);
   const [sk, setSk] = useState<File | null>(null);
   const [rab, setRab] = useState<File | null>(null);
   const [formError, setFormError] = useState("");
@@ -167,12 +310,16 @@ export default function ProyekClientPage() {
   const [localDrafts, setLocalDrafts] = useState<ProjectLocalDraft[]>([]);
   const [editingDraftId, setEditingDraftId] = useState<string | null>(null);
 
-  async function reserveJobNumber(jobKey: string) {
+  async function reserveJobNumber(jobKey: string, unitId: string) {
+    if (!unitId) {
+      setFormError("Pilih unit pemilik Job sebelum nomor disiapkan.");
+      return;
+    }
     if (jobNumberRequests.current.has(jobKey)) return;
     jobNumberRequests.current.add(jobKey);
     try {
       setBrowserToken();
-      const response = await requestHrisApi("/api/proyek/job-number/reserve", { method: "POST" });
+      const response = await requestHrisApi("/api/proyek/job-number/reserve", { method: "POST", body: JSON.stringify({ unit_pemilik_id: unitId }) });
       const reservationResult = unwrapEnvelope<{ id: string; nomor_job: string }>(response);
       const reservation = (reservationResult.data ?? reservationResult) as { id?: string; nomor_job?: string };
       if (!reservation?.id || !reservation.nomor_job) throw new Error("Nomor Job tidak diterima dari server.");
@@ -249,45 +396,47 @@ export default function ProyekClientPage() {
     const projectRows: UnifiedOrderRow[] = projects.map((project) => {
       const units = project.unit_terlibat ?? [];
       const firstUnit = units[0];
+      const tracking = projectTracking(project);
       return {
         id: project.id,
         source: "PROYEK",
         nomor_order: String((project as ProyekItemDto & { nomor_order_pilt?: string | null }).nomor_order_pilt ?? ""),
         nomor_job: "",
         nomor_kontrak: String(project.no_kontrak ?? ""),
-        kontrak_id: String((project as ProyekItemDto & { kontrak?: { id?: string } }).kontrak?.id ?? ""),
-        nama: project.nama_proyek || "Order Proyek",
+        nama: project.nama_proyek || "Order Non-Retail",
         klien: String(project.nama_client ?? "—"),
         tahun: String(project.tahun_fiscal ?? ""),
         unit: units.map((unit) => unit.nama_unit).filter(Boolean).join(", ") || String(project.nama_unit_pengaju ?? "—"),
         unit_id: firstUnit?.id ?? "",
-        status: String(project.status_proyek),
-        service_status: "",
+        status: tracking.code,
         jobs_count: Number(project.job_list?.length ?? 0),
         ro_count: Number(project.jumlah_ro ?? 0),
         nilai: Number(project.nilai_kontrak ?? 0),
+        tracking,
         raw: project,
       };
     });
-    const retailRows: UnifiedOrderRow[] = retailOrders.map((order) => ({
+    const retailRows: UnifiedOrderRow[] = retailOrders.map((order) => {
+      const tracking = retailTracking(order);
+      return {
       id: String(order.id),
       source: "RETAIL",
       nomor_order: String(order.nomor_order_pilt ?? ""),
       nomor_job: String(order.nomor_job ?? ""),
       nomor_kontrak: String(order.kontrak?.nomor_kontrak ?? ""),
-      kontrak_id: String(order.kontrak?.id ?? ""),
-      nama: String(order.nama_pekerjaan ?? order.nama_layanan ?? "Permohonan Retail / KJL"),
+      nama: String(order.nama_pekerjaan ?? order.nama_layanan ?? "Permohonan Retail"),
       klien: String(order.client?.nama ?? order.nama_pelanggan ?? "—"),
       tahun: String(order.tahun_fiscal ?? ""),
       unit: String(order.unit_pelaksana?.nama_unit ?? "—"),
       unit_id: String(order.unit_pelaksana_id ?? ""),
-      status: String(order.status_rencana_ro && order.status_rencana_ro !== "LEGACY" ? order.status_rencana_ro : order.status_validasi_teknis ?? order.status ?? "BELUM_DITETAPKAN"),
-      service_status: String(order.status_validasi_teknis ?? ""),
+      status: tracking.code,
       jobs_count: Number(order.alokasi_dpm_list?.length ?? 0),
       ro_count: Number((order.alokasi_dpm_list ?? []).reduce((total: number, allocation: Record<string, any>) => total + Number(allocation.ro_list?.length ?? 0), 0)),
       nilai: Number(order.nilai_layanan ?? order.nilai_kontrak ?? 0),
+      tracking,
       raw: order,
-    }));
+      };
+    });
     return [...projectRows, ...retailRows].sort((a, b) => {
       const date = (row: UnifiedOrderRow) => new Date(String((row.raw as any).created_at ?? 0)).getTime();
       return date(b) - date(a);
@@ -324,13 +473,20 @@ export default function ProyekClientPage() {
   const canCreateRetail = mounted && ["superadmin", "pilt_cs", "pilt_manager_operasional"].includes(activeRole);
   useEffect(() => {
     if (!canCreate || autoOpenInitiationHandled.current || typeof window === "undefined") return;
-    const initiation = new URLSearchParams(window.location.search).get("inisiasi");
+    const params = new URLSearchParams(window.location.search);
+    const initiation = params.get("inisiasi");
+    if (params.get("buat") === "order") {
+      autoOpenInitiationHandled.current = true;
+      window.history.replaceState({}, "", "/dashboard/proyek");
+      startOrderCreation();
+      return;
+    }
     if (initiation !== "proyek" && initiation !== "retail") return;
     autoOpenInitiationHandled.current = true;
     window.history.replaceState({}, "", "/dashboard/proyek");
     if (initiation === "retail") {
       if (canCreateRetail) setRetailIntakeOpen(true);
-      else setOrderNotice("Pembuatan permohonan Retail/KJL hanya tersedia untuk Superadmin dan operator PILT.");
+      else setOrderNotice("Pembuatan permohonan Retail hanya tersedia untuk Superadmin dan operator PILT.");
       return;
     }
     openNewApplication();
@@ -353,12 +509,24 @@ export default function ProyekClientPage() {
     window.requestAnimationFrame(() => document.getElementById("project-list")?.scrollIntoView({ behavior: "smooth", block: "start" }));
   }
 
+  function startOrderCreation() {
+    if (canCreate && canCreateRetail) {
+      setCreateChoiceOpen(true);
+      return;
+    }
+    if (canCreateRetail) {
+      setRetailIntakeOpen(true);
+      return;
+    }
+    if (canCreate) openNewApplication();
+  }
+
   const allWorkflowActions: ProjectWorkflowAction[] = [
     {
       label: canCreate ? "Buat order baru" : "Lihat daftar proyek",
       onClick: () => {
         if (!canCreate) return showProjectQueue("__all");
-        router.push("/dashboard/proyek/inisiasi");
+        startOrderCreation();
       },
     },
     {
@@ -633,18 +801,18 @@ export default function ProyekClientPage() {
 
   const years = [...new Set([...unifiedOrders.map((row) => row.tahun).filter(Boolean), String(currentYear)])].sort((a, b) => Number(b) - Number(a));
   const unifiedUnitOptions = [...new Set(unifiedOrders.map((row) => row.unit).filter((value) => value && value !== "—"))].sort((a, b) => a.localeCompare(b, "id" )).map((value) => ({ label: value, value }));
-  const unifiedStatusOptions = [...new Set([...PROJECT_STATUS_FILTERS.map((item) => item.value), ...unifiedOrders.map((row) => row.status).filter(Boolean)])]
-    .map((value) => ({ value, label: PROJECT_STATUS_FILTERS.find((item) => item.value === value)?.label ?? humanizeStatus(value) }));
+  const unifiedStatusOptions = [...new Map(unifiedOrders.map((row) => [row.tracking.code, { value: row.tracking.code, label: row.tracking.label }])).values()]
+    .sort((a, b) => a.label.localeCompare(b.label, "id"));
   const tableRows = unifiedOrders.map((row) => ({ ...row, koordinator: row.unit, status_proyek: row.status }));
   return (
     <section className="hris-page space-y-5">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold">Proyek &amp; RO</h1>
-          <p className="mt-1 max-w-3xl text-sm text-muted-foreground">Satu daftar untuk order Retail/KJL dan Proyek. Keduanya memakai nomor order, ruang kerja Job &amp; RO, serta antrean validasi yang sama; Retail tetap melalui proses KJL.</p>
+          <h1 className="text-2xl font-bold">Pemantauan Proyek</h1>
+          <p className="mt-1 max-w-3xl text-sm text-muted-foreground">Lacak order Retail dan Non-Retail dari permohonan, kontrak, pembagian Job &amp; RO, sampai pengujian. Tiap baris menunjukkan tahap aktif dan penanggung jawab berikutnya.</p>
         </div>
         {canCreate && (
-          <Button render={<Link href="/dashboard/proyek/inisiasi" />}><Plus size={16} /> Buat order baru</Button>
+          <Button type="button" onClick={startOrderCreation}><Plus size={16} /> Buat order baru</Button>
         )}
       </header>
       <ProjectWorkflowDiagram actions={workflowActions} />
@@ -654,7 +822,7 @@ export default function ProyekClientPage() {
           <CardContent className="space-y-3">
             <div className="space-y-3 pt-4">
               <div>
-                <h2 className="font-semibold">Draft Pengajuan Proyek ({localDrafts.length})</h2>
+                <h2 className="font-semibold">Draft Pengajuan Non-Retail ({localDrafts.length})</h2>
                 <p className="mt-1 text-sm text-muted-foreground">Draft hanya tersimpan di browser ini. Berpindah browser, profil, atau perangkat membuat draft tidak tersedia.</p>
               </div>
               {localDrafts.map((draft) => (
@@ -683,24 +851,24 @@ export default function ProyekClientPage() {
         <CardContent className="space-y-4 pt-4">
           {list.isError ? (
             <EmptyData
-              label="Daftar order Proyek belum dapat dimuat."
+              label="Daftar order Non-Retail belum dapat dimuat."
               action={<Button type="button" variant="outline" size="sm" onClick={() => void list.refetch()}>Coba lagi</Button>}
             />
           ) : (
             <>
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-muted/20 px-4 py-3">
                 <div>
-                  <h2 className="font-semibold">Semua order</h2>
-                  <p className="mt-1 text-sm text-muted-foreground">Retail dimulai melalui KJL. Setelah pembagian Job, keduanya masuk ke antrean validasi RO bersama.</p>
+                  <h2 className="font-semibold">Daftar order dan progres</h2>
+                  <p className="mt-1 text-sm text-muted-foreground">Status Retail mengikuti KJL, kontrak, dan rencana RO. Status Non-Retail mengikuti persetujuan DPM, verifikator, Bagian Umum, dan Pimpinan.</p>
                 </div>
                 <div className="flex flex-wrap gap-2 text-xs">
                   <span className="rounded-full border bg-background px-3 py-1.5">Total {unifiedOrders.length}</span>
                   <span className="rounded-full border border-cyan-200 bg-cyan-50 px-3 py-1.5 text-cyan-900">Retail {unifiedOrders.filter((row) => row.source === "RETAIL").length}</span>
-                  <span className="rounded-full border border-violet-200 bg-violet-50 px-3 py-1.5 text-violet-900">Proyek {unifiedOrders.filter((row) => row.source === "PROYEK").length}</span>
+                  <span className="rounded-full border border-violet-200 bg-violet-50 px-3 py-1.5 text-violet-900">Non-Retail {unifiedOrders.filter((row) => row.source === "PROYEK").length}</span>
                 </div>
               </div>
               {retailOrdersQuery.isError && currentUser.data?.canViewRetail === true && (
-                <Alert variant="destructive"><AlertDescription>Order Retail belum dapat dimuat. Daftar Proyek tetap tersedia; muat ulang untuk mencoba lagi.</AlertDescription></Alert>
+                <Alert variant="destructive"><AlertDescription>Order Retail belum dapat dimuat. Daftar Non-Retail tetap tersedia; muat ulang untuk mencoba lagi.</AlertDescription></Alert>
               )}
               <DataTable
                 columns={[
@@ -719,7 +887,7 @@ export default function ProyekClientPage() {
                     key: "source",
                     header: "JENIS",
                     className: "w-28 whitespace-nowrap",
-                    render: (row: typeof tableRows[number]) => <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${row.source === "RETAIL" ? "bg-cyan-50 text-cyan-800" : "bg-violet-50 text-violet-800"}`}>{row.source === "RETAIL" ? "Retail / KJL" : "Proyek"}</span>,
+                    render: (row: typeof tableRows[number]) => <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${row.source === "RETAIL" ? "bg-cyan-50 text-cyan-800" : "bg-violet-50 text-violet-800"}`}>{row.source === "RETAIL" ? "Retail" : "Non-Retail"}</span>,
                   },
                   {
                     key: "nama",
@@ -741,12 +909,13 @@ export default function ProyekClientPage() {
                   },
                   {
                     key: "status_proyek",
-                    header: "STATUS / TAHAP",
-                    className: "min-w-[13rem]",
+                    header: "TAHAP AKTIF / PENANGGUNG JAWAB",
+                    className: "min-w-[17rem]",
                     render: (row: typeof tableRows[number]) => (
-                      <div className="space-y-1.5">
-                        <StatusBadge status={row.source === "PROYEK" ? projectStatusTone(row.status as ProyekItemDto["status_proyek"]) : "neutral"}>{row.source === "PROYEK" ? projectStatusLabel(row.status as ProyekItemDto["status_proyek"]) : humanizeStatus(row.status)}</StatusBadge>
-                        {row.source === "RETAIL" && row.service_status && <p className="text-xs text-muted-foreground">Status KJL · {humanizeStatus(row.service_status)}</p>}
+                      <div className="min-w-56 space-y-2">
+                        <StatusBadge status={row.tracking.tone}>{row.tracking.label}</StatusBadge>
+                        <p className="text-xs leading-5 text-muted-foreground">{row.tracking.summary}</p>
+                        <p className="text-[11px] text-muted-foreground">PIC: {row.tracking.owner}</p>
                       </div>
                     ),
                   },
@@ -757,13 +926,16 @@ export default function ProyekClientPage() {
                     render: (row: typeof tableRows[number]) => {
                       if (row.source === "RETAIL") {
                         const retailStatus = String((row.raw as Record<string, any>).status_rencana_ro ?? row.status);
+                        const canManageRetailContract = ["superadmin", "pilt_cs", "pilt_manager_operasional"].includes(activeRole);
+                        const contractAction = row.tracking.code === "MENUNGGU_KONTRAK_RETAIL" && !canManageRetailContract;
                         const canValidateRetail = (isServiceValidator && retailStatus === "MENUNGGU_VALIDASI_LAYANAN")
                           || (isUmumValidator && retailStatus === "MENUNGGU_VALIDASI_UMUM")
                           || (isPimpinanValidator && retailStatus === "MENUNGGU_VALIDASI_PIMPINAN");
                         return (
-                          <div className="flex justify-end gap-1">
+                          <div className="flex flex-wrap justify-end gap-1">
                             {canValidateRetail ? <Button size="sm" variant="outline" render={<Link href="/dashboard/proyek/validasi-ro?sumber=RETAIL" />}><Check size={15} /> Validasi paket</Button> : null}
-                            <Button size="sm" variant="outline" render={<Link href={`/dashboard/proyek/${encodeURIComponent(row.id)}`} />}>Detail Proyek &amp; RO</Button>
+                            {row.tracking.actionLabel !== "Lihat alur" && !contractAction && <Button size="sm" variant={row.tracking.actionLabel === "Buat kontrak" ? "default" : "outline"} render={<Link href={row.tracking.href} />}>{row.tracking.actionLabel}</Button>}
+                            <Button size="sm" variant="ghost" render={<Link href={`/dashboard/proyek/${encodeURIComponent(row.id)}`} />}><Eye size={15} /> Detail</Button>
                           </div>
                         );
                       }
@@ -779,10 +951,8 @@ export default function ProyekClientPage() {
                           {(canValidateLayanan || canValidateUmum || canValidatePimpinan) && (
                             <Button size="sm" variant="outline" render={<Link href="/dashboard/proyek/validasi-ro?sumber=PROYEK" />}><Check size={15} /> Validasi paket</Button>
                           )}
-                          {!("pilt,pilt_cs,pilt_manager_operasional".split(",").includes(activeRole)) && <>
-                            <ProjectFinalReportButton compact project={project} />
-                            <Button variant="ghost" size="sm" render={<Link href={`/dashboard/proyek/${project.id}`} />}><Eye size={15} /> Detail</Button>
-                          </>}
+                          {!("pilt,pilt_cs,pilt_manager_operasional".split(",").includes(activeRole)) && <ProjectFinalReportButton compact project={project} />}
+                          <Button variant="ghost" size="sm" render={<Link href={row.tracking.href} />}><Eye size={15} /> Detail alur</Button>
                         </div>
                       );
                     },
@@ -795,7 +965,7 @@ export default function ProyekClientPage() {
                 searchPlaceholder="Cari nomor order, Job, kontrak, klien, atau unit..."
                 rowsPerPageOptions={[10, 25, 50]}
                 filters={[
-                  { field: "source", label: "Jenis order", options: [{ value: "PROYEK", label: "Proyek" }, { value: "RETAIL", label: "Retail / KJL" }] },
+                  { field: "source", label: "Jenis order", options: [{ value: "PROYEK", label: "Non-Retail" }, { value: "RETAIL", label: "Retail" }] },
                   { field: "tahun", label: "Tahun Fiscal", options: years.map((value) => ({ label: value, value })) },
                   { field: "koordinator", label: "DPM / Unit", options: unifiedUnitOptions },
                   { field: "status_proyek", label: "Tahap", options: unifiedStatusOptions },
@@ -807,12 +977,34 @@ export default function ProyekClientPage() {
                   if (field === "koordinator") setKoordinator(value);
                   if (field === "status_proyek") setStatusProyek(value);
                 }}
-                emptyMessage={list.isLoading || (currentUser.data?.canViewRetail && retailOrdersQuery.isLoading) ? "Memuat order..." : "Belum ada order Proyek atau Retail."}
+                emptyMessage={list.isLoading || (currentUser.data?.canViewRetail && retailOrdersQuery.isLoading) ? "Memuat order..." : "Belum ada order Retail atau Non-Retail."}
               />
             </>
           )}
         </CardContent>
       </Card>
+      <Modal
+        open={createChoiceOpen}
+        onClose={() => setCreateChoiceOpen(false)}
+        title="Buat order baru"
+        description="Pilih jalur order. Form berikutnya akan menyesuaikan alur Retail atau Non-Retail."
+        size="md"
+        bodyClassName="space-y-3"
+        footer={<Button type="button" variant="outline" onClick={() => setCreateChoiceOpen(false)}>Batal</Button>}
+      >
+        <div className="grid gap-3 sm:grid-cols-2">
+          {canCreateRetail && <button type="button" onClick={() => { setCreateChoiceOpen(false); setRetailIntakeOpen(true); }} className="group rounded-xl border border-cyan-200 bg-cyan-50/50 p-4 text-left transition-colors hover:border-cyan-400 hover:bg-cyan-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-600">
+            <span className="flex size-10 items-center justify-center rounded-xl bg-cyan-100 text-cyan-800"><FlaskConical size={20} /></span>
+            <span className="mt-3 flex items-center justify-between gap-2 font-semibold">Retail <ArrowRight size={16} className="text-cyan-800 transition-transform group-hover:translate-x-0.5" /></span>
+            <span className="mt-1 block text-sm leading-relaxed text-muted-foreground">Mulai dari permohonan layanan dan proses KJL.</span>
+          </button>}
+          {canCreate && <button type="button" onClick={() => { setCreateChoiceOpen(false); openNewApplication(); }} className="group rounded-xl border border-violet-200 bg-violet-50/50 p-4 text-left transition-colors hover:border-violet-400 hover:bg-violet-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-600">
+            <span className="flex size-10 items-center justify-center rounded-xl bg-violet-100 text-violet-800"><BriefcaseBusiness size={20} /></span>
+            <span className="mt-3 flex items-center justify-between gap-2 font-semibold">Non-Retail <ArrowRight size={16} className="text-violet-800 transition-transform group-hover:translate-x-0.5" /></span>
+            <span className="mt-1 block text-sm leading-relaxed text-muted-foreground">Buat order proyek dengan tahap persetujuan dan alokasi Job/RO.</span>
+          </button>}
+        </div>
+      </Modal>
       <RetailOrderIntakeModal
         open={retailIntakeOpen}
         onOpenChange={setRetailIntakeOpen}

@@ -1841,8 +1841,7 @@ function JobCard({
     }
     const path = job.sumber === "PROYEK" ? `/api/proyek/jobs/${job.id}/bukti-hasil` : `/api/retail/jobs/${job.id}/bukti-hasil`;
     const payload = {
-      tanggal_laporan: reportDate,
-      ...(expectedOutput === "LHU" ? lhuPayload : { nomor_laporan: documentNumber }),
+      ...(expectedOutput === "LHU" ? lhuPayload : { tanggal_laporan: reportDate, nomor_laporan: documentNumber }),
       simpan_draft: saveDraft,
     };
     await execute(
@@ -2219,10 +2218,9 @@ function JobCard({
               </label> : <label className="grid gap-1 text-sm">
                 Nomor / ID dokumen eksternal *
                 <Input required maxLength={100} value={externalReportNumber || (["DRAFT", "PERLU_REVISI"].includes(String(latest?.status)) ? String(latest?.nomor_laporan ?? "") : "")} onChange={(event) => setExternalReportNumber(event.target.value)} className="h-10" placeholder={`Nomor pada ${jobOutputLabel(expectedOutput)}`} />
-                {expectedOutput === "SERTIFIKAT_KALIBRASI" && <span className="text-xs leading-5 text-muted-foreground">Isi nomor yang tercetak pada sertifikat dari luar aplikasi.</span>}
               </label>}
               <label className="grid gap-1 text-sm">
-                {expectedOutput === "LHU" ? "Tanggal Penerbitan / Date of Issued *" : expectedOutput === "SERTIFIKAT_KALIBRASI" ? "Tanggal terbit sertifikat *" : "Tanggal laporan *"}
+                {expectedOutput === "LHU" ? "Tanggal Penerbitan / Date of Issued *" : "Tanggal laporan *"}
                 <Input required type="date" value={reportDate} onChange={(event) => { setReportDate(event.target.value); setLhuPreviewUrl(""); setLhuPreviewError(""); }} className="h-10" />
               </label>
               {expectedOutput === "LHU" ? (
