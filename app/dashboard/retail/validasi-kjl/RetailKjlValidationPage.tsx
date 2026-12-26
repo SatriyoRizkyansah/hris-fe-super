@@ -151,7 +151,7 @@ export default function RetailKjlValidationPage() {
         }),
       });
       setValidationTarget(null);
-      setSuccessMessage(`${decisionLabel(decision)} · ${validationTarget.nomor_job} berhasil dicatat.`);
+      setSuccessMessage(`${decisionLabel(decision)} · ${validationTarget.nomor_order_pilt ?? validationTarget.nomor_job} berhasil dicatat.`);
       await queueQuery.refetch();
     } catch (error) {
       setValidationError(apiErrorMessage(error));
@@ -163,9 +163,9 @@ export default function RetailKjlValidationPage() {
   const columns = [
     {
       key: "nomor_job",
-      header: "Job / Tanggal",
+      header: "KJL / Tanggal",
       className: "min-w-[10rem]",
-      render: (row: Row) => <div><p className="font-semibold">{row.nomor_job}</p><p className="mt-1 text-xs text-muted-foreground">Permohonan {displayDate(row.tanggal_permohonan)}</p></div>,
+      render: (row: Row) => <div><p className="font-semibold">{row.nomor_order_pilt ?? row.nomor_job}</p><p className="mt-1 text-xs text-muted-foreground">Permohonan {displayDate(row.tanggal_permohonan)}</p></div>,
     },
     {
       key: "pelanggan",
@@ -262,7 +262,7 @@ export default function RetailKjlValidationPage() {
         </CardContent>
       </Card>
 
-      <Modal open={Boolean(detail)} onClose={() => setDetail(null)} title={`Detail KJL · ${detail?.nomor_job ?? ""}`} description={detail ? `${detail.nama_pelanggan ?? detail.client?.nama ?? "Klien belum tercatat"} · Order ${detail.nomor_order_pilt ?? "belum tercatat"}` : undefined} size="xl" contentClassName="!max-h-[94dvh]" bodyClassName="space-y-3 bg-muted/20" footer={<>
+      <Modal open={Boolean(detail)} onClose={() => setDetail(null)} title={`Detail KJL · ${detail?.nomor_order_pilt ?? detail?.nomor_job ?? ""}`} description={detail ? `${detail.nama_pelanggan ?? detail.client?.nama ?? "Klien belum tercatat"}` : undefined} size="xl" contentClassName="!max-h-[94dvh]" bodyClassName="space-y-3 bg-muted/20" footer={<>
         {detail ? <Link href={`/dashboard/retail/${detail.id}`}><Button type="button" variant="outline"><ArrowUpRight size={15} /> Buka halaman Job</Button></Link> : null}
         <Button type="button" variant="outline" onClick={() => setDetail(null)}>Tutup</Button>
         {detail?.status_validasi_teknis === "MENUNGGU_KETUA_KELOMPOK" ? <Button type="button" onClick={() => { openValidation(detail); setDetail(null); }}><ClipboardCheck /> Validasi KJL</Button> : null}
@@ -271,7 +271,7 @@ export default function RetailKjlValidationPage() {
           <ModalSection title="Ringkasan permohonan" description="Identitas dasar yang digunakan untuk meninjau KJL." action={<StatusBadge status={decisionTone(detail.status_validasi_teknis)}>{decisionLabel(detail.status_validasi_teknis)}</StatusBadge>} className="bg-background">
             <dl className="grid gap-x-5 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
               {[
-                ["Nomor Job", detail.nomor_job],
+                ["Nomor KJL", detail.nomor_order_pilt ?? detail.nomor_job],
                 ["Tanggal permohonan", displayDate(detail.tanggal_permohonan)],
                 ["Klien", detail.nama_pelanggan ?? detail.client?.nama],
                 ["Unit pelaksana", `${detail.unit_pelaksana?.kode_unit ? `${detail.unit_pelaksana.kode_unit} · ` : ""}${detail.unit_pelaksana?.nama_unit ?? "Unit belum tercatat"}`],
@@ -329,7 +329,7 @@ export default function RetailKjlValidationPage() {
         </> : null}
       </Modal>
 
-      <Modal open={Boolean(validationTarget)} onClose={() => { if (!saving) setValidationTarget(null); }} title={`Validasi KJL · ${validationTarget?.nomor_job ?? ""}`} description="Catat keputusan atas penawaran Pemtek. Persetujuan menetapkan nama pekerjaan dan diskon final." size="lg" bodyClassName="space-y-4" footer={<><Button variant="outline" disabled={saving} onClick={() => void decide("PERLU_PERBAIKAN")}><RotateCcw /> Minta perbaikan</Button><Button variant="outline" disabled={saving} onClick={() => void decide("DITOLAK")}><X /> Tolak</Button><Button variant="outline" disabled={saving} onClick={() => void decide("SUBKONTRAK")}>Tandai subkontrak</Button><Button disabled={saving || !approvalReady} onClick={() => void decide("DISETUJUI")}>{saving ? <LoaderCircle className="animate-spin" /> : <Check />} Setujui KJL</Button></>}>
+      <Modal open={Boolean(validationTarget)} onClose={() => { if (!saving) setValidationTarget(null); }} title={`Validasi KJL · ${validationTarget?.nomor_order_pilt ?? validationTarget?.nomor_job ?? ""}`} description="Catat keputusan atas penawaran Pemtek. Persetujuan menetapkan nama pekerjaan dan diskon final." size="lg" bodyClassName="space-y-4" footer={<><Button variant="outline" disabled={saving} onClick={() => void decide("PERLU_PERBAIKAN")}><RotateCcw /> Minta perbaikan</Button><Button variant="outline" disabled={saving} onClick={() => void decide("DITOLAK")}><X /> Tolak</Button><Button variant="outline" disabled={saving} onClick={() => void decide("SUBKONTRAK")}>Tandai subkontrak</Button><Button disabled={saving || !approvalReady} onClick={() => void decide("DISETUJUI")}>{saving ? <LoaderCircle className="animate-spin" /> : <Check />} Setujui KJL</Button></>}>
         {validationTarget ? <div className="space-y-4">
           <Alert className="border-sky-200 bg-sky-50 text-sky-950"><ClipboardCheck /><AlertDescription>Jika disetujui, nilai setelah diskon menjadi dasar kontrak Retail. PILT Customer Service mencatat kontrak pada tahap berikutnya.</AlertDescription></Alert>
           <ModalSection title="Ringkasan penawaran">

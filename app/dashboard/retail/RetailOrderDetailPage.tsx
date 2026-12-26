@@ -552,8 +552,8 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
             <h1 className="mt-2 break-words text-2xl font-bold tracking-tight sm:text-3xl">{job.nama_pekerjaan || job.nama_pelanggan || "Permohonan KJL"}</h1>
             <p className="mt-2 text-sm text-muted-foreground">{job.nama_pelanggan} <span className="px-1.5">·</span> {job.unit_pelaksana?.nama_unit ?? "Unit pelaksana belum tersedia"}</p>
             <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted-foreground">
-              <span><strong className="font-semibold text-foreground">Order</strong> {job.nomor_order_pilt ?? job.nomor_job}</span>
-              <span><strong className="font-semibold text-foreground">Job</strong> {job.nomor_job}</span>
+              <span><strong className="font-semibold text-foreground">No. KJL</strong> {job.nomor_order_pilt ?? job.nomor_job}</span>
+              {job.alokasi_dpm_list?.length ? <span><strong className="font-semibold text-foreground">Job</strong> {job.alokasi_dpm_list.map((item: { nomor_job: string }) => item.nomor_job).join(", ")}</span> : null}
               <span><strong className="font-semibold text-foreground">Diajukan</strong> {dateLabel(job.tanggal_permohonan)}</span>
               {job.kontrak?.nomor_kontrak && <span><strong className="font-semibold text-foreground">Kontrak</strong> {job.kontrak.nomor_kontrak}</span>}
             </div>
@@ -847,7 +847,7 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
         <div className="border-t">
         <dl className="grid gap-x-8 px-5 py-2 sm:grid-cols-2 sm:px-6">
           {[
-            ["Nomor job", job.nomor_job],
+            ["Nomor KJL", job.nomor_order_pilt ?? job.nomor_job],
             ["Nama klien", job.nama_pelanggan],
             ["Unit pelaksana", job.unit_pelaksana?.nama_unit ?? "—"],
             ["Jenis pekerjaan", job.kategori_job ? String(job.kategori_job).replaceAll("_", " ") : "Belum ditetapkan"],
@@ -1081,7 +1081,7 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
         open={expenseOpen}
         onClose={() => setExpenseOpen(false)}
         title="Ajukan Belanja Layanan Retail"
-        description={`${job.nomor_job} · ${job.nama_pelanggan} · sumber dana OPS_KANTOR`}
+        description={`KJL ${job.nomor_order_pilt ?? job.nomor_job} · ${job.nama_pelanggan} · sumber dana OPS_KANTOR`}
         size="md"
         bodyClassName="space-y-4"
         footer={
@@ -1133,7 +1133,7 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
           setReviewError("");
         }}
         title={reviewMode ? (expenseDetail?.status === "DIAJUKAN" ? "Validasi Keuangan - Penguji" : expenseDetail?.status === "DISETUJUI_KARWAS" ? "Validasi Keuangan" : "Persetujuan Kabag") : "Rincian Pengajuan Belanja Retail"}
-        description={expenseDetail ? `${expenseDetail.nomor_pengajuan} · ${job.nomor_job} · ${job.nama_pelanggan}` : undefined}
+        description={expenseDetail ? `${expenseDetail.nomor_pengajuan} · KJL ${job.nomor_order_pilt ?? job.nomor_job} · ${job.nama_pelanggan}` : undefined}
         size="lg"
         bodyClassName="space-y-4"
         footer={
@@ -1191,7 +1191,7 @@ export default function RetailOrderDetailPage({ id }: { id: string }) {
                 {[
                   ["Nomor pengajuan", expenseDetail.nomor_pengajuan],
                   ["Status", expenseStatus(String(expenseDetail.status ?? "")).label],
-                  ["Order retail", `${job.nomor_job} · ${job.nama_pelanggan}`],
+                  ["KJL retail", `${job.nomor_order_pilt ?? job.nomor_job} · ${job.nama_pelanggan}`],
                   ["Unit pelaksana", job.unit_pelaksana?.nama_unit ?? "—"],
                   ["Barang / kebutuhan", expenseDetail.nama_kegiatan],
                   ["Tanggal pengajuan", dateLabel(expenseDetail.tanggal)],

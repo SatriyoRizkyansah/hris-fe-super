@@ -10,6 +10,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { DataTable } from "@/components/table/DataTable";
 import { requestHrisApi, bodyData, apiErrorMessage } from "@/lib/hris/api";
 import { formatRupiah } from "@/lib/hris/format";
+import { BillingIdentityCell } from "@/components/invoice/BillingIdentityCell";
 import { checkpointRoleLabel, InvoiceReviewTimeline, PROFORMA_REVIEW_STAGES, BILLING_REVIEW_STAGES, INVOICE_REVIEW_STAGES, PAYMENT_REVIEW_STAGES, type InvoiceCheckpointItem } from "@/components/invoice/InvoiceReviewTimeline";
 
 type Row = {
@@ -23,6 +24,8 @@ type Row = {
   file_bukti?: string | null;
   alur_checkpoint_list?: InvoiceCheckpointItem[];
   sumber?: {
+    nomor_job_list?: string[];
+    nomor_kjl?: string | null;
     judul?: string;
     referensi?: string;
     pelanggan?: string;
@@ -186,7 +189,7 @@ export function InvoiceCheckpointQueue({
   const tableRows: TableRow[] = filteredRows.map((row) => ({
     ...row,
     table_tahap: `${row.label_tahap} ${row.sumber_jenis.replaceAll("_", " ")}`,
-    table_judul: row.sumber?.judul ?? "Data sumber tidak ditemukan",
+    table_judul: [row.sumber?.judul, ...(row.sumber?.nomor_job_list ?? []), row.sumber?.nomor_kjl, row.sumber?.pelanggan].filter(Boolean).join(" "),
     table_pelanggan: `${row.sumber?.pelanggan ?? "—"} ${row.sumber?.referensi ?? "—"}`,
     table_nilai: row.sumber?.nilai == null ? "—" : formatMoney(row.sumber.nilai, row.sumber.mata_uang),
     table_tanggal: formatDate(row.created_at),
@@ -197,19 +200,19 @@ export function InvoiceCheckpointQueue({
 
   const columns = [
     {
-      key: "table_tahap",
-      header: "TAHAP VERIFIKASI",
-      render: (row: TableRow) => <div className="min-w-44 space-y-1"><span className="inline-flex rounded-full bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-800">{row.label_tahap}</span><p className="text-xs text-muted-foreground">{row.sumber_jenis.replaceAll("_", " ")}</p></div>,
-    },
-    {
       key: "table_judul",
-      header: "TAGIHAN / JOB",
-      render: (row: TableRow) => <div className="min-w-48"><p className="font-medium">{row.sumber?.judul ?? "Data sumber tidak ditemukan"}</p><p className="mt-1 text-xs text-muted-foreground">{row.sumber?.referensi ?? "Tanpa referensi"}</p></div>,
+      header: "Pekerjaan / Pelanggan",
+      render: (row: TableRow) => <BillingIdentityCell name={row.sumber_jenis === "INVOICE" ? row.sumber?.kontrak?.nama : row.sumber?.judul} customer={row.sumber?.pelanggan} jobs={row.sumber?.nomor_job_list} kjl={row.sumber?.nomor_kjl} />,
     },
     {
       key: "table_pelanggan",
-      header: "PELANGGAN",
-      render: (row: TableRow) => <span className="min-w-36 text-sm">{row.sumber?.pelanggan ?? "—"}</span>,
+      header: "Kontrak / Referensi tagihan",
+      render: (row: TableRow) => <div className="min-w-36 space-y-1"><p className="font-medium">{row.sumber?.nomor_kontrak || row.sumber?.kontrak?.nomor || "Kontrak belum tercatat"}</p>{row.sumber?.proforma?.nomor && <p className="text-xs text-muted-foreground">Proforma: {row.sumber.proforma.nomor}</p>}{row.sumber_jenis === "INVOICE" && <p className="text-xs text-muted-foreground">Invoice: {row.sumber?.judul}</p>}{row.sumber?.termin && <p className="text-xs text-muted-foreground">Termin {row.sumber.termin.nomor}</p>}</div>,
+    },
+    {
+      key: "table_tahap",
+      header: "TAHAP VERIFIKASI",
+      render: (row: TableRow) => <div className="min-w-44 space-y-1"><span className="inline-flex rounded-full bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-800">{row.label_tahap}</span><p className="text-xs text-muted-foreground">{row.sumber_jenis.replaceAll("_", " ")}</p></div>,
     },
     {
       key: "table_nilai",

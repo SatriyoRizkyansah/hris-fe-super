@@ -165,9 +165,6 @@ export function InvoiceWorkflowProgress({
   const activeCheckpoint = proformaCheckpoints.find((item) => item.status === "MENUNGGU") ?? paymentCheckpoints.find((item) => item.status === "MENUNGGU");
   const stageIndexes: Record<string, number> = { PROFORMA_PENGUJI: 2, PROFORMA_SUBKOOR: 3, PROFORMA_VIP: 4, PROFORMA_PJU: 5, DOKUMEN_PNBP: 6, INVOICE_SUBKOOR: 9, INVOICE_VIP: 10, INVOICE_BENDAHARA: 11, PEMBAYARAN_PJU: 13, PEMBAYARAN_MO: 14 };
   const activeIndex = activeCheckpoint ? stageIndexes[activeCheckpoint.tahap] : undefined;
-  const displaySteps = waitingRole && activeIndex != null
-    ? workflowSteps.map((step, index) => index === activeIndex ? { ...step, title: `Menunggu ${waitingRole}` } : step)
-    : workflowSteps;
   const states = getStepStates(currentStatus, invoiceStatus, proformaDraftReady, taxStatus, proformaCheckpoints, paymentCheckpoints, proformaCustomerApproved);
   const compactSteps = compactWorkflowSteps.map((step) => {
     const groupStates = step.indexes.map((index) => states[index]);
@@ -192,13 +189,39 @@ export function InvoiceWorkflowProgress({
     <section className={`rounded-lg border bg-background ${compact ? "p-3" : "p-4"}`} aria-label={flow === "retail" ? "Alur invoice Retail" : "Alur pengajuan invoice Job"}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <p className="text-sm font-semibold">Alur invoice dan penerimaan</p>
-          {!compact && <p className="mt-0.5 text-xs text-muted-foreground">Validasi berjenjang dilakukan pada proforma. Setelah pelanggan menyetujui proforma, Keu Billing mencatat Faktur Pajak sebelum menerbitkan invoice resmi. Pembayaran lalu diverifikasi PJU Admin dan PILT / MO.</p>}
+          <p className="text-sm font-semibold">Alur proforma, invoice & pembayaran</p>
+          {!compact && <p className="mt-1 text-xs leading-relaxed text-muted-foreground">Ikuti urutan dari pengajuan sampai pelunasan. Setiap tahap menampilkan penanggung jawab, status, dan pemeriksa yang sudah mengambil tindakan.</p>}
         </div>
         <InvoiceWorkflowBadge status={displayStatus}>{workflowLabel}</InvoiceWorkflowBadge>
       </div>
-      <ol className={`grid gap-2 ${compact ? "sm:grid-cols-2 xl:grid-cols-5" : "sm:grid-cols-2 xl:grid-cols-3"}`}>
-        {(compact ? compactSteps : displaySteps).map((step, index) => {
+      {!compact && <ol className="space-y-4">
+        {compactWorkflowSteps.map((group, groupIndex) => <li key={group.title} className="overflow-hidden rounded-xl border">
+          <div className="flex items-start gap-3 border-b bg-muted/30 px-4 py-3">
+            <span className="grid size-7 shrink-0 place-items-center rounded-full border bg-background text-xs font-semibold">{groupIndex + 1}</span>
+            <div><h3 className="text-sm font-semibold">{group.title}</h3><p className="mt-1 text-xs leading-relaxed text-muted-foreground">{group.description}</p></div>
+          </div>
+          <ol className="grid gap-3 p-3 md:grid-cols-2">
+            {group.indexes.map((index) => {
+              const step = workflowSteps[index];
+              const stage = Object.entries(stageIndexes).find(([, value]) => value === index)?.[0];
+              const checkpoint = stage ? [...proformaCheckpoints, ...paymentCheckpoints].find((item) => item.tahap === stage) : undefined;
+              const state = states[index];
+              const returned = checkpoint?.status === "DIKEMBALIKAN";
+              const skipped = checkpoint?.status === "DILEWATI";
+              const label = canceled ? "Dibatalkan" : returned ? "Dikembalikan" : skipped ? "Dilewati (riwayat)" : state === "done" ? "Selesai" : checkpoint?.status === "MENUNGGU" || state === "current" ? "Menunggu tindakan" : "Belum dimulai";
+              return <li key={index} className={`min-w-0 rounded-lg border p-3 ${toneStyles[returned ? "rose" : stepTone(state, currentStatus)]}`}>
+                <div className="flex items-start gap-2"><span className="mt-0.5 shrink-0">{state === "done" ? <Check size={15} /> : state === "current" ? <Clock3 size={15} /> : <Circle size={14} />}</span><div className="min-w-0"><p className="text-xs font-semibold">{index + 1}. {step.title}</p><p className="mt-1 text-xs leading-relaxed opacity-80">{step.description}</p><p className="mt-2 text-xs font-semibold">{label}</p>
+                  {checkpoint?.peninjau?.nama && <p className="mt-1 text-xs">Diperiksa oleh {checkpoint.peninjau.nama}</p>}
+                  {checkpoint?.ditinjau_pada && <p className="mt-1 text-xs opacity-80">{new Date(checkpoint.ditinjau_pada).toLocaleString("id-ID", { timeZone: "Asia/Jakarta", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}</p>}
+                  {checkpoint?.catatan && <p className="mt-2 whitespace-pre-wrap text-xs leading-relaxed">Catatan: {checkpoint.catatan}</p>}
+                </div></div>
+              </li>;
+            })}
+          </ol>
+        </li>)}
+      </ol>}
+      {compact && <ol className="grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
+        {compactSteps.map((step, index) => {
           const state = compact ? compactSteps[index].state : states[index];
           const tone = stepTone(state, currentStatus);
           return (
@@ -212,7 +235,7 @@ export function InvoiceWorkflowProgress({
             </li>
           );
         })}
-      </ol>
+      </ol>}
       {invoiceStatus === "SEBAGIAN_DIBAYAR" && <p className="mt-2 text-xs text-amber-800">Penerimaan sudah dicatat sebagian; sisa tagihan masih menunggu pembayaran.</p>}
       {(currentStatus === "INVOICE_TERBIT" || Boolean(invoiceStatus)) && !["TERBIT", "TIDAK_DIPERLUKAN"].includes(String(taxStatus)) && <p className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950">Invoice ini belum memiliki catatan Faktur Pajak. Periksa data historisnya melalui menu Faktur Pajak.</p>}
       {canceled && <p className="mt-2 text-xs text-slate-600">Pengajuan ini dibatalkan dan tidak dilanjutkan ke tahap berikutnya.</p>}

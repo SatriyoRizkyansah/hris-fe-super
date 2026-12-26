@@ -1803,11 +1803,11 @@ function JobCard({
   });
   const reportVerifiers = rowsOf(reportVerifierQuery.data);
   const reportVerifierOptions = [
-    { value: "", label: "Pilih Koordinator verifikator" },
+    { value: "", label: "Pilih Koordinator atau Superadmin" },
     ...reportVerifiers.map((person) => ({
       value: String(person.id),
-      label: String(person.nama ?? "Koordinator"),
-      badges: [String(person.unit_kerja?.nama_unit ?? "")].filter(Boolean),
+      label: String(person.nama ?? "Verifikator"),
+      badges: [String(person.role?.kode === "SUPERADMIN" ? "Superadmin" : person.unit_kerja?.nama_unit ?? "Koordinator")].filter(Boolean),
     })),
   ];
 
@@ -2231,7 +2231,7 @@ function JobCard({
                       options={reportVerifierOptions}
                       value={reportVerifierId}
                       onValueChange={(value) => { setReportVerifierId(value); setLhuPreviewUrl(""); setLhuPreviewError(""); }}
-                      label="Pilih Koordinator verifikator"
+                      label="Pilih Koordinator atau Superadmin"
                       disabled={reportVerifierQuery.isLoading || reportVerifiers.length === 0 || busy === `laporan:${job.id}`}
                     />
                   </label>
@@ -2240,7 +2240,7 @@ function JobCard({
                   ) : reportVerifierQuery.isError ? (
                     <p className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{apiErrorMessage(reportVerifierQuery.error, "Daftar Koordinator gagal dimuat.")}</p>
                   ) : reportVerifiers.length === 0 ? (
-                    <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Belum ada akun Koordinator aktif yang terhubung ke unit Job ini. Hubungkan akun Koordinator terlebih dahulu agar LHU bisa diajukan.</p>
+                    <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Belum ada akun Koordinator atau Superadmin aktif yang dapat dipilih sebagai verifikator LHU.</p>
                   ) : (
                     <p className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm leading-5 text-sky-950">
                       Sistem menyusun PDF LHU dari data Job, perconto, metode, dan hasil yang sudah disetujui Laboratorium serta Ketua Kelompok. File hasil yang diunggah Analis dilampirkan setelah halaman laporan. Draft dapat diperiksa sebelum diajukan ke Koordinator yang dipilih.
@@ -2710,7 +2710,7 @@ function SampleIntakeCard({ group, busy, execute, compact = false }: { group: Jo
   const [mappingPengujianId, setMappingPengujianId] = useState("");
   const [sifat, setSifat] = useState("");
   const [jumlah, setJumlah] = useState("1");
-  const [satuan, setSatuan] = useState(receiptCatalogType === "ALAT" ? "Unit" : "Sampel");
+  const [satuan, setSatuan] = useState(receiptCatalogType === "ALAT" ? "Buah" : "Sampel");
   const [sampleSearch, setSampleSearch] = useState("");
   const [showReceiveForm, setShowReceiveForm] = useState(!compact);
   const selectedMapping = scopedMappingOptions.find((row) => String(row.id) === mappingPengujianId);
@@ -2722,7 +2722,7 @@ function SampleIntakeCard({ group, busy, execute, compact = false }: { group: Jo
     setMasterPercontoId("");
     setMappingPengujianId("");
     setSifat("");
-    setSatuan(receiptCatalogType === "ALAT" ? "Unit" : "Sampel");
+    setSatuan(receiptCatalogType === "ALAT" ? "Buah" : "Sampel");
   }, [receiptCatalogType]);
   useEffect(() => {
     if (receiptCatalogType === "ALAT") return;
@@ -2758,7 +2758,7 @@ function SampleIntakeCard({ group, busy, execute, compact = false }: { group: Jo
     setMappingPengujianId("");
     setSifat("");
     setJumlah("1");
-    setSatuan(receiptCatalogType === "ALAT" ? "Unit" : "Sampel");
+    setSatuan(receiptCatalogType === "ALAT" ? "Buah" : "Sampel");
     if (compact) setShowReceiveForm(false);
   }
   return (

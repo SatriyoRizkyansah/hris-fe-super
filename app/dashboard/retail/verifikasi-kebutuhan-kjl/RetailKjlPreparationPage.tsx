@@ -76,7 +76,7 @@ export default function RetailKjlPreparationPage() {
       key: "job",
       header: "ORDER / JOB",
       className: "min-w-[14rem]",
-      render: (row: Row) => <div><p className="text-xs font-medium text-sky-800">Order {row.nomor_order_pilt ?? "Belum tercatat"}</p><p className="mt-0.5 font-semibold">{row.nomor_job ?? "Nomor Job belum tersedia"}</p><p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{row.nama_pekerjaan || "Nama pekerjaan menunggu penetapan Ketua Kelompok"}</p></div>,
+      render: (row: Row) => <div><p className="text-xs font-medium text-sky-800">Nomor KJL</p><p className="mt-0.5 font-semibold">{row.nomor_order_pilt ?? row.nomor_job ?? "Belum tercatat"}</p><p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{row.nama_pekerjaan || "Nama pekerjaan menunggu penetapan Ketua Kelompok"}</p></div>,
     },
     {
       key: "client_unit",
@@ -169,7 +169,7 @@ export default function RetailKjlPreparationPage() {
       open={Boolean(selected)}
       onClose={() => setSelected(null)}
       title="Verifikasi Kebutuhan KJL · Pemtek"
-      description={selected ? `${selected.nomor_job ?? "Job"} · Order ${selected.nomor_order_pilt ?? "belum tercatat"} · ${selected.nama_pelanggan ?? selected.client?.nama ?? "Klien belum tercatat"}` : undefined}
+      description={selected ? `KJL ${selected.nomor_order_pilt ?? selected.nomor_job ?? "belum tercatat"} · ${selected.nama_pelanggan ?? selected.client?.nama ?? "Klien belum tercatat"}` : undefined}
       size="full"
       contentClassName="!max-h-[94dvh]"
       bodyClassName="space-y-4 bg-muted/20"

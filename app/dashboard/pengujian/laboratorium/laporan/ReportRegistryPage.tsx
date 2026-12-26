@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowUpRight, Check, FileCheck2, FilePlus2, FileText, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -176,7 +176,11 @@ function todayDateValue() {
 export default function ReportRegistryPage({ kind }: { kind: ReportPageKind }) {
   const queryClient = useQueryClient();
   const user = useCurrentUser();
-  const role = String(user.data?.role ?? "").toLowerCase();
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => setHydrated(true), []);
+  // Query cache may already contain the user/data on client navigation.
+  // Keep the first browser render identical to the server before showing actions.
+  const role = hydrated ? String(user.data?.role ?? "").toLowerCase() : "";
   const [createKind, setCreateKind] = useState<CreateKind | null>(null);
   const [selectedCandidate, setSelectedCandidate] = useState<{ candidate: Candidate; kind: CreateKind } | null>(null);
   const [candidateQuery, setCandidateQuery] = useState("");
@@ -202,7 +206,7 @@ export default function ReportRegistryPage({ kind }: { kind: ReportPageKind }) {
     refetchOnMount: "always",
   });
 
-  const jobs: Row[] = reportJobsQuery.data ?? [];
+  const jobs: Row[] = hydrated ? reportJobsQuery.data ?? [] : [];
   const reports = useMemo<ReportItem[]>(() => {
     const unique = new Map<string, ReportItem>();
     for (const job of jobs) {
@@ -257,7 +261,7 @@ export default function ReportRegistryPage({ kind }: { kind: ReportPageKind }) {
     return { lhu, lhs, sertifikat };
   }, [jobs]);
 
-  const retailJobs: Row[] = retailJobsQuery.data ?? [];
+  const retailJobs: Row[] = hydrated ? retailJobsQuery.data ?? [] : [];
   const handoverRows = useMemo(() => retailJobs.flatMap((job) => {
     const expectedOutput = outputOf(job);
     if (!expectedOutput) return [];
@@ -350,9 +354,9 @@ export default function ReportRegistryPage({ kind }: { kind: ReportPageKind }) {
           </div>
         </div>
 
-        {reportJobsQuery.isLoading ? <LoadingState label="Memuat daftar hasil dan dokumen…" /> : reportJobsQuery.isError ? <ErrorState message={apiErrorMessage(reportJobsQuery.error, "Daftar dokumen gagal dimuat.")} /> : null}
+        {!hydrated || reportJobsQuery.isLoading ? <LoadingState label="Memuat daftar hasil dan dokumen…" /> : reportJobsQuery.isError ? <ErrorState message={apiErrorMessage(reportJobsQuery.error, "Daftar dokumen gagal dimuat.")} /> : null}
 
-        {!reportJobsQuery.isLoading && !reportJobsQuery.isError && kind === "sertifikat" && <>
+        {hydrated && !reportJobsQuery.isLoading && !reportJobsQuery.isError && kind === "sertifikat" && <>
           <RegistrySummary readyCount={reportCandidates.sertifikat.length} readyLabel="Job siap dibuatkan sertifikat" recordCount={visibleCertificates.length} recordLabel="sertifikat tercatat" />
           <DataTable<CertificateItem>
             rows={visibleCertificates}
@@ -373,7 +377,7 @@ export default function ReportRegistryPage({ kind }: { kind: ReportPageKind }) {
           />
         </>}
 
-        {!reportJobsQuery.isLoading && !reportJobsQuery.isError && (kind === "lhu" || kind === "lhs") && <>
+        {hydrated && !reportJobsQuery.isLoading && !reportJobsQuery.isError && (kind === "lhu" || kind === "lhs") && <>
           <RegistrySummary readyCount={kind === "lhu" ? reportCandidates.lhu.length : reportCandidates.lhs.length} readyLabel={kind === "lhu" ? "Job siap dibuatkan LHU" : "Job siap dibuatkan dokumen"} recordCount={visibleReports.length} recordLabel="dokumen sudah dibuat" />
           <DataTable<ReportItem>
             rows={visibleReports}
@@ -387,6 +391,7 @@ export default function ReportRegistryPage({ kind }: { kind: ReportPageKind }) {
               { key: "pengajuan", header: "Pengajuan", render: ({ evidence }) => <div><p>{dateText(evidence.diunggah_pada ?? evidence.tanggal_laporan)}</p><p className="mt-1 text-xs text-muted-foreground">{evidence.pengunggah?.nama || "Pengaju belum tercatat"}</p></div> },
               { key: "status", header: "Status", render: ({ evidence }) => <StatusPill status={evidence.status} /> },
               { key: "aksi", header: "Aksi", className: "w-52 whitespace-nowrap text-right", render: ({ job, evidence }) => <div className="flex items-center justify-end gap-2 whitespace-nowrap">
+                {kind === "lhu" && evidence.status === "DRAFT" && canCreateCurrent && <Link className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-2.5 text-xs font-medium text-primary-foreground hover:bg-primary/90" href={jobDetailHref({ job, stage: "laporan", title: titleOf(job), description: "Lanjutkan pengajuan draft LHU", scope: evidence.retail_job_alokasi_id ?? job.retail_scope_id ?? null }, registryPath("lhu"))}>Ajukan LHU <ArrowUpRight className="size-3.5" /></Link>}
                 <Link className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-xs font-medium hover:bg-muted" href={`/dashboard/pengujian/laporan/${String(job.sumber).toLowerCase()}/${job.id}/${evidence.id}?kembali=${encodeURIComponent(registryPath(kind))}`}>Detail <ArrowUpRight className="size-3.5" /></Link>
                 {canReviewReport(evidence.status, role) && (role === "superadmin" || !user.data?.id || !evidence.diunggah_oleh_id || String(evidence.diunggah_oleh_id) !== String(user.data.id)) && <Button size="sm" className="h-8 gap-1.5 px-2.5 text-xs" onClick={() => openReview({ job, evidence, kind: "report" })}>Verifikasi <Check className="size-3.5" /></Button>}
               </div> },
@@ -395,8 +400,8 @@ export default function ReportRegistryPage({ kind }: { kind: ReportPageKind }) {
         </>}
 
         {kind === "penyerahan" && <>
-          {retailJobsQuery.isLoading ? <LoadingState label="Memuat penyerahan dokumen Retail…" /> : retailJobsQuery.isError ? <ErrorState message={apiErrorMessage(retailJobsQuery.error, "Daftar penyerahan dokumen gagal dimuat.")} /> : null}
-          {!retailJobsQuery.isLoading && !retailJobsQuery.isError && <>
+          {!hydrated || retailJobsQuery.isLoading ? <LoadingState label="Memuat penyerahan dokumen Retail…" /> : retailJobsQuery.isError ? <ErrorState message={apiErrorMessage(retailJobsQuery.error, "Daftar penyerahan dokumen gagal dimuat.")} /> : null}
+          {hydrated && !retailJobsQuery.isLoading && !retailJobsQuery.isError && <>
             <RegistrySummary readyCount={handoverRows.filter(({ state }) => state === "SIAP_DISERAHKAN").length} readyLabel="Menunggu pencatatan serah terima" recordCount={visibleHandovers.length} recordLabel="dokumen dalam proses / tercatat" />
             <DataTable<{ job: Row; document: Row | undefined; latest: Row | undefined; state: string }>
               rows={visibleHandovers}
@@ -442,7 +447,7 @@ export default function ReportRegistryPage({ kind }: { kind: ReportPageKind }) {
         setReviewError("");
       }
     }}>
-      <DialogContent className="max-h-[92dvh] w-[calc(100vw-1rem)] max-w-xl gap-0 overflow-y-auto p-0" showCloseButton>
+      <DialogContent className="flex max-h-[90dvh] w-[calc(100vw-2rem)] max-w-2xl flex-col gap-0 overflow-hidden p-0" showCloseButton>
         {reviewTarget && (() => {
           const { job, evidence } = reviewTarget;
           const isCertificate = reviewTarget.kind === "certificate";
@@ -456,26 +461,31 @@ export default function ReportRegistryPage({ kind }: { kind: ReportPageKind }) {
               ? "Verifikasi Koordinator"
               : evidence.status === "MENUNGGU_L2" ? "Verifikasi final" : "Pemeriksaan";
           return <>
-            <DialogHeader className="border-b bg-indigo-50/70 px-5 py-4 pr-14 sm:px-6">
+            <DialogHeader className="shrink-0 border-b bg-slate-50 px-5 py-5 pr-14 sm:px-6">
               <p className="text-xs font-semibold uppercase tracking-wide text-indigo-700">{reviewStage}</p>
-              <DialogTitle className="mt-1">{reviewTitle}</DialogTitle>
-              <DialogDescription>{documentNumber || "Dokumen belum bernomor"} · {job.nomor_job} · {titleOf(job)}</DialogDescription>
+              <DialogTitle className="mt-1 text-xl">{reviewTitle}</DialogTitle>
+              <DialogDescription className="mt-1 break-words text-sm leading-relaxed">{documentNumber || "Dokumen belum bernomor"}</DialogDescription>
             </DialogHeader>
-            <div className="space-y-4 px-5 py-5 sm:px-6">
-              <div className="rounded-xl border bg-slate-50 p-4">
+            <div className="min-h-0 min-w-0 space-y-5 overflow-y-auto px-5 py-5 sm:px-6">
+              <div className="rounded-xl border bg-white p-4 sm:p-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0"><p className="text-sm font-semibold text-slate-950">{job.nama_pelanggan ?? job.nama_client ?? titleOf(job)}</p><p className="mt-1 text-xs text-muted-foreground">{jobContext(job)}</p><p className="mt-2 text-xs text-muted-foreground">Diajukan {dateText(submittedAt)}{evidence.pengunggah?.nama ? ` oleh ${evidence.pengunggah.nama}` : ""}</p></div>
+                  <div className="min-w-0 flex-1"><p className="text-xs text-muted-foreground">Pelanggan</p><p className="mt-1 break-words font-semibold text-slate-950">{job.nama_pelanggan ?? job.nama_client ?? titleOf(job)}</p></div>
                   <StatusPill status={evidence.status} />
                 </div>
-                {!isCertificate && evidence.verifikator_koordinator?.nama && <p className="mt-3 border-t pt-3 text-xs text-muted-foreground">Koordinator tujuan: {evidence.verifikator_koordinator.nama}{evidence.verifikator_koordinator.unit_kerja?.nama_unit ? ` · ${evidence.verifikator_koordinator.unit_kerja.nama_unit}` : ""}</p>}
+                <dl className="mt-4 grid gap-4 border-t pt-4 text-sm sm:grid-cols-2">
+                  <div className="min-w-0 sm:col-span-2"><dt className="text-xs text-muted-foreground">Pekerjaan</dt><dd className="mt-1 break-words font-medium">{titleOf(job)}</dd><dd className="mt-1 break-all text-xs text-muted-foreground">{job.nomor_job}</dd></div>
+                  <div><dt className="text-xs text-muted-foreground">Tanggal pengajuan</dt><dd className="mt-1">{dateText(submittedAt)}</dd></div>
+                  <div><dt className="text-xs text-muted-foreground">Diajukan oleh</dt><dd className="mt-1">{evidence.pengunggah?.nama || "Belum tercatat"}</dd></div>
+                  {!isCertificate && <div className="sm:col-span-2"><dt className="text-xs text-muted-foreground">Verifikator tujuan</dt><dd className="mt-1">{evidence.verifikator_koordinator?.nama || "Belum ditentukan"}</dd></div>}
+                </dl>
                 {isCertificate && <p className="mt-3 border-t pt-3 text-xs text-muted-foreground">Alat: {evidence.nama_alat || "Belum dicantumkan"} · pemilik: {evidence.nama_pemilik || "Belum dicantumkan"}</p>}
               </div>
               {evidence.file_path && <a href={fileUrl(evidence.file_path)} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-2 rounded-lg border bg-white px-3 text-sm font-medium text-primary hover:bg-slate-50"><FileText className="size-4" />{isCertificate ? "Lihat sertifikat" : evidence.jenis_laporan === "LHU" ? "Lihat LHU" : "Lihat dokumen"}</a>}
               {isFinalCertificateReview && <label className="grid gap-1.5 text-sm font-medium">Tanggal terbit sertifikat *<Input required type="date" value={issueDate} onChange={(event) => setIssueDate(event.target.value)} className="h-10" /></label>}
-              <label className="grid gap-1.5 text-sm font-medium">Catatan verifikasi<textarea value={reviewNote} onChange={(event) => setReviewNote(event.target.value)} rows={3} className="min-h-24 rounded-lg border bg-white px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/40" placeholder="Opsional saat menyetujui; wajib diisi jika meminta revisi." /></label>
+              <label className="grid gap-2 text-sm font-medium">Catatan verifikasi<span className="text-xs font-normal text-muted-foreground">Wajib diisi jika meminta revisi.</span><textarea value={reviewNote} onChange={(event) => setReviewNote(event.target.value)} rows={4} className="min-h-28 w-full min-w-0 resize-y rounded-lg border bg-white px-3 py-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/40" placeholder="Tuliskan catatan atau perbaikan yang diperlukan…" /></label>
               {reviewError && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-900">{reviewError}</p>}
             </div>
-            <DialogFooter className="border-t px-5 py-4 sm:px-6">
+            <DialogFooter className="!m-0 w-full shrink-0 border-t bg-slate-50 px-5 py-4 sm:px-6">
               <Button type="button" variant="outline" disabled={reviewBusy || !reviewNote.trim()} onClick={() => void submitReview("PERLU_REVISI")}>Minta revisi</Button>
               <Button type="button" disabled={reviewBusy || (isFinalCertificateReview && !issueDate)} onClick={() => void submitReview("SETUJU")}><Check className="mr-2 size-4" />{reviewBusy ? "Menyimpan..." : isFinalCertificateReview ? "Verifikasi & terbitkan" : "Setujui"}</Button>
             </DialogFooter>

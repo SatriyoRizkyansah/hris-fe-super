@@ -357,12 +357,12 @@ export default function RetailClientPage() {
   const orderColumns = [
     {
       key: "job",
-      header: "JOB / KLIEN",
+      header: "KJL / KLIEN",
       className: "min-w-[15rem]",
       render: (row: Row) => {
         const reportType = inferJobOutput(row.kategori_job, row.ada_sampel) ?? row.jenis_bukti_hasil;
         const latest = Array.isArray(row.bukti_hasil_list) ? row.bukti_hasil_list[0] : null;
-        return <div><p className="text-xs font-medium text-sky-800">Order · {row.nomor_order_pilt ?? "Nomor lama"}</p><p className="mt-0.5 font-semibold">{row.nomor_job}</p><p className="mt-1 text-sm">{row.nama_pelanggan}</p><p className="mt-0.5 text-xs text-muted-foreground">{jobOutputLabel(reportType)} · {latest?.nomor_laporan || "Belum diajukan"}{latest?.status ? ` · ${String(latest.status).replaceAll("_", " ").toLocaleLowerCase("id-ID")}` : ""}</p></div>;
+        return <div><p className="text-xs font-medium text-sky-800">Nomor KJL</p><p className="mt-0.5 font-semibold">{row.nomor_order_pilt ?? row.nomor_job}</p><p className="mt-1 text-sm">{row.nama_pelanggan}</p><p className="mt-0.5 text-xs text-muted-foreground">{jobOutputLabel(reportType)} · {latest?.nomor_laporan || "Belum diajukan"}{latest?.status ? ` · ${String(latest.status).replaceAll("_", " ").toLocaleLowerCase("id-ID")}` : ""}</p></div>;
       },
     },
     { key: "date", header: "TANGGAL ORDER", className: "min-w-[8rem] whitespace-nowrap", render: (row: Row) => displayDate(row.tanggal_permohonan ?? row.created_at) },

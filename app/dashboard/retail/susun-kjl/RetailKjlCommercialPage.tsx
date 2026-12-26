@@ -289,7 +289,7 @@ export default function RetailKjlCommercialPage() {
           })),
         }),
       });
-      const submittedJob = String(selected.nomor_job ?? "Job");
+      const submittedJob = String(selected.nomor_order_pilt ?? selected.nomor_job ?? "KJL");
       setSelected(null);
       setNotice(`Layanan KJL ${submittedJob} dikirim ke antrean Verifikasi Kebutuhan KJL oleh Pemtek.`);
       await queueQuery.refetch();
@@ -305,7 +305,7 @@ export default function RetailKjlCommercialPage() {
       key: "nomor_job",
       header: "ORDER / JOB",
       className: "min-w-[14rem]",
-      render: (row: Row) => <div><p className="text-xs font-medium text-sky-800">Order {row.nomor_order_pilt ?? "Belum tercatat"}</p><p className="mt-0.5 font-semibold">{row.nomor_job ?? "Nomor Job belum tersedia"}</p><p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{row.nama_pekerjaan || "Nama pekerjaan menunggu penetapan Ketua Kelompok"}</p></div>,
+      render: (row: Row) => <div><p className="text-xs font-medium text-sky-800">Nomor KJL</p><p className="mt-0.5 font-semibold">{row.nomor_order_pilt ?? row.nomor_job ?? "Belum tercatat"}</p><p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{row.nama_pekerjaan || "Nama pekerjaan menunggu penetapan Ketua Kelompok"}</p></div>,
     },
     {
       key: "klien",
@@ -379,7 +379,7 @@ export default function RetailKjlCommercialPage() {
       open={Boolean(selected)}
       onClose={closeComposer}
       title="Susun layanan dan tarif KJL"
-      description={selected ? `${selected.nomor_job ?? "Job"} · ${selected.nama_pelanggan ?? selected.client?.nama ?? "Klien belum tercatat"} · Order ${selected.nomor_order_pilt ?? "belum tercatat"} · ${jobCategoryLabel(selected.kategori_job)}` : undefined}
+      description={selected ? `KJL ${selected.nomor_order_pilt ?? selected.nomor_job ?? "belum tercatat"} · ${selected.nama_pelanggan ?? selected.client?.nama ?? "Klien belum tercatat"} · ${jobCategoryLabel(selected.kategori_job)}` : undefined}
       size="full"
       contentClassName="!max-h-[94dvh]"
       bodyClassName="space-y-4 bg-muted/20"
@@ -391,7 +391,7 @@ export default function RetailKjlCommercialPage() {
     >
       {selected && <>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <div className="rounded-xl border bg-background p-3"><p className="text-xs text-muted-foreground">Permohonan</p><p className="mt-1 font-medium">{selected.nomor_job ?? "Job"}</p></div>
+          <div className="rounded-xl border bg-background p-3"><p className="text-xs text-muted-foreground">Nomor KJL</p><p className="mt-1 font-medium">{selected.nomor_order_pilt ?? selected.nomor_job ?? "Belum tercatat"}</p></div>
           <div className="rounded-xl border bg-background p-3"><p className="text-xs text-muted-foreground">Klien</p><p className="mt-1 font-medium">{selected.nama_pelanggan ?? selected.client?.nama ?? "Belum tercatat"}</p></div>
           <div className="rounded-xl border bg-background p-3"><p className="text-xs text-muted-foreground">Jenis kajian / layanan</p><p className="mt-1 font-medium">{jobCategoryLabel(selected.kategori_job)}</p>{jobSampleRequirementLabel(selected.kategori_job, selected.ada_sampel) && <p className="mt-1 text-xs text-muted-foreground">Sampel: {jobSampleRequirementLabel(selected.kategori_job, selected.ada_sampel)}</p>}</div>
           <div className="rounded-xl border bg-background p-3"><p className="text-xs text-muted-foreground">Tahap sesudah dikirim</p><p className="mt-1 font-medium text-sky-800">Verifikasi kebutuhan oleh Pemtek</p></div>

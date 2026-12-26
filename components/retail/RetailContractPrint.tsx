@@ -189,7 +189,7 @@ export function RetailContractPrint({ job, contract, language }: { job: Row; con
           <thead><tr><th>{labels.type}</th><th>{labels.value}</th><th>{labels.billingPart}</th></tr></thead>
           <tbody><tr><td>{contractType}</td><td>{money(contractValue, currency)}</td><td>{display(billingParty)}</td></tr></tbody>
           <thead><tr><th>{labels.dpm}</th><th>{labels.kjl}</th><th>{labels.work}</th></tr></thead>
-          <tbody><tr><td>{display(hostText)}</td><td>{display(job.nomor_job)}</td><td>{display(job.nama_pekerjaan || contract.nama_kontrak)}</td></tr></tbody>
+          <tbody><tr><td>{display(hostText)}</td><td>{display(job.nomor_order_pilt || job.nomor_job)}</td><td>{display(job.nama_pekerjaan || contract.nama_kontrak)}</td></tr></tbody>
           <thead><tr><th colSpan={3}>{labels.billingAddress}</th></tr></thead>
           <tbody><tr><td colSpan={3}>{display(address)}</td></tr></tbody>
         </table>

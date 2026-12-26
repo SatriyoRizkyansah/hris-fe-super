@@ -151,8 +151,8 @@ function retailTracking(order: Record<string, any>): OrderTracking {
     SUBKONTRAK: "Subkontrak disetujui",
   };
   const roStages: Record<string, { label: string; owner: string; summary: string; tone: OrderTracking["tone"]; step: number }> = {
-    BELUM_DIALOKASIKAN: { label: "Menunggu pembagian Job & RO", owner: "PILT / DPM", summary: "KJL dan kontrak sudah tercatat", tone: "warn", step: 3 },
-    DRAFT: { label: "Penyusunan Job & RO", owner: "DPM / unit pelaksana", summary: "Pembagian Job dan RO sedang disiapkan", tone: "warn", step: 3 },
+    BELUM_DIALOKASIKAN: { label: "Menunggu pembagian Job & RO", owner: "PILT / DPM", summary: "Tentukan pembagian Job dan lengkapi rencana RO untuk diajukan ke verifikator.", tone: "warn", step: 3 },
+    DRAFT: { label: "Penyusunan Job & RO", owner: "DPM / unit pelaksana", summary: "Lengkapi pembagian Job dan rencana RO, lalu ajukan verifikasi RO Teknis.", tone: "warn", step: 3 },
     MENUNGGU_VALIDASI_LAYANAN: { label: "Menunggu verifikasi RO Teknis", owner: "Verifikator RO Teknis", summary: "Paket Job dan RO sedang diperiksa", tone: "warn", step: 3 },
     MENUNGGU_VALIDASI_UMUM: { label: "Menunggu validasi Bagian Umum", owner: "Bagian Umum", summary: "Rencana RO sedang diperiksa", tone: "warn", step: 3 },
     MENUNGGU_VALIDASI_PIMPINAN: { label: "Menunggu persetujuan Pimpinan", owner: "Pimpinan", summary: "Persetujuan akhir rencana RO", tone: "warn", step: 3 },
@@ -167,8 +167,7 @@ function retailTracking(order: Record<string, any>): OrderTracking {
     PERLU_PERBAIKAN: "PILT / Pemtek",
   };
   const detailPath = `/dashboard/proyek/${encodeURIComponent(String(order.id ?? ""))}`;
-  const paymentSummary = paymentLabels[payment];
-  const statusSummary = (summary: string) => [summary, paymentSummary].filter(Boolean).join(" · ");
+  const statusSummary = (summary: string) => summary;
 
   if (["MENUNGGU_PILT_CS", "MENUNGGU_PEMTEK", "MENUNGGU_KETUA_KELOMPOK", "PERLU_PERBAIKAN", "DITOLAK"].includes(validation)) {
     const rejected = validation === "DITOLAK";
@@ -196,6 +195,27 @@ function retailTracking(order: Record<string, any>): OrderTracking {
       steps: 4,
       href: "/dashboard/kontrak?sumber=RETAIL",
       actionLabel: "Buat kontrak",
+    };
+  }
+
+  // Tampilkan prasyarat paling awal yang belum selesai sebagai tahap aktif.
+  if (!["SELESAI", "DIBATALKAN"].includes(String(order.status)) &&
+      ["BELUM_DIBAYAR", "SEBAGIAN", "REFUND_DIAJUKAN", "REFUND_SEBAGIAN", "REFUND_SELESAI"].includes(payment)) {
+    const refund = payment.startsWith("REFUND_");
+    return {
+      code: `RETAIL_PEMBAYARAN_${payment}`,
+      label: refund ? "Penyelesaian refund uang muka" : "Menunggu pembayaran di muka",
+      owner: refund ? "Bendahara Penerimaan" : "Pelanggan / Keuangan",
+      summary: refund
+        ? `${paymentLabels[payment]}. Selesaikan refund dan pastikan kewajiban uang muka terpenuhi.`
+        : payment === "SEBAGIAN"
+          ? "Uang muka baru dibayar sebagian. Lengkapi dan catat pelunasannya untuk melanjutkan proses."
+          : "Catat pembayaran di muka hingga lunas untuk melanjutkan proses Job & RO.",
+      tone: "warn",
+      step: 3,
+      steps: 5,
+      href: "/dashboard/retail/pembayaran",
+      actionLabel: "Buka pembayaran",
     };
   }
 
@@ -422,7 +442,7 @@ export default function ProyekClientPage() {
       id: String(order.id),
       source: "RETAIL",
       nomor_order: String(order.nomor_order_pilt ?? ""),
-      nomor_job: String(order.nomor_job ?? ""),
+      nomor_job: Array.isArray(order.alokasi_dpm_list) ? order.alokasi_dpm_list.map((job: { nomor_job?: string }) => job.nomor_job).filter(Boolean).join(", ") : "",
       nomor_kontrak: String(order.kontrak?.nomor_kontrak ?? ""),
       nama: String(order.nama_pekerjaan ?? order.nama_layanan ?? "Permohonan Retail"),
       klien: String(order.client?.nama ?? order.nama_pelanggan ?? "—"),
@@ -879,7 +899,7 @@ export default function ProyekClientPage() {
                     render: (row: typeof tableRows[number]) => (
                       <div className="space-y-1">
                         <p className="font-semibold tabular-nums">{row.nomor_order || "Nomor order lama"}</p>
-                        <p className="text-xs text-muted-foreground">{row.source === "PROYEK" ? (row.nomor_kontrak || "Kontrak belum dicatat") : (row.nomor_job || "Nomor Job belum dicatat")}</p>
+                        <p className="text-xs text-muted-foreground">{row.source === "PROYEK" ? (row.nomor_kontrak || "Kontrak belum dicatat") : (row.nomor_job ? `Job ${row.nomor_job}` : "Job belum diinisiasi")}</p>
                       </div>
                     ),
                   },

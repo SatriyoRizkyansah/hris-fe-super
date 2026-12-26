@@ -8,12 +8,13 @@ import { DataTable } from "@/components/table";
 import { Modal } from "@/components/modal/Modal";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { InvoiceWorkflowProgress } from "@/components/invoice/InvoiceWorkflowStatus";
-import { InvoiceReviewTimeline, pendingCheckpointRole, PROFORMA_REVIEW_STAGES, type InvoiceCheckpointItem } from "@/components/invoice/InvoiceReviewTimeline";
+import { pendingCheckpointRole, type InvoiceCheckpointItem } from "@/components/invoice/InvoiceReviewTimeline";
 import { use_mutation } from "@/lib/api/use_mutation";
 import { use_query } from "@/lib/api/use_query";
 import { apiQueryKeys } from "@/lib/api/query-keys";
 import { apiErrorMessage, requestHrisApi } from "@/lib/hris/api";
 import { formatRupiah } from "@/lib/hris/format";
+import { BillingIdentityCell } from "@/components/invoice/BillingIdentityCell";
 
 type Row = Record<string, any>;
 type Action = "correction" | "proforma" | "issue";
@@ -66,9 +67,14 @@ export function RetailInvoiceRequestBillingQueue({ initialRequestId = "", mode =
     queryFn: ({ id }) => requestHrisApi(`/api/keuangan/pengajuan-invoice-retail/${encodeURIComponent(id)}`),
   });
   const rows = useMemo(() => {
-    const items = rowsOf(listQuery.data);
+    const items: Row[] = rowsOf(listQuery.data).map((row: Row) => ({
+      ...row,
+      identity: [row.retail_job?.nama_pekerjaan, row.retail_job?.client?.nama, row.retail_job?.nama_pelanggan, row.retail_job?.nomor_order_pilt, ...(row.retail_job?.alokasi_dpm_list ?? []).map((job: Row) => job.nomor_job)].filter(Boolean).join(" "),
+      contract: row.retail_job?.kontrak?.nomor_kontrak,
+      documents: [row.nomor_proforma, row.invoice?.nomor_invoice].filter(Boolean).join(" "),
+    }));
     if (mode !== "penguji") return items;
-    return items.filter((row) => row.status === "PROFORMA_TERBIT" && row.proforma_customer_approved === true);
+    return items.filter((row) => row.status === "INVOICE_TERBIT" || (row.status === "PROFORMA_TERBIT" && row.proforma_customer_approved === true));
   }, [listQuery.data, mode]);
   const detail = unwrap(detailQuery.data);
   const job = detail.retail_job && typeof detail.retail_job === "object" ? detail.retail_job as Row : {};
@@ -112,7 +118,9 @@ export function RetailInvoiceRequestBillingQueue({ initialRequestId = "", mode =
   };
 
   const columns = [
-    { key: "job", header: "Retail Job / Pelanggan", render: (row: Row) => <span className="font-medium">{row.retail_job?.nomor_job ?? "—"} · {row.retail_job?.nama_pelanggan ?? "Pelanggan"}</span> },
+    { key: "identity", header: "Pekerjaan / Pelanggan", render: (row: Row) => <BillingIdentityCell name={row.retail_job?.nama_pekerjaan} customer={row.retail_job?.client?.nama ?? row.retail_job?.nama_pelanggan} jobs={(row.retail_job?.alokasi_dpm_list ?? []).map((job: Row) => job.nomor_job)} kjl={row.retail_job?.nomor_order_pilt} /> },
+    { key: "contract", header: "Kontrak", render: (row: Row) => <span className="font-medium">{row.retail_job?.kontrak?.nomor_kontrak || "—"}</span> },
+    { key: "documents", header: "Proforma / Invoice", render: (row: Row) => <div className="min-w-[10rem] space-y-1"><p className="text-xs">Proforma: {row.nomor_proforma || "Belum terbit"}</p><p className="text-xs">Invoice: {row.invoice?.nomor_invoice || "Belum terbit"}</p></div> },
     { key: "unit", header: "Unit pelaksana", render: (row: Row) => <span>{row.retail_job?.unit_pelaksana?.nama_unit ?? "—"}</span> },
     { key: "nilai", header: "Netto", render: (row: Row) => <span className="whitespace-nowrap font-medium tabular-nums">{formatRupiah(row.nilai_netto_idr)}</span> },
     { key: "status", header: "Tahap", render: (row: Row) => {
@@ -131,7 +139,7 @@ export function RetailInvoiceRequestBillingQueue({ initialRequestId = "", mode =
           <div><h2 className="font-semibold">{mode === "billing" ? "Antrean draft proforma Retail" : "Penerbitan invoice Retail oleh Penguji"}</h2><p className="mt-1 text-sm text-muted-foreground">{mode === "billing" ? "Billing menyiapkan draft. Penguji, Subkoordinator Keuangan, lalu Kabag/VIP memvalidasi berurutan." : "Tinjau permohonan yang pelanggannya sudah menyetujui proforma. Detail menunjukkan apakah pemeriksaan Billing dan Faktur Pajak masih ditunggu."}</p></div>
           <Button variant="outline" size="sm" onClick={() => void listQuery.refetch()} disabled={listQuery.isFetching}><RotateCcw size={14} className={listQuery.isFetching ? "animate-spin" : ""} /> Muat ulang</Button>
         </div>
-        {listQuery.isError ? <div className="rounded-md border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">Antrean proforma Retail belum dapat dimuat. <button className="ml-2 underline" onClick={() => void listQuery.refetch()}>Coba lagi</button></div> : listQuery.isLoading ? <p className="py-8 text-center text-sm text-muted-foreground">Memuat antrean…</p> : <DataTable rows={rows} rowKey={(row: Row) => String(row.id)} columns={columns} searchPlaceholder="Cari nomor Job, pelanggan, atau unit…" />}
+        {listQuery.isError ? <div className="rounded-md border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">Antrean proforma Retail belum dapat dimuat. <button className="ml-2 underline" onClick={() => void listQuery.refetch()}>Coba lagi</button></div> : listQuery.isLoading ? <p className="py-8 text-center text-sm text-muted-foreground">Memuat antrean…</p> : <DataTable rows={rows} rowKey={(row: Row) => String(row.id)} columns={columns} searchPlaceholder="Cari nomor Job, pelanggan, atau unit…" filters={mode === "penguji" ? [{ field: "status", label: "Status invoice", options: [{ value: "PROFORMA_TERBIT", label: "Siap diterbitkan" }, { value: "INVOICE_TERBIT", label: "Invoice terbit" }] }] : []} />}
       </section>
 
       <Modal
@@ -169,7 +177,6 @@ export function RetailInvoiceRequestBillingQueue({ initialRequestId = "", mode =
             <div><p className="text-xs text-muted-foreground">Diajukan oleh</p><p className="mt-1 font-medium">{detail.pengaju?.nama ?? "—"}</p></div>
           </div>
           <InvoiceWorkflowProgress flow="retail" status={String(detail.status)} invoiceStatus={String(detail.invoice?.status ?? "")} taxStatus={String(detail.status_faktur_pajak ?? detail.invoice?.status_faktur_pajak ?? "")} proformaCheckpoints={proformaCheckpoints} paymentCheckpoints={paymentCheckpoints} proformaDraftReady={proformaDraftReady} proformaReviewRequired={Boolean(detail.proforma_review_required)} proformaReviewReady={detail.proforma_review_ready === true} proformaCustomerApproved={detail.proforma_customer_approved === true} />
-          {proformaDraftReady && <InvoiceReviewTimeline title="Validasi proforma dan konfirmasi pelanggan" stages={PROFORMA_REVIEW_STAGES} checkpoints={proformaCheckpoints} />}
           {detail.catatan_pemohon && <div className="rounded-md border bg-muted/20 px-3 py-2.5 text-sm"><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Catatan PJU Admin</p><p className="mt-1 whitespace-pre-wrap">{detail.catatan_pemohon}</p></div>}
           {detail.catatan_billing && <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-950"><p className="text-xs font-semibold uppercase tracking-wide text-amber-800">Catatan Billing</p><p className="mt-1 whitespace-pre-wrap">{detail.catatan_billing}</p></div>}
           {proformaDraftReady && <section className="rounded-lg border border-sky-200 bg-sky-50 p-3 sm:p-4"><div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2 font-semibold text-sky-950"><FileText size={16} /> {detail.status === "PROFORMA_TERBIT" ? `Proforma ${detail.nomor_proforma}` : "Draft proforma untuk validasi"}</div><span className="font-semibold tabular-nums">Total {formatRupiah(detail.bruto_idr)}</span></div><dl className="mt-3 grid gap-2 sm:grid-cols-3"><div className="rounded-md bg-white/70 px-3 py-2"><dt className="text-xs text-sky-800">DPP</dt><dd className="mt-0.5 font-semibold text-sky-950">{formatRupiah(detail.dpp_idr)}</dd></div><div className="rounded-md bg-white/70 px-3 py-2"><dt className="text-xs text-sky-800">PPN · {detail.tarif_ppn}%</dt><dd className="mt-0.5 font-semibold text-sky-950">{formatRupiah(detail.ppn_idr)}</dd></div><div className="rounded-md bg-white/90 px-3 py-2"><dt className="text-xs text-sky-800">Uang muka bruto</dt><dd className="mt-0.5 font-semibold text-sky-950">{formatRupiah(paidGross)}</dd></div></dl><p className="mt-2 text-xs text-sky-900">Invoice akhir hanya dapat diterbitkan jika netto, PPN, dan total bruto sama dengan uang muka tercatat.</p></section>}

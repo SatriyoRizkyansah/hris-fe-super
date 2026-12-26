@@ -55,7 +55,7 @@ const sections: SidebarSection[] = [
     icon: BriefcaseBusiness,
     groups: [
       {
-        title: "Pembuatan & Pemantauan Proyek",
+        title: "Proyek",
         items: [
           { href: "/dashboard/proyek", label: "Pembuatan & Pemantauan Proyek", icon: BriefcaseBusiness, roles: ["superadmin", "pilt_cs", "pilt_manager_operasional", "koordinator", "subkoor", "keu_penguji", "keu_billing", "ro_verifikator_teknis", "kepala_bagian_umum", "pimpinan", "laboratorium", "ketua_kelompok"] },
           { href: "/dashboard/proyek/validasi-ro", label: "Validasi RO", icon: ClipboardCheck, roles: ["superadmin", "ro_verifikator_teknis", "kepala_bagian_umum", "pimpinan"] },

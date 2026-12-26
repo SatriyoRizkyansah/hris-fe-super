@@ -69,7 +69,7 @@ export function ProformaFinancePage({ view }: { view: View }) {
 
     {view === "billing" && <>
       <div className="flex flex-wrap items-center gap-1 rounded-xl border bg-white p-1.5 shadow-sm" role="tablist" aria-label="Sumber proforma">
-        <PageTab active={billingSource === "proyek"} onClick={() => setBillingSource("proyek")}><FileText size={15} /> Proyek</PageTab>
+        <PageTab active={billingSource === "proyek"} onClick={() => setBillingSource("proyek")}><FileText size={15} /> Non-Retail</PageTab>
         <PageTab active={billingSource === "retail"} onClick={() => setBillingSource("retail")}><ClipboardCheck size={15} /> Retail</PageTab>
       </div>
       {billingSource === "proyek" ? <InvoiceRequestBillingQueue mode="billing" /> : <RetailInvoiceRequestBillingQueue mode="billing" />}
@@ -82,7 +82,7 @@ export function ProformaFinancePage({ view }: { view: View }) {
       </div>
       {pengujiTab === "draft" ? <InvoiceCheckpointQueue stageFilter={["PROFORMA_PENGUJI"]} title="Validasi draft proforma · Penguji" description="Periksa kesesuaian nilai dan hitungan pajak draft. Setelah disetujui, draft diteruskan ke Subkoordinator Keuangan lalu Kepala Bagian Umum/VIP." /> : <>
         <div className="flex flex-wrap items-center gap-1 rounded-xl border bg-white p-1.5 shadow-sm" role="tablist" aria-label="Sumber invoice">
-          <PageTab active={pengujiSource === "proyek"} onClick={() => setPengujiSource("proyek")}><FileText size={15} /> Proyek</PageTab>
+          <PageTab active={pengujiSource === "proyek"} onClick={() => setPengujiSource("proyek")}><FileText size={15} /> Non-Retail</PageTab>
           <PageTab active={pengujiSource === "retail"} onClick={() => setPengujiSource("retail")}><ClipboardCheck size={15} /> Retail</PageTab>
         </div>
         {pengujiSource === "proyek" ? <InvoiceRequestBillingQueue mode="penguji" /> : <RetailInvoiceRequestBillingQueue mode="penguji" />}

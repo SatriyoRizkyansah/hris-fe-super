@@ -162,7 +162,7 @@ export default function RetailAdvancePaymentPage() {
         nominal_bruto: String(enteredAmount),
         ...(paymentReference.trim() ? { referensi: paymentReference.trim() } : {}),
       });
-      const jobNumber = String(paymentTarget.nomor_job ?? "Job Retail");
+      const jobNumber = String(paymentTarget.nomor_order_pilt ?? paymentTarget.nomor_job ?? "KJL Retail");
       setPaymentTarget(null);
       setSuccessMessage(`Penerimaan ${formatRupiah(enteredAmount)} untuk ${jobNumber} berhasil dicatat.`);
       await queueQuery.refetch();
@@ -178,7 +178,7 @@ export default function RetailAdvancePaymentPage() {
       key: "nomor_job",
       header: "JOB / KONTRAK",
       className: "min-w-[15rem]",
-      render: (row: Row) => <div><p className="font-semibold">{row.nomor_job}</p><p className="mt-1 line-clamp-1 text-sm">{row.nama_pekerjaan ?? "Pekerjaan Retail"}</p><p className="mt-1 text-xs text-muted-foreground">ID arsip {row.kontrak?.id_kontrak ?? "—"} · {row.kontrak?.nomor_kontrak ?? "Nomor kontrak belum tercatat"}</p></div>,
+      render: (row: Row) => <div><p className="font-semibold">{row.nomor_order_pilt ?? row.nomor_job}</p><p className="mt-1 line-clamp-1 text-sm">{row.nama_pekerjaan ?? "Pekerjaan Retail"}</p><p className="mt-1 text-xs text-muted-foreground">ID arsip {row.kontrak?.id_kontrak ?? "—"} · {row.kontrak?.nomor_kontrak ?? "Nomor kontrak belum tercatat"}</p></div>,
     },
     {
       key: "client",
@@ -262,7 +262,7 @@ export default function RetailAdvancePaymentPage() {
       {detail ? <>
         <ModalSection title="Job dan kontrak" description="Pembayaran masuk berdasarkan kontrak Retail ini; kuitansi diterbitkan otomatis oleh sistem.">
           <ModalDetailGrid>
-            <ModalDetailItem label="Nomor Job" value={detail.nomor_job} />
+            <ModalDetailItem label="Nomor KJL" value={detail.nomor_order_pilt ?? detail.nomor_job} />
             <ModalDetailItem label="Nama pekerjaan" value={detail.nama_pekerjaan ?? "Pekerjaan Retail"} />
             <ModalDetailItem label="Klien" value={detail.client?.nama ?? detail.nama_pelanggan} />
             <ModalDetailItem label="Unit pelaksana" value={detail.unit_pelaksana?.nama_unit} />

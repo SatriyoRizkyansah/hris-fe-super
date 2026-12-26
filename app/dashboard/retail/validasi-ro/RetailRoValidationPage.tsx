@@ -92,7 +92,7 @@ export default function RetailRoValidationPage() {
       key: "job",
       header: "Job Retail",
       className: "min-w-[15rem]",
-      render: (row: Row) => <div><p className="font-semibold">{row.nomor_job}</p><p className="mt-1 line-clamp-1 text-sm">{row.nama_pekerjaan ?? "Nama pekerjaan belum dicatat"}</p><p className="mt-1 text-xs text-muted-foreground">{row.nama_pelanggan ?? row.client?.nama ?? "Klien belum dicatat"}</p></div>,
+      render: (row: Row) => <div><p className="font-semibold">{row.nomor_order_pilt ?? row.nomor_job}</p><p className="mt-1 line-clamp-1 text-sm">{row.nama_pekerjaan ?? "Nama pekerjaan belum dicatat"}</p><p className="mt-1 text-xs text-muted-foreground">{row.nama_pelanggan ?? row.client?.nama ?? "Klien belum dicatat"}</p></div>,
     },
     {
       key: "dpm",
@@ -167,7 +167,7 @@ export default function RetailRoValidationPage() {
       {detail ? <>
         <ModalSection title="Job dan kontrak Retail">
           <ModalDetailGrid>
-            <ModalDetailItem label="Job" value={`${detail.nomor_job} · ${detail.nama_pekerjaan ?? "Nama belum dicatat"}`} />
+            <ModalDetailItem label="KJL" value={`${detail.nomor_order_pilt ?? detail.nomor_job} · ${detail.nama_pekerjaan ?? "Nama belum dicatat"}`} />
             <ModalDetailItem label="Klien" value={detail.nama_pelanggan ?? detail.client?.nama} />
             <ModalDetailItem label="Nilai Job netto" value={formatRupiah(detail.nilai_layanan)} />
             <ModalDetailItem label="Nomor kontrak" value={detail.kontrak?.nomor_kontrak ?? "Belum tercatat"} />
