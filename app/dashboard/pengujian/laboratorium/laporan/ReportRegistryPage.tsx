@@ -252,7 +252,7 @@ export default function ReportRegistryPage({ kind }: { kind: ReportPageKind }) {
         const lhsReadiness = savedDraft ? "Draf tersimpan" : revising ? "Perlu revisi" : output !== "LHS" ? jobOutputLabel(output as any) : job.proses?.status === "SIAP_DISUSUN_LHS" ? "Pekerjaan teknis ditandai siap" : "Perlu konfirmasi kesiapan teknis Ketua Kelompok";
         lhs.push({ job, stage: "laporan", title: `${job.nomor_job} · ${titleOf(job)}`, description: `${jobContext(job)} · ${lhsReadiness}`, scope });
       }
-      if (output === "SERTIFIKAT_KALIBRASI") {
+      if (output === "SERTIFIKAT_KALIBRASI" && lhuReady) {
         const existing = new Map(latestCertificates(job).map((item) => [String(item.certificate.perconto_id), item.certificate]));
         const missing = (job.perconto_list ?? []).filter((sample: Row) => !existing.has(String(sample.id)) || existing.get(String(sample.id))?.status === "PERLU_REVISI");
         if (missing.length) sertifikat.push({ job, stage: "laporan", title: `${job.nomor_job} · ${titleOf(job)}`, description: `${jobContext(job)} · ${missing.length} alat siap dibuatkan sertifikat`, scope });
