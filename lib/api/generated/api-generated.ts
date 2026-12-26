@@ -520,6 +520,8 @@ export interface UpdateProyekDto {
   client_id?: object | null;
   /** @example 2026 */
   tahun_fiscal?: number;
+  /** Reservasi ID Kontrak JLT yang disiapkan otomatis. */
+  no_kontrak_reservasi_id?: string;
   /**
    * Tanggal mulai kontrak proyek
    * @example "2026-01-01"
@@ -566,21 +568,29 @@ export interface UpdateProyekDto {
 export interface JobProyekNumberReservationDto {
   /** @format uuid */
   id: string;
-  /** @example "2026110001" */
+  /** @example "JOB/5.04.00.6.03/2026110001" */
   nomor_job: string;
+}
+
+export interface JobProyekNumberReservationRequestDto {
+  /**
+   * Unit pemilik Job yang dipakai pada nomor resmi JLT.
+   * @format uuid
+   */
+  unit_pemilik_id: string;
 }
 
 export interface ProyekContractNumberReservationDto {
   /** @format uuid */
   id: string;
-  /** @example "202602694" */
-  no_kontrak: string;
+  /** @example "202600007" */
+  id_kontrak: string;
 }
 
 export interface ProyekOrderNumberReservationDto {
   /** @format uuid */
   id: string;
-  /** @example "20260001" */
+  /** @example "202600001" */
   nomor_order: string;
 }
 
@@ -593,6 +603,11 @@ export interface DpmProjectInfoDto {
   kontrak_induk_id?: object;
   /** Reservasi nomor kontrak yang dibuat otomatis oleh sistem */
   no_kontrak_reservasi_id?: string;
+  /**
+   * Nomor kontrak, SO, WO, atau PO pada dokumen pelanggan.
+   * @example "097338377492"
+   */
+  no_kontrak: string;
   /**
    * Tanggal yang tercantum pada dokumen kontrak.
    * @example "2026-01-01"
@@ -1399,16 +1414,16 @@ export interface CreateInvoiceDto {
   /** Nilai netto yang ditagihkan dari satu atau beberapa Job pada termin proyek. */
   job_allocations?: InvoiceJobAllocationInputDto[];
   /**
-   * Nomor referensi invoice (16 digit). Bila kosong, sistem membuat otomatis dari kode_program.
-   * @example "8868050926100114"
+   * Nomor invoice resmi JLTv2. Bila kosong, sistem membuatnya otomatis.
+   * @example "INV/2026/11/0002"
    */
   nomor_invoice?: string;
   /**
-   * Kode program untuk generator nomor invoice (16 digit) dan kwitansi.
+   * Kode program yang dicatat sebagai metadata invoice.
    * @example "5.09"
    */
   kode_program?: string;
-  /** @example "INV/5.09.00/26100114" */
+  /** @example "202600002" */
   no_kwitansi?: string;
   /**
    * Tarif PPN (%) untuk perhitungan DPP nilai lain 11/12.
@@ -1719,6 +1734,14 @@ export interface RetailQuoteItemDto {
   tarif_retail_id: string;
   /** Metode uji/analisis dari master yang dipilih Pemtek pada rincian penawaran. */
   metode_uji_id?: string;
+  /** Rentang ukur yang dipilih Pemtek untuk layanan kalibrasi. */
+  kalibrasi_rentang_ukur?: string[];
+  /** Peralatan standar yang dipilih Pemtek untuk layanan kalibrasi. */
+  kalibrasi_peralatan_standar?: string[];
+  /** Acuan metode kalibrasi yang dipilih Pemtek. */
+  kalibrasi_acuan_metode?: string[];
+  /** Analis rencana pelaksana yang dipilih Pemtek pada rincian KJL. */
+  analis_ids?: string[];
   /** @example 1 */
   jumlah: number;
   /** Wajib diisi jika tarif master memiliki rentang harga. */
@@ -1729,6 +1752,19 @@ export interface RetailQuoteItemDto {
 
 export interface SubmitRetailQuoteDto {
   rincian: RetailQuoteItemDto[];
+}
+
+export interface RetailServiceItemDto {
+  tarif_retail_id: string;
+  /** @example 1 */
+  jumlah: number;
+  /** Wajib diisi jika tarif master memiliki rentang harga. */
+  tarif_disepakati?: number;
+  catatan?: string;
+}
+
+export interface SubmitRetailServicesDto {
+  rincian: RetailServiceItemDto[];
 }
 
 export interface ReviewRetailQuoteDto {
@@ -1965,6 +2001,8 @@ export type KonfirmasiPercontoLabDto = object;
 export type DistribusiPercontoDto = object;
 
 export type BuatTugasPengujianDto = object;
+
+export type PersiapanJobRetailLabDto = object;
 
 export type TarikTugasPengujianDto = object;
 
@@ -3228,7 +3266,10 @@ export class Api<
      * @request POST:/api/proyek/job-number/reserve
      * @secure
      */
-    proyekReserveJobNumberControllerReserve: (params: RequestParams = {}) =>
+    proyekReserveJobNumberControllerReserve: (
+      data: JobProyekNumberReservationRequestDto,
+      params: RequestParams = {},
+    ) =>
       this.request<
         StandartResponseCreate & {
           data?: JobProyekNumberReservationDto;
@@ -3237,7 +3278,9 @@ export class Api<
       >({
         path: `/api/proyek/job-number/reserve`,
         method: "POST",
+        body: data,
         secure: true,
+        type: ContentType.Json,
         format: "json",
         ...params,
       }),
@@ -3779,7 +3822,7 @@ export class Api<
      *
      * @tags Master - Proyek
      * @name JobEvidenceControllerUpload
-     * @summary Unggah dokumen hasil Job sesuai keluaran yang ditetapkan (Superadmin, Laboratorium, Ketua Kelompok Pengujian)
+     * @summary Simpan draft atau ajukan dokumen hasil Job sesuai keluaran yang ditetapkan (Superadmin, Laboratorium, Ketua Kelompok Pengujian)
      * @request POST:/api/proyek/jobs/{jobId}/bukti-hasil
      * @secure
      */
@@ -3805,6 +3848,8 @@ export class Api<
          * @format uuid
          */
         verifikator_koordinator_id?: string;
+        /** true menyimpan draf; false mengajukan draf tersimpan untuk verifikasi. */
+        simpan_draft?: boolean;
       },
       params: RequestParams = {},
     ) =>
@@ -3941,10 +3986,10 @@ export class Api<
       jobId: string,
       data: {
         /**
-         * PDF sertifikat kalibrasi resmi.
+         * Opsional untuk kompatibilitas; PDF sertifikat dibuat oleh sistem.
          * @format binary
          */
-        file: File;
+        file?: File;
         /** @format uuid */
         perconto_id: string;
         kode: string;
@@ -6851,6 +6896,7 @@ export class Api<
         status?: string;
         status_validasi_teknis?:
           | "LEGACY"
+          | "MENUNGGU_PILT_CS"
           | "MENUNGGU_PEMTEK"
           | "MENUNGGU_KETUA_KELOMPOK"
           | "PERLU_PERBAIKAN"
@@ -6908,6 +6954,60 @@ export class Api<
      * No description
      *
      * @tags Layanan Retail Non-RO
+     * @name RetailListJobsControllerListKjlRequirements
+     * @summary Daftar spesifikasi dan kesiapan KJL Retail (Superadmin, Koordinator, Subkoordinator, PILT - Customer Service, Admin Pembagian Job (PJU), Laboratorium, Analis, Ketua Kelompok Pengujian, Pimpinan, Verifikator RO Teknis, Pemtek (PILT), Kasir PILT, Keuangan - Penguji, Keuangan - Billing, Bendahara Pendapatan, Bendahara Pengeluaran, Subkoordinator Keuangan, Kasubag Keuangan, Kepala Bagian Umum, Manager Operasional PILT)
+     * @request GET:/api/retail/kebutuhan-kjl
+     * @secure
+     */
+    retailListJobsControllerListKjlRequirements: (
+      query?: {
+        /** Pencarian / filter bebas */
+        query?: string;
+        /** @default 10 */
+        limit?: number;
+        /** @default 1 */
+        page?: number;
+        /** @default "BELUM_DIVALIDASI" */
+        status_validasi_kjl?: "BELUM_DIVALIDASI" | "SUDAH_DIVALIDASI" | "SEMUA";
+        status?: string;
+        status_validasi_teknis?:
+          | "LEGACY"
+          | "MENUNGGU_PILT_CS"
+          | "MENUNGGU_PEMTEK"
+          | "MENUNGGU_KETUA_KELOMPOK"
+          | "PERLU_PERBAIKAN"
+          | "DISETUJUI"
+          | "DITOLAK"
+          | "SUBKONTRAK";
+        status_pembayaran_dimuka?:
+          | "TIDAK_BERLAKU"
+          | "BELUM_DIBAYAR"
+          | "SEBAGIAN"
+          | "LUNAS"
+          | "REFUND_DIAJUKAN"
+          | "REFUND_SEBAGIAN"
+          | "REFUND_SELESAI";
+        /** @default "BELUM_DICATAT" */
+        filter_pencatatan_dimuka?: "BELUM_DICATAT" | "SUDAH_DICATAT" | "SEMUA";
+        status_invoice?: "DRAFT" | "DITERBITKAN" | "LUNAS" | "DIBATALKAN";
+        unit_pelaksana_id?: string;
+        /** @example 2026 */
+        tahun_fiscal?: number;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/retail/kebutuhan-kjl`,
+        method: "GET",
+        query: query,
+        secure: true,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Layanan Retail Non-RO
      * @name RetailListJobsControllerListKjlValidationQueue
      * @summary Antrean KJL yang menunggu validasi Ketua Kelompok (Superadmin, Ketua Kelompok Pengujian)
      * @request GET:/api/retail/antrean-validasi-kjl
@@ -6926,6 +7026,7 @@ export class Api<
         status?: string;
         status_validasi_teknis?:
           | "LEGACY"
+          | "MENUNGGU_PILT_CS"
           | "MENUNGGU_PEMTEK"
           | "MENUNGGU_KETUA_KELOMPOK"
           | "PERLU_PERBAIKAN"
@@ -6979,6 +7080,7 @@ export class Api<
         status?: string;
         status_validasi_teknis?:
           | "LEGACY"
+          | "MENUNGGU_PILT_CS"
           | "MENUNGGU_PEMTEK"
           | "MENUNGGU_KETUA_KELOMPOK"
           | "PERLU_PERBAIKAN"
@@ -7032,6 +7134,7 @@ export class Api<
         status?: string;
         status_validasi_teknis?:
           | "LEGACY"
+          | "MENUNGGU_PILT_CS"
           | "MENUNGGU_PEMTEK"
           | "MENUNGGU_KETUA_KELOMPOK"
           | "PERLU_PERBAIKAN"
@@ -7212,7 +7315,7 @@ export class Api<
      *
      * @tags Layanan Retail Non-RO
      * @name RetailJobEvidenceControllerUpload
-     * @summary Ajukan dokumen hasil Retail sesuai keluaran Job (Superadmin, Laboratorium, Ketua Kelompok Pengujian)
+     * @summary Simpan draft atau ajukan dokumen hasil Retail sesuai keluaran Job (Superadmin, Laboratorium, Ketua Kelompok Pengujian)
      * @request POST:/api/retail/jobs/{jobId}/bukti-hasil
      * @secure
      */
@@ -7238,6 +7341,8 @@ export class Api<
          * @format uuid
          */
         verifikator_koordinator_id?: string;
+        /** true menyimpan draf; false mengajukan draf tersimpan untuk verifikasi. */
+        simpan_draft?: boolean;
       },
       params: RequestParams = {},
     ) =>
@@ -7319,6 +7424,7 @@ export class Api<
         status?: string;
         status_validasi_teknis?:
           | "LEGACY"
+          | "MENUNGGU_PILT_CS"
           | "MENUNGGU_PEMTEK"
           | "MENUNGGU_KETUA_KELOMPOK"
           | "PERLU_PERBAIKAN"
@@ -7710,7 +7816,7 @@ export class Api<
      *
      * @tags Layanan Retail
      * @name RetailCommercialControllerSubmitQuote
-     * @summary Pemtek menyusun penawaran retail dari master tarif (Superadmin, Pemtek (PILT))
+     * @summary Pemtek melengkapi metode, kelompok pengujian, dan pelaksana pada layanan Retail (Superadmin, Pemtek (PILT))
      * @request POST:/api/retail/jobs/{id}/penawaran-teknis
      * @secure
      */
@@ -7721,6 +7827,29 @@ export class Api<
     ) =>
       this.request<void, any>({
         path: `/api/retail/jobs/${id}/penawaran-teknis`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Layanan Retail
+     * @name RetailCommercialControllerSubmitServices
+     * @summary PILT Customer Service memilih layanan dan tarif KJL untuk diteruskan ke Pemtek (Superadmin, PILT - Customer Service)
+     * @request POST:/api/retail/jobs/{id}/layanan-kjl
+     * @secure
+     */
+    retailCommercialControllerSubmitServices: (
+      id: string,
+      data: SubmitRetailServicesDto,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/retail/jobs/${id}/layanan-kjl`,
         method: "POST",
         body: data,
         secure: true,
@@ -7934,7 +8063,7 @@ export class Api<
      *
      * @tags Layanan Retail - Pembagian DPM dan RO
      * @name RetailRoPlanControllerSubmitPlan
-     * @summary Pengaju order mengirim paket RO setelah semua DPM menyelesaikan bagiannya (Superadmin, Admin Pembagian Job (PJU), PILT - Customer Service, Koordinator, Subkoordinator)
+     * @summary Pengaju menyelesaikan pembagian Job atau mengirim RO saja ke validasi jika RO dibuat (Superadmin, Admin Pembagian Job (PJU), PILT - Customer Service, Koordinator, Subkoordinator)
      * @request POST:/api/retail/jobs/{id}/rencana-ro/kirim
      * @secure
      */
@@ -7978,7 +8107,7 @@ export class Api<
      *
      * @tags Layanan Retail - Pembagian DPM dan RO
      * @name RetailRoPlanControllerSubmitAllocationRo
-     * @summary DPM mengirim RO/MAK Job miliknya untuk disatukan dalam antrean validasi (Superadmin, Koordinator, Subkoordinator)
+     * @summary DPM mengonfirmasi pembagian Job yang menjadi tanggung jawabnya; bukan tahap persetujuan (Superadmin, Koordinator, Subkoordinator)
      * @request POST:/api/retail/jobs/{id}/rencana-ro/alokasi/{allocationId}/kirim
      * @secure
      */
@@ -8086,6 +8215,7 @@ export class Api<
         status?: string;
         status_validasi_teknis?:
           | "LEGACY"
+          | "MENUNGGU_PILT_CS"
           | "MENUNGGU_PEMTEK"
           | "MENUNGGU_KETUA_KELOMPOK"
           | "PERLU_PERBAIKAN"
@@ -8512,6 +8642,27 @@ export class Api<
      * No description
      *
      * @tags Pengujian
+     * @name PengujianControllerMarkLhsReady
+     * @summary Tandai pekerjaan teknis siap disusun menjadi LHS (Superadmin, Ketua Kelompok Pengujian)
+     * @request POST:/api/pengujian/jobs/{source}/{jobId}/siap-disusun-lhs
+     * @secure
+     */
+    pengujianControllerMarkLhsReady: (
+      source: string,
+      jobId: string,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/pengujian/jobs/${source}/${jobId}/siap-disusun-lhs`,
+        method: "POST",
+        secure: true,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Pengujian
      * @name PengujianControllerListReportVerifiers
      * @summary Pilihan Koordinator yang dapat memverifikasi LHU Job (Superadmin, PILT - Customer Service, Petugas Penerimaan Sampel (PILT), Admin Pembagian Job (PJU), Laboratorium, Analis, Ketua Kelompok Pengujian, Koordinator, Pimpinan)
      * @request GET:/api/pengujian/jobs/{source}/{jobId}/verifikator-koordinator
@@ -8520,11 +8671,39 @@ export class Api<
     pengujianControllerListReportVerifiers: (
       source: string,
       jobId: string,
+      query: {
+        alokasi: string;
+      },
       params: RequestParams = {},
     ) =>
       this.request<void, any>({
         path: `/api/pengujian/jobs/${source}/${jobId}/verifikator-koordinator`,
         method: "GET",
+        query: query,
+        secure: true,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Pengujian
+     * @name PengujianControllerListRetailLaboratories
+     * @summary Laboratorium tujuan untuk Job Retail (Superadmin, Admin Pembagian Job (PJU), Ketua Kelompok Pengujian, Laboratorium)
+     * @request GET:/api/pengujian/jobs/RETAIL/{jobId}/laboratorium
+     * @secure
+     */
+    pengujianControllerListRetailLaboratories: (
+      jobId: string,
+      query: {
+        alokasi: string;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/pengujian/jobs/RETAIL/${jobId}/laboratorium`,
+        method: "GET",
+        query: query,
         secure: true,
         ...params,
       }),
@@ -8534,7 +8713,7 @@ export class Api<
      *
      * @tags Pengujian
      * @name PengujianControllerListAnalysts
-     * @summary Daftar Analis untuk pembagian tugas (Superadmin, Admin Pembagian Job (PJU), Laboratorium)
+     * @summary Daftar Analis untuk pembagian tugas (Superadmin, Admin Pembagian Job (PJU), Laboratorium, Pemtek (PILT), Ketua Kelompok Pengujian)
      * @request GET:/api/pengujian/analis
      * @secure
      */
@@ -8709,7 +8888,7 @@ export class Api<
      *
      * @tags Pengujian
      * @name PengujianControllerCreateTask
-     * @summary Bagikan tugas pengujian kepada Analis (Superadmin, Admin Pembagian Job (PJU), Laboratorium)
+     * @summary Bagikan tugas pengujian kepada Analis (Superadmin, Admin Pembagian Job (PJU), Laboratorium, Ketua Kelompok Pengujian)
      * @request POST:/api/pengujian/jobs/{source}/{jobId}/tugas
      * @secure
      */
@@ -8732,8 +8911,31 @@ export class Api<
      * No description
      *
      * @tags Pengujian
+     * @name PengujianControllerSendRetailTaskToAnalyst
+     * @summary Laboratorium mencatat persiapan Job Retail lalu meneruskannya kepada Analis (Superadmin, Laboratorium)
+     * @request POST:/api/pengujian/tugas/{taskId}/retail-kirim-analis
+     * @secure
+     */
+    pengujianControllerSendRetailTaskToAnalyst: (
+      taskId: string,
+      data: PersiapanJobRetailLabDto,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/pengujian/tugas/${taskId}/retail-kirim-analis`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Pengujian
      * @name PengujianControllerWithdrawTask
-     * @summary Tarik penugasan Analis yang belum dimulai (Superadmin, Admin Pembagian Job (PJU), Laboratorium)
+     * @summary Tarik penugasan Analis yang belum dimulai (Superadmin, Admin Pembagian Job (PJU), Laboratorium, Ketua Kelompok Pengujian)
      * @request POST:/api/pengujian/tugas/{taskId}/tarik
      * @secure
      */
@@ -8764,11 +8966,11 @@ export class Api<
       taskId: string,
       data: {
         /** @maxLength 10000 */
-        hasil: string;
+        hasil?: string;
         /** @min 0.001 */
-        jumlah_dikerjakan: number;
+        jumlah_dikerjakan?: number;
         /** @maxLength 40 */
-        satuan_dikerjakan: string;
+        satuan_dikerjakan?: string;
         /** @format binary */
         file?: File;
       },
@@ -8808,7 +9010,7 @@ export class Api<
      *
      * @tags Pengujian
      * @name PengujianControllerReviewTask
-     * @summary Periksa hasil tugas Analis (Superadmin, Laboratorium)
+     * @summary Verifikasi hasil Job oleh Lab atau Ketua Kelompok sesuai tahap (Superadmin, Laboratorium, Ketua Kelompok Pengujian)
      * @request POST:/api/pengujian/tugas/{taskId}/verifikasi
      * @secure
      */
@@ -8886,7 +9088,7 @@ export class Api<
      *
      * @tags Master - Referensi Pengujian
      * @name MasterPengujianControllerFindAll
-     * @summary Lihat master referensi pengujian aktif (Superadmin, PILT - Customer Service, Petugas Penerimaan Sampel (PILT), Admin Pembagian Job (PJU), Laboratorium, Ketua Kelompok Pengujian)
+     * @summary Lihat master referensi pengujian aktif (Superadmin, PILT - Customer Service, Pemtek (PILT), Petugas Penerimaan Sampel (PILT), Admin Pembagian Job (PJU), Laboratorium, Ketua Kelompok Pengujian)
      * @request GET:/api/master-pengujian/referensi
      * @secure
      */
@@ -8944,6 +9146,23 @@ export class Api<
         body: data,
         secure: true,
         type: ContentType.Json,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Master - Referensi Pengujian
+     * @name MasterPengujianControllerPilihanPerconto
+     * @summary Melihat pilihan produk dan sifat uji untuk KJL dan penerimaan perconto (Superadmin, Pemtek (PILT), PILT - Customer Service, Petugas Penerimaan Sampel (PILT))
+     * @request GET:/api/master-pengujian/pilihan-perconto
+     * @secure
+     */
+    masterPengujianControllerPilihanPerconto: (params: RequestParams = {}) =>
+      this.request<void, any>({
+        path: `/api/master-pengujian/pilihan-perconto`,
+        method: "GET",
+        secure: true,
         ...params,
       }),
 

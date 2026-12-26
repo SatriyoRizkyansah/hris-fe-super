@@ -1,6 +1,8 @@
 "use client";
 
 import { readSession, SESSION_COOKIE } from "@/lib/auth";
+import { browserApi } from "@/lib/api/browser-client";
+import { ContentType } from "@/lib/api/generated/api-generated";
 
 export type ApiEnvelope<T> = {
   status?: number;
@@ -76,28 +78,47 @@ export async function uploadHrisForm(path: string, fields: Record<string, string
   const form = new FormData();
   if (file) form.append("file", file);
   Object.entries(fields).forEach(([key, value]) => form.append(key, value));
-  const token = browserToken();
-  const response = await fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL ?? ""}${path}`, {
-    method: "POST",
-    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-    body: form,
-  });
-  const body = await response.json().catch(() => null);
-  if (!response.ok) throw new HrisApiError(body?.message ?? "Unggah dokumen gagal.", response.status);
-  return body;
+  browserApi.setSecurityData(browserToken());
+  try {
+    const response = await browserApi.request({ path, method: "POST", body: form, type: ContentType.FormData, format: "json", secure: true });
+    return response.data;
+  } catch (error) {
+    throw generatedApiError(error, "Unggah dokumen gagal.");
+  }
+}
+
+function generatedApiError(error: unknown, fallback: string): HrisApiError {
+  const response = error as { status?: number; error?: { message?: string | string[] } | null };
+  const message = response?.error?.message;
+  if (error instanceof HrisApiError) return error;
+  if (error instanceof Error && !response?.status) return new HrisApiError(error.message || fallback);
+  return new HrisApiError(Array.isArray(message) ? message.join(", ") : message || fallback, response?.status ?? 0);
 }
 
 export async function requestHrisApi<T = unknown>(path: string, init: RequestInit = {}): Promise<T> {
-  const token = browserToken();
+  browserApi.setSecurityData(browserToken());
   const headers = new Headers(init.headers);
-  if (token) headers.set("Authorization", `Bearer ${token}`);
-  if (init.body && !(init.body instanceof FormData) && !headers.has("Content-Type")) {
-    headers.set("Content-Type", "application/json");
+  const isForm = init.body instanceof FormData;
+  const rawBody = init.body;
+  let body: unknown = rawBody;
+  if (!isForm && typeof rawBody === "string") {
+    try { body = JSON.parse(rawBody); } catch { body = rawBody; }
   }
-  const response = await fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL ?? ""}${path}`, { ...init, headers });
-  const body = await response.json().catch(() => null);
-  if (!response.ok) throw new HrisApiError(body?.message ?? "Permintaan gagal diproses.", response.status);
-  return body as T;
+  try {
+    const response = await browserApi.request<T>({
+      path,
+      method: init.method ?? "GET",
+      body,
+      type: isForm ? ContentType.FormData : ContentType.Json,
+      format: "json",
+      secure: true,
+      headers: Object.fromEntries(headers.entries()),
+      signal: init.signal,
+    });
+    return response.data;
+  } catch (error) {
+    throw generatedApiError(error, "Permintaan gagal diproses.");
+  }
 }
 
 export async function requestHrisPdfPreview(path: string, payload: unknown): Promise<Blob> {

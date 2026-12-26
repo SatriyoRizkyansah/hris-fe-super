@@ -1,5 +1,13 @@
 import { Api } from "./generated/api-generated";
 
+function responseMessage(value: unknown, fallback: string): string {
+  if (!value || typeof value !== "object" || !("message" in value)) return fallback;
+  const message = value.message;
+  if (typeof message === "string" && message.trim()) return message.trim();
+  if (Array.isArray(message)) return message.filter((item): item is string => typeof item === "string").join(", ") || fallback;
+  return fallback;
+}
+
 const notifyingFetch: typeof fetch = async (input, init) => {
   const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
   const isMutation = ["POST", "PUT", "PATCH", "DELETE"].includes(method);
@@ -21,9 +29,10 @@ const notifyingFetch: typeof fetch = async (input, init) => {
       .clone()
       .json()
       .catch(() => null);
-    const error = Object.assign(new Error(typeof payload?.message === "string" ? payload.message : response.statusText || "Permintaan gagal diproses."), {
+    const message = responseMessage(payload, response.statusText || "Permintaan gagal diproses.");
+    const error = Object.assign(new Error(message), {
       status: response.status,
-      message: typeof payload?.message === "string" ? payload.message : response.statusText || "Permintaan gagal diproses.",
+      message,
     });
     window.dispatchEvent(new CustomEvent("api:error", { detail: { error } }));
   }
@@ -33,7 +42,7 @@ const notifyingFetch: typeof fetch = async (input, init) => {
       .clone()
       .json()
       .catch(() => null);
-    const message = payload && typeof payload.message === "string" ? payload.message.trim() : "";
+    const message = responseMessage(payload, "");
     if (message && typeof window !== "undefined") {
       window.dispatchEvent(new CustomEvent("api:success", { detail: { message } }));
     }

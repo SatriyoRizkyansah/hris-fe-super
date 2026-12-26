@@ -29,14 +29,20 @@ export function use_mutation<TData, TError = Error, TVariables = void>({
     mutationFn,
     onSuccess: async (data, variables) => {
       await Promise.all(invalidateKeys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
-      const message = typeof successMessage === "function"
+      const fallback = typeof successMessage === "function"
         ? successMessage(data, variables)
         : successMessage;
+      const backendMessage = data && typeof data === "object" && "message" in data && typeof data.message === "string"
+        ? data.message.trim() : "";
+      const message = backendMessage || fallback;
       if (message?.trim() && typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("api:success", { detail: { message: message.trim() } }));
       }
       await onSuccess?.(data, variables);
     },
-    onError,
+    onError: (error, variables) => {
+      if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("api:error", { detail: { error } }));
+      onError?.(error, variables);
+    },
   });
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertCircle, X } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { LoadingCard } from "@/components/loading/LoadingCard";
@@ -11,14 +11,18 @@ type MutationErrorAlert = { id: number; message: string };
 export function ApiMutationFeedback() {
   const [pendingRequests, setPendingRequests] = useState(0);
   const [alerts, setAlerts] = useState<MutationErrorAlert[]>([]);
+  const lastError = useRef<{ value: string; at: number } | null>(null);
 
   useEffect(() => {
     const startRequest = () => setPendingRequests((count) => count + 1);
     const endRequest = () => setPendingRequests((count) => Math.max(0, count - 1));
     const showError = (event: Event) => {
       const error = (event as CustomEvent<{ error?: unknown }>).detail?.error;
+      const message = getApiErrorMessage(error);
+      if (lastError.current?.value === message && Date.now() - lastError.current.at < 1000) return;
+      lastError.current = { value: message, at: Date.now() };
       const id = Date.now() + Math.random();
-      setAlerts((current) => [...current.slice(-2), { id, message: getApiErrorMessage(error) }]);
+      setAlerts((current) => [...current.slice(-2), { id, message }]);
       window.setTimeout(() => setAlerts((current) => current.filter((alert) => alert.id !== id)), 6000);
     };
 

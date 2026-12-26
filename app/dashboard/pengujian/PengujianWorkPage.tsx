@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { DataTable } from "@/components/table/DataTable";
 import { apiErrorMessage, requestHrisApi, requestHrisPdfPreview, uploadHrisFile } from "@/lib/hris/api";
 import { useCurrentUser } from "@/lib/api/hooks";
+import { use_mutation } from "@/lib/api/use_mutation";
 import { SatuanSelect } from "@/lib/pengujian/satuan";
 import { WorkflowDiagram, type WorkflowAction, type WorkflowStage } from "@/components/common/WorkflowDiagram";
 import { inferJobOutput, jobNeedsSampleAnswer, jobOutputLabel, jobOutputOptions, type JenisBuktiHasilJob } from "@/lib/pengujian/job-workflow";
@@ -822,22 +823,21 @@ export default function PengujianWorkPage({ view, source, jobId, detailStage, re
     : "";
   const retailPlanHasJobs = Boolean(selectedJob?.retail_scope_id || selectedJob?.retail_job_alokasi_list?.length);
 
+  const jobAction = use_mutation<unknown, Error, { action: () => Promise<unknown>; message: string }>({
+    tag: "pengujian",
+    method: "job-action",
+    mutationFn: ({ action }) => action(),
+    invalidateKeys: [["pengujian"]],
+    successMessage: (_, { message }) => message,
+  });
+
   async function execute(key: string, action: () => Promise<unknown>, message: string) {
     setBusy(key);
     try {
-      const response = await action();
-      const responseMessage = response && typeof response === "object" && "message" in response && typeof response.message === "string"
-        ? response.message.trim()
-        : "";
-      if (typeof window !== "undefined") {
-        window.dispatchEvent(new CustomEvent("api:success", { detail: { message: responseMessage || message } }));
-      }
-    } catch (error) {
-      if (typeof window !== "undefined") {
-        window.dispatchEvent(new CustomEvent("api:error", { detail: { error } }));
-      }
+      await jobAction.mutateAsync({ action, message });
+    } catch {
+      // use_mutation mengirim pesan error dari API ke notifikasi bersama.
     } finally {
-      await queryClient.invalidateQueries({ queryKey: ["pengujian"] }).catch(() => undefined);
       setBusy("");
     }
   }
