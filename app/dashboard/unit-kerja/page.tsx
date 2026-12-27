@@ -35,14 +35,14 @@ export default function UnitKerjaPage() {
   const [assignmentUnit, setAssignmentUnit] = useState<any>(null);
   const [historyLinkUnit, setHistoryLinkUnit] = useState<any>(null);
   const [historyLinkIdentity, setHistoryLinkIdentity] = useState("");
-  const [assignmentForm, setAssignmentForm] = useState({ pegawai_id: "", berlaku_mulai: "", berlaku_selesai: "" });
+  const [assignmentForm, setAssignmentForm] = useState({ pegawai_id: "", berlaku_mulai: "", berlaku_selesai: "", peran: "KETUA", jabatan_peran: "" });
   const [assignmentMessage, setAssignmentMessage] = useState("");
   const [selectedStructureUnitId, setSelectedStructureUnitId] = useState("");
   const [selectedStructureGroupId, setSelectedStructureGroupId] = useState("");
   const [editUnitName, setEditUnitName] = useState(false);
   const [newUnitIdentitySelected, setNewUnitIdentitySelected] = useState(false);
   const [identityChoiceMessage, setIdentityChoiceMessage] = useState("");
-  const [form, setForm] = useState({ kode_unit: "", kode_dpm: "", nama_unit: "", tipe_unit: "KOORDINATOR", tahun_periode: String(new Date().getFullYear()), program_nama: "BU", identitas_unit_id: "", id_parent_unit: "", deskripsi: "" });
+  const [form, setForm] = useState({ kode_unit: "", kode_dpm: "", nama_unit: "", tipe_unit: "KOORDINATOR", is_kelompok_pengujian: false, tahun_periode: String(new Date().getFullYear()), program_nama: "BU", identitas_unit_id: "", id_parent_unit: "", deskripsi: "" });
   const params = useMemo(() => ({ query: search || undefined, page, limit: 10, tipe_unit: type || undefined, status_aktif: view === "aktif" ? "AKTIF" : view === "riwayat" ? "NONAKTIF" : "DRAFT", ...(period ? { tahun_periode: Number(period) } : { semua_periode: "true" }) }) as any, [search, page, type, period, view]);
   const list = use_query({
     tag: "masterUnitKerja",
@@ -80,7 +80,7 @@ export default function UnitKerjaPage() {
       return browserApi.masterPegawai.pegawaiGetGetDataControllerGetData(p) as any;
     },
   });
-  const keys = [apiQueryKeys.resource("masterUnitKerja")];
+  const keys = [apiQueryKeys.resource("masterUnitKerja"), apiQueryKeys.resource("masterPengujian")];
   const create = use_mutation({
     tag: "masterUnitKerja",
     method: "unitKerjaPostControllerCreate",
@@ -158,7 +158,7 @@ export default function UnitKerjaPage() {
     enabled: Boolean(assignmentUnit),
     queryFn: async ({ id }: { id: string }) => {
       setBrowserToken();
-      return requestHrisApi(`/api/unit-kerja/${id}/penugasan`);
+      return browserApi.masterPenugasanUnitKerja.unitKerjaAssignmentControllerList(id) as any;
     },
   });
   const addAssignment = use_mutation({
@@ -166,11 +166,11 @@ export default function UnitKerjaPage() {
     method: "unitKerjaAddAssignment",
     mutationFn: async ({ id, data }: { id: string; data: any }) => {
       setBrowserToken();
-      return requestHrisApi(`/api/unit-kerja/${id}/penugasan`, { method: "POST", body: JSON.stringify(data) });
+      return browserApi.masterPenugasanUnitKerja.unitKerjaAssignmentControllerCreate(id, data) as any;
     },
     invalidateKeys: keys,
     onSuccess: () => {
-      setAssignmentMessage("Riwayat pimpinan unit berhasil dicatat.");
+      setAssignmentMessage("Pimpinan & anggota unit berhasil dicatat.");
       void assignmentsQuery.refetch();
     },
     onError: (error: any) => setAssignmentMessage(error?.message ?? "Penugasan gagal disimpan."),
@@ -180,7 +180,7 @@ export default function UnitKerjaPage() {
     method: "unitKerjaCloseAssignment",
     mutationFn: async ({ id, date }: { id: string; date: string }) => {
       setBrowserToken();
-      return requestHrisApi(`/api/unit-kerja/penugasan/${id}/tutup`, { method: "PATCH", body: JSON.stringify({ berlaku_selesai: date }) });
+      return browserApi.masterPenugasanUnitKerja.unitKerjaAssignmentControllerClose(id, { berlaku_selesai: date }) as any;
     },
     invalidateKeys: keys,
     onSuccess: () => {
@@ -308,16 +308,22 @@ export default function UnitKerjaPage() {
   const assignmentRows = Array.isArray(assignmentPayload) ? assignmentPayload : assignmentPayload.data ?? [];
   const openEdit = (row: any) => {
     setSelected(row);
-    setForm({ kode_unit: row.kode_unit ?? "", kode_dpm: row.kode_dpm ?? "", nama_unit: row.nama_unit ?? "", tipe_unit: row.tipe_unit ?? "KOORDINATOR", tahun_periode: row.tahun_periode ? String(row.tahun_periode) : "", program_nama: row.program_nama ?? "BU", identitas_unit_id: row.identitas_unit_id ?? "", id_parent_unit: row.parent_unit_id ?? "", deskripsi: row.deskripsi ?? "" });
+    setForm({ kode_unit: row.kode_unit ?? "", kode_dpm: row.kode_dpm ?? "", nama_unit: row.nama_unit ?? "", tipe_unit: row.tipe_unit ?? "KOORDINATOR", is_kelompok_pengujian: Boolean(row.is_kelompok_pengujian), tahun_periode: row.tahun_periode ? String(row.tahun_periode) : "", program_nama: row.program_nama ?? "BU", identitas_unit_id: row.identitas_unit_id ?? "", id_parent_unit: row.parent_unit_id ?? "", deskripsi: row.deskripsi ?? "" });
     setFormOpen(true);
   };
+  useEffect(() => {
+    const query = new URLSearchParams(window.location.search);
+    const editId = query.get("unit");
+    if (editId) { const row = allUnits.find(u => u.id === editId); if (row) { openEdit(row); window.history.replaceState(null, "", window.location.pathname); } }
+    else if (query.get("buat") === "kelompok") { setSelected(null); setForm(f => ({ ...f, tipe_unit: "SUB_KOORDINATOR", is_kelompok_pengujian: true })); setFormOpen(true); window.history.replaceState(null, "", window.location.pathname); }
+  }, [unitLookup.data]);
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selected && (!form.nama_unit.trim() || (!form.identitas_unit_id && !newUnitIdentitySelected))) {
       setIdentityChoiceMessage("Cari dan pilih unit sebelumnya, atau pilih “Buat unit baru” dari hasil pencarian.");
       return;
     }
-    const data: any = { kode_unit: form.kode_unit, kode_dpm: form.kode_dpm || null, nama_unit: form.nama_unit, tipe_unit: form.tipe_unit, ...(selected?.tahun_periode != null ? { program_nama: form.program_nama || undefined } : {}), ...(selected && form.identitas_unit_id !== selected.identitas_unit_id ? { identitas_unit_id: form.identitas_unit_id } : {}), id_parent_unit: form.id_parent_unit || undefined, deskripsi: form.deskripsi || undefined };
+    const data: any = { kode_unit: form.kode_unit, kode_dpm: form.kode_dpm || null, nama_unit: form.nama_unit, tipe_unit: form.tipe_unit, is_kelompok_pengujian: form.is_kelompok_pengujian, ...(selected?.tahun_periode != null ? { program_nama: form.program_nama || undefined } : {}), ...(selected && form.identitas_unit_id !== selected.identitas_unit_id ? { identitas_unit_id: form.identitas_unit_id } : {}), id_parent_unit: form.id_parent_unit || undefined, deskripsi: form.deskripsi || undefined };
     if (selected) update.mutate({ id: String(selected.id), data });
     else create.mutate({ ...data, tahun_periode: form.tahun_periode ? Number(form.tahun_periode) : undefined, identitas_unit_id: form.identitas_unit_id || undefined });
   };
@@ -325,7 +331,7 @@ export default function UnitKerjaPage() {
     const year = row.tahun_periode ? String(row.tahun_periode) : "";
     setAssignmentUnit(row);
     setAssignmentMessage("");
-    setAssignmentForm({ pegawai_id: "", berlaku_mulai: year ? `${year}-01-01` : "", berlaku_selesai: "" });
+    setAssignmentForm({ pegawai_id: "", berlaku_mulai: year ? `${year}-01-01` : "", berlaku_selesai: "", peran: "KETUA", jabatan_peran: "" });
   };
   const submitAssignment = (e: React.FormEvent) => {
     e.preventDefault();
@@ -353,6 +359,8 @@ export default function UnitKerjaPage() {
       id: String(assignmentUnit.id),
       data: {
         pegawai_id: assignmentForm.pegawai_id,
+        peran: assignmentForm.peran,
+        jabatan_peran: assignmentForm.jabatan_peran || undefined,
         berlaku_mulai: assignmentForm.berlaku_mulai,
         ...(assignmentForm.berlaku_selesai ? { berlaku_selesai: assignmentForm.berlaku_selesai } : {}),
       },
@@ -382,7 +390,7 @@ export default function UnitKerjaPage() {
             setEditUnitName(false);
             setNewUnitIdentitySelected(false);
             setIdentityChoiceMessage("");
-              setForm({ kode_unit: "", kode_dpm: "", nama_unit: "", tipe_unit: "KOORDINATOR", tahun_periode: period || String(new Date().getFullYear()), program_nama: "BU", identitas_unit_id: "", id_parent_unit: "", deskripsi: "" });
+              setForm({ kode_unit: "", kode_dpm: "", nama_unit: "", tipe_unit: "KOORDINATOR", is_kelompok_pengujian: false, tahun_periode: period || String(new Date().getFullYear()), program_nama: "BU", identitas_unit_id: "", id_parent_unit: "", deskripsi: "" });
               setFormOpen(true);
             }}
           >
@@ -401,7 +409,7 @@ export default function UnitKerjaPage() {
               <div>
                 <p className="text-xs font-semibold uppercase tracking-[0.14em] text-sky-800">Bagan silsilah unit</p>
                 <h2 className="mt-1 text-xl font-semibold">Struktur organisasi - {structureYear}</h2>
-                <p className="mt-1 max-w-3xl text-sm text-muted-foreground">Pimpinan, Koordinator, dan Subkoordinator ditampilkan berjenjang. Klik kelompok kerja untuk membuka laboratorium dan personelnya.</p>
+                <p className="mt-1 max-w-3xl text-sm text-muted-foreground">Bagan menampilkan koordinator dan subkoordinator. Klik unit untuk melihat kelompok dari Master Kelompok Pengujian yang dipetakan ke unit tersebut.</p>
               </div>
               <label className="grid gap-1 text-sm font-medium">Lihat tahun organisasi
                 <select className="h-10 min-w-48 rounded-md border bg-background px-3" value={String(structureYear)} onChange={(e) => { setStructurePeriod(e.target.value); setSelectedStructureUnitId(""); setSelectedStructureGroupId(""); }}>
@@ -410,16 +418,7 @@ export default function UnitKerjaPage() {
                 </select>
               </label>
             </div>
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              {[
-                ["Unit", structureUnits.length, "Versi unit pada tahun terpilih"],
-                ["Kelompok", structureGroups.length, "Kelompok pengujian pada tahun terpilih"],
-                ["Laboratorium", structureLabs.length, "Laboratorium pada tahun terpilih"],
-                ["Belum terpetakan", unmappedGroups.length + unmappedLabs.length, unmappedGroups.length + " kelompok, " + unmappedLabs.length + " laboratorium"],
-              ].map(([label, value, detail]) => <div key={String(label)} className="rounded-xl border bg-slate-50/70 p-3">
-                <p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 text-2xl font-semibold tabular-nums">{value}</p><p className="mt-1 text-xs text-muted-foreground">{detail}</p>
-              </div>)}
-            </div>
+            <p className="text-xs text-muted-foreground">{structureUnits.filter(u => !u.is_kelompok_pengujian).length} unit induk + {structureGroups.length} kelompok = {structureUnits.length} unit organisasi / {structureLabs.length} laboratorium</p>
             {(unitLookup.isLoading || structureGroupsQuery.isLoading || structureLabsQuery.isLoading)
               ? <p className="rounded-lg border bg-slate-50 p-8 text-center text-sm text-muted-foreground">Memuat bagan organisasi...</p>
               : <OrganizationChart
@@ -433,31 +432,6 @@ export default function UnitKerjaPage() {
                   onSelectGroup={setSelectedStructureGroupId}
                 />}
             {(structureGroupsQuery.isError || structureLabsQuery.isError || unitLookup.isError) && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">Sebagian data bagan gagal dimuat. Muat ulang halaman untuk mencoba kembali.</p>}
-            <div className="grid gap-3 rounded-xl border border-sky-200 bg-sky-50 p-4 md:grid-cols-2">
-              <div>
-                <h3 className="text-sm font-semibold text-sky-950">Cara membaca hubungan</h3>
-                <ul className="mt-2 space-y-1.5 text-xs leading-5 text-sky-950">
-                  <li><b>Pimpinan organisasi:</b> tingkat puncak bagan.</li>
-                  <li><b>Koordinator ke Subkoordinator:</b> hierarki unit kerja.</li>
-                  <li><b>Unit ke Kelompok kerja:</b> kelompok ditautkan ke unit induk.</li>
-                  <li><b>Kelompok ke Laboratorium:</b> klik kelompok untuk membuka daftar lab.</li>
-                  <li><b>Kelompok ke Ketua/anggota:</b> daftar personel yang ditugaskan ke kelompok.</li>
-                </ul>
-                <p className="mt-2 border-t border-sky-200 pt-2 text-xs leading-5 text-sky-950">Unit kerja selalu tampak pada bagan. Rincian kelompok, laboratorium, dan personel dibuka saat diperlukan.</p>
-              </div>
-              <div>
-                <h3 className="text-sm font-semibold text-sky-950">Pemetaan yang belum lengkap</h3>
-                <p className="mt-2 text-xs leading-5 text-sky-950">Data yang belum cocok dengan unit atau kelompok pada tahun ini ditampilkan terpisah. Sistem tidak menyimpulkan hubungan dari nama atau kode.</p>
-                <details className="mt-2 rounded-lg border border-sky-200 bg-white p-3">
-                  <summary className="cursor-pointer text-sm font-medium">Lihat daftar kelompok dan laboratorium belum terpetakan</summary>
-                  <div className="mt-3 grid gap-4 sm:grid-cols-2">
-                    <div><h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Kelompok tanpa unit yang cocok</h4>{unmappedGroups.length ? <ul className="mt-2 space-y-1">{unmappedGroups.map((group: any) => <li key={group.id} className="rounded bg-slate-50 px-2 py-1.5 text-xs">{group.nama} <span className="text-muted-foreground">({group.kode})</span></li>)}</ul> : <p className="mt-2 text-xs text-muted-foreground">Semua kelompok sudah terpetakan.</p>}</div>
-                    <div><h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Laboratorium tanpa kelompok/unit yang cocok</h4>{unmappedLabs.length ? <ul className="mt-2 space-y-1">{unmappedLabs.map((lab: any) => <li key={lab.id} className="rounded bg-slate-50 px-2 py-1.5 text-xs">{lab.nama} <span className="text-muted-foreground">({lab.kode})</span></li>)}</ul> : <p className="mt-2 text-xs text-muted-foreground">Semua laboratorium sudah terpetakan.</p>}</div>
-                  </div>
-                  <Link className="mt-3 inline-flex text-xs font-medium text-sky-800 underline underline-offset-4" href="/dashboard/master-pengujian">Buka Master Referensi Pengujian untuk meninjau pemetaan</Link>
-                </details>
-              </div>
-            </div>
           </CardContent>
         </Card>}
         {pageTab === "daftar" && <Card>
@@ -542,13 +516,13 @@ export default function UnitKerjaPage() {
                     <div className="flex gap-1">
                       {view === "riwayat" ? (
                         <div className="flex gap-1">
-                          <Button size="sm" variant="outline" disabled={row.tahun_periode == null} onClick={() => openAssignment(row)}>Riwayat pimpinan</Button>
+                          <Button size="sm" variant="outline" disabled={row.tahun_periode == null} onClick={() => openAssignment(row)}>Pimpinan & anggota</Button>
                           <Button size="sm" variant="outline" onClick={() => { setHistoryLinkUnit(row); setHistoryLinkIdentity(""); }}>Hubungkan riwayat</Button>
                         </div>
                       ) : (
                         <>
                           <Button size="sm" variant="outline" disabled={periodLocked(row.tahun_periode)} onClick={() => openEdit(row)}>Ubah</Button>
-                          <Button size="sm" variant="outline" disabled={row.tahun_periode == null || periodSchedules.some((item: any) => Number(item.tahun_periode) === Number(row.tahun_periode) && item.status === "TERJADWALKAN")} onClick={() => openAssignment(row)}>Riwayat pimpinan</Button>
+                          <Button size="sm" variant="outline" disabled={row.tahun_periode == null || periodSchedules.some((item: any) => Number(item.tahun_periode) === Number(row.tahun_periode) && item.status === "TERJADWALKAN")} onClick={() => openAssignment(row)}>Pimpinan & anggota</Button>
                           <Button size="sm" variant="destructive" disabled={remove.isPending || periodLocked(row.tahun_periode)} onClick={() => {
                             if (confirm("Nonaktifkan unit " + row.nama_unit + "?")) remove.mutate(String(row.id));
                           }}>Nonaktifkan</Button>
@@ -630,7 +604,7 @@ export default function UnitKerjaPage() {
               <p className={selectedDraftMissingLeaders ? "mt-1 text-amber-800" : "mt-1 text-emerald-800"}>{selectedDraftCount - selectedDraftMissingLeaders} dari {selectedDraftCount} unit memiliki pimpinan terdata.</p>
               <p className="mt-2 text-xs text-muted-foreground">Kelompok pengujian dan laboratorium aktif pada periode tujuan juga harus sudah dipetakan ke unit periode ini. Sistem memeriksa kelengkapan saat penjadwalan.</p>
             </div>
-            {selectedDraftMissingLeaders > 0 && <p className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Lengkapi riwayat pimpinan yang mulai berlaku pada 1 Januari {period} sebelum menjadwalkan periode.</p>}
+            {selectedDraftMissingLeaders > 0 && <p className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Lengkapi riwayat penugasan yang mulai berlaku pada 1 Januari {period} sebelum menjadwalkan periode.</p>}
             {schedulePeriod.isError && <p className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">{(schedulePeriod.error as any)?.message ?? "Periode gagal dijadwalkan."}</p>}
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" onClick={() => setPublishOpen(false)}>Kembali</Button>
@@ -751,16 +725,17 @@ export default function UnitKerjaPage() {
             {selected && <label className="block space-y-1 text-sm">
               Nama Unit
               <Input required maxLength={150} value={form.nama_unit} onChange={(e) => setForm((f) => ({ ...f, nama_unit: e.target.value }))} />
-              <span className="text-xs text-muted-foreground">Nama unit menentukan posisi organisasinya. Pimpinan ditetapkan melalui Riwayat pimpinan.</span>
+              <span className="text-xs text-muted-foreground">Nama unit menentukan posisi organisasinya. Pimpinan ditetapkan melalui Pimpinan & anggota.</span>
             </label>}
             <label className="block space-y-1 text-sm">
               Tipe Unit
-              <select className="h-10 w-full rounded-md border bg-background px-3" value={form.tipe_unit} onChange={(e) => setForm((f) => ({ ...f, tipe_unit: e.target.value, id_parent_unit: "" }))}>
+              <select className="h-10 w-full rounded-md border bg-background px-3" value={form.tipe_unit} onChange={(e) => setForm((f) => ({ ...f, tipe_unit: e.target.value, is_kelompok_pengujian: e.target.value === "SUB_KOORDINATOR", id_parent_unit: "" }))}>
                 <option value="KOORDINATOR">Koordinator</option>
                 <option value="SUB_KOORDINATOR">Sub Koordinator</option>
               </select>
             </label>
             {form.tipe_unit === "SUB_KOORDINATOR" && (
+
               <label className="block space-y-1 text-sm">
                 Unit Koordinator
                 <select required className="h-10 w-full rounded-md border bg-background px-3" value={form.id_parent_unit} onChange={(e) => setForm((f) => ({ ...f, id_parent_unit: e.target.value }))}>
@@ -773,6 +748,7 @@ export default function UnitKerjaPage() {
                 </select>
               </label>
             )}
+            <label className="flex items-start gap-2 rounded-lg border bg-sky-50 p-3 text-sm"><input type="checkbox" checked={form.is_kelompok_pengujian} onChange={(e) => setForm(f => ({ ...f, is_kelompok_pengujian: e.target.checked }))}/><span>Kelompok pengujian<span className="mt-1 block text-xs text-muted-foreground">Otomatis tampil di Master Kelompok dan dapat dipilih untuk laboratorium. Cukup input unit ini sekali.</span></span></label>
             <label className="block space-y-1 text-sm">
               Deskripsi
               <textarea className="min-h-20 w-full rounded-md border bg-background p-2" value={form.deskripsi} onChange={(e) => setForm((f) => ({ ...f, deskripsi: e.target.value }))} />
@@ -793,14 +769,15 @@ export default function UnitKerjaPage() {
           <section role="dialog" aria-modal="true" aria-labelledby="unit-assignment-title" className="max-h-[90vh] w-full max-w-2xl space-y-4 overflow-auto rounded-xl bg-background p-6 shadow-xl">
             <header className="flex items-start justify-between gap-4">
               <div>
-                <h2 id="unit-assignment-title" className="text-lg font-semibold">Riwayat pimpinan unit</h2>
+                <h2 id="unit-assignment-title" className="text-lg font-semibold">Pimpinan & anggota unit</h2>
                 <p className="mt-1 text-sm text-muted-foreground">{assignmentUnit.nama_unit} · Periode {assignmentUnit.tahun_periode ?? "tanpa periode"}. Posisi mengikuti unit ini; role akses aplikasi diatur terpisah.</p>
               </div>
               <Button type="button" variant="outline" onClick={() => setAssignmentUnit(null)}>Tutup</Button>
             </header>
             <form onSubmit={submitAssignment} className="grid gap-3 rounded-lg border p-4 sm:grid-cols-2">
+              <div className="grid gap-3 sm:col-span-2 sm:grid-cols-2"><label className="grid gap-1 text-sm">Peran<select aria-label="Peran" className="h-10 rounded-md border bg-background px-3" value={assignmentForm.peran} onChange={e => setAssignmentForm(f => ({ ...f, peran: e.target.value }))}><option value="KETUA">Pimpinan</option><option value="ANGGOTA">Anggota</option></select></label><label className="grid gap-1 text-sm">Jabatan<Input aria-label="Jabatan" placeholder="Contoh: Subkoordinator" value={assignmentForm.jabatan_peran} onChange={e => setAssignmentForm(f => ({ ...f, jabatan_peran: e.target.value }))}/></label></div>
               <div className="grid gap-1 text-sm sm:col-span-2">
-                <span>Pegawai yang memimpin unit *</span>
+                <span>Pegawai yang ditugaskan *</span>
                 <FilterCombobox options={employeeOptions} value={assignmentForm.pegawai_id} onValueChange={(value) => { setAssignmentMessage(""); setAssignmentForm((f) => ({ ...f, pegawai_id: value })); }} label={people.isLoading ? "Memuat pegawai" : "Cari nama atau NIP pegawai"} disabled={people.isLoading || people.isError || employeeOptions.length === 0} invalid={!assignmentForm.pegawai_id && Boolean(assignmentMessage)} />
                 {people.isError && <span className="text-xs text-rose-700">Daftar pegawai belum dapat dimuat.</span>}
               </div>
@@ -822,7 +799,7 @@ export default function UnitKerjaPage() {
                   {assignmentRows.map((assignment: any) => (
                     <div key={assignment.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
                       <div>
-                        <p className="font-medium">{assignment.pegawai?.nama ?? "Pegawai tidak ditemukan"}</p>
+                        <p className="font-medium">{assignment.pegawai?.nama ?? "Pegawai tidak ditemukan"}</p><p className="text-xs text-sky-700">{assignment.peran === "ANGGOTA" ? "Anggota" : "Pimpinan"} / {assignment.jabatan_peran}</p>
                         <p className="text-sm text-muted-foreground">{String(assignment.berlaku_mulai).slice(0, 10)} – {assignment.berlaku_selesai ? String(assignment.berlaku_selesai).slice(0, 10) : "Masih berlaku"}</p>
                       </div>
                       {!assignment.berlaku_selesai && <Button size="sm" variant="outline" disabled={closeAssignment.isPending} onClick={() => {
@@ -837,7 +814,7 @@ export default function UnitKerjaPage() {
                     </div>
                   ))}
                 </div>
-              ) : <p className="p-4 text-sm text-muted-foreground">Belum ada riwayat pimpinan untuk unit ini.</p>}
+              ) : <p className="p-4 text-sm text-muted-foreground">Belum ada riwayat penugasan untuk unit ini.</p>}
             </div>
           </section>
         </div>

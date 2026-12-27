@@ -176,6 +176,7 @@ export interface UpdatePegawaiDto {
 }
 
 export interface UnitKerjaItemDto {
+  is_kelompok_pengujian: boolean;
   id: string;
   identitas_unit_id?: object | null;
   nama_identitas?: object | null;
@@ -215,6 +216,8 @@ export interface UnitKerjaTreeNodeDto {
 }
 
 export interface CreateUnitKerjaDto {
+  /** Tampilkan unit ini sebagai kelompok pada master pengujian */
+  is_kelompok_pengujian?: boolean;
   /** @example "KOOR-01" */
   kode_unit: string;
   /**
@@ -242,6 +245,7 @@ export interface CreateUnitKerjaDto {
 }
 
 export interface UpdateUnitKerjaDto {
+  is_kelompok_pengujian?: boolean;
   /** @example "5.01.00" */
   kode_unit?: string;
   /**
@@ -277,6 +281,9 @@ export interface BatalkanJadwalPeriodeUnitKerjaDto {
 }
 
 export interface CreatePenugasanUnitKerjaDto {
+  /** @default "KETUA" */
+  peran?: "KETUA" | "ANGGOTA";
+  jabatan_peran?: string;
   /** ID pegawai */
   pegawai_id: string;
   /**

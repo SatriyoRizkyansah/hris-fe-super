@@ -167,7 +167,7 @@ export default function MasterPengujianPage({ initialKind = "KELOMPOK" }: { init
   const allUnits = rowsOf(unitsQuery.data);
   const filterUnits = allUnits.filter((row) => !period || String(row.tahun_periode) === period);
   const units = allUnits.filter((row) => String(row.tahun_periode) === String(draft.tahun_periode || todayYear));
-  const groups = rowsOf(groupsQuery.data).filter((row) => String(row.tahun_periode) === String(draft.tahun_periode || period || todayYear) && (!draft.unit_kerja_id || row.unit_kerja_id === draft.unit_kerja_id));
+  const groups = rowsOf(groupsQuery.data).filter((row) => String(row.tahun_periode) === String(draft.tahun_periode || period || todayYear) && (kind === "LABORATORIUM" || !draft.unit_kerja_id || row.unit_kerja_id === draft.unit_kerja_id));
   const samples = rowsOf(samplesQuery.data);
   const methods = rowsOf(methodsQuery.data);
   const tariffs = rowsOf(tariffsQuery.data);
@@ -281,7 +281,7 @@ export default function MasterPengujianPage({ initialKind = "KELOMPOK" }: { init
   const moneyField = (name: string, label: string, wide = false) => (
     <label key={name} className={"grid min-w-0 gap-1 text-sm" + (wide ? " sm:col-span-2" : "")}>
       {label}
-      <MoneyInput value={String(draft[name] ?? "")} onValueChange={(value) => setDraft((current) => ({ ...current, [name]: value, ...(name === "unit_kerja_id" ? { kelompok_id: "" } : {}) }))} />
+      <MoneyInput value={String(draft[name] ?? "")} onValueChange={(value) => setDraft((current) => ({ ...current, [name]: value, ...(name === "unit_kerja_id" ? { kelompok_id: "" } : {}), ...(name === "kelompok_id" && value ? { unit_kerja_id: groups.find(g => g.id === value)?.unit_kerja_id ?? current.unit_kerja_id } : {}) }))} />
     </label>
   );
   const textArea = (name: string, label: string, wide = false) => (
@@ -300,7 +300,7 @@ export default function MasterPengujianPage({ initialKind = "KELOMPOK" }: { init
       <FilterCombobox
         options={[{ value: "", label: "Belum dipetakan" }, ...options.map((row) => ({ value: String(row.id), label: labelOf(row) }))]}
         value={String(draft[name] ?? "")}
-        onValueChange={(value) => setDraft((current) => ({ ...current, [name]: value, ...(name === "unit_kerja_id" ? { kelompok_id: "" } : {}) }))}
+        onValueChange={(value) => setDraft((current) => ({ ...current, [name]: value, ...(name === "unit_kerja_id" ? { kelompok_id: "" } : {}), ...(name === "kelompok_id" && value ? { unit_kerja_id: groups.find(g => g.id === value)?.unit_kerja_id ?? current.unit_kerja_id } : {}) }))}
         label={label}
       />
     </label>
@@ -362,7 +362,7 @@ export default function MasterPengujianPage({ initialKind = "KELOMPOK" }: { init
     filterable: false,
     render: (row: Row) => (
       <div className="flex justify-end gap-1">
-        <Button size="sm" variant="outline" className="h-8 px-2.5" onClick={() => openForm(row)}>
+        <Button size="sm" variant="outline" className="h-8 px-2.5" onClick={() => { if (kind === "KELOMPOK") window.location.assign("/dashboard/unit-kerja?unit=" + row.id); else openForm(row); }}>
           Ubah
         </Button>
         {kind === "KELOMPOK" && (
@@ -537,12 +537,13 @@ export default function MasterPengujianPage({ initialKind = "KELOMPOK" }: { init
             <Plus size={15} /> Kelola layanan dan tarif
           </Link>
         ) : (
-          <Button onClick={() => openForm()}>
+          <Button onClick={() => { if (kind === "KELOMPOK") window.location.assign("/dashboard/unit-kerja?buat=kelompok"); else openForm(); }}>
             <Plus size={16} /> Tambah {itemLabel}
           </Button>
         )}
       </header>
 
+      {kind === "KELOMPOK" && <Alert><AlertDescription>Daftar ini berasal dari Unit Kerja yang ditandai sebagai kelompok pengujian. Identitas, pimpinan, dan anggota memakai data yang sama; tidak perlu input kelompok ulang.</AlertDescription></Alert>}
       {kind === "TARIF" && (
         <Alert>
           <AlertDescription>
