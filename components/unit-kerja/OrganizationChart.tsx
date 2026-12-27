@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, type ReactNode } from "react";
-import styles from "./organization-chart.module.css";
+
 
 type Props = {
   year: number;
@@ -124,39 +124,29 @@ export function OrganizationChart({ year, units, groups, labs, selectedUnitId, o
   const chartRoots: ChartNode[] = roots.map((unit) => buildUnitNode(unit));
   const treeRoot: ChartNode = { id: `organization-${year}`, kind: "ROOT", label: `Pimpinan Organisasi · ${year}`, caption: "Level pimpinan · unit Koordinator dan Bagian Umum berada di bawahnya", children: chartRoots };
 
+  const [search, setSearch] = useState("");
+  const matches = (node: ChartNode): boolean => !search || `${node.label} ${node.code ?? ""} ${node.caption ?? ""}`.toLowerCase().includes(search.toLowerCase()) || node.children.some(matches);
   const renderNode = (node: ChartNode): ReactNode => {
-    const selected = node.kind === "UNIT" ? selectedUnitId === node.id : node.kind === "GROUP" ? selectedGroupId === node.id : false;
-    const expanded = node.kind === "GROUP" ? expandedGroups.includes(node.id) : node.kind === "LAB_BUCKET" ? expandedLabBuckets.includes(node.id) : node.kind === "ROOT" || node.kind === "UNIT";
-    const hasChildren = node.children.length > 0 || node.kind === "GROUP" || (node.kind === "LAB_BUCKET" && (node.data?.labs?.length ?? 0) > 0);
-    const cardClass = `${styles.nodeCard} ${styles[`node${node.kind}`]} ${selected ? styles.selected : ""}`;
-    const content = (
-      <div className={cardClass}>
-        <div className={styles.nodeTitle}>{node.label}</div>
-        {node.code && <div className={styles.nodeCode}>{node.code}</div>}
-        {node.caption && <div className={styles.nodeCaption}>{node.caption}</div>}
-        {node.status && <span className={styles.status}>{statusLabel(node.status)}</span>}
-        {node.kind === "GROUP" && <span className={styles.openHint}>{expanded ? "Klik untuk menutup rincian" : "Klik untuk melihat laboratorium & personel"}</span>}
-        {node.kind === "LAB_BUCKET" && <span className={styles.openHint}>{expanded ? "Klik untuk menutup" : "Klik untuk melihat laboratorium"}</span>}
-      </div>
-    );
-    let clickable: ReactNode = content;
-    if (node.kind === "UNIT") clickable = <button type="button" className={styles.nodeButton} aria-pressed={selected} onClick={() => { onSelectUnit(node.id); onSelectGroup(""); }}>{content}</button>;
-    if (node.kind === "GROUP") clickable = <button type="button" className={styles.nodeButton} aria-expanded={expanded} onClick={() => toggleGroup(node.data)}>{content}</button>;
-    if (node.kind === "LAB_BUCKET") clickable = <button type="button" className={styles.nodeButton} aria-expanded={expanded} onClick={() => toggleLabBucket(node.id)}>{content}</button>;
-    return (
-      <li key={node.id} className={styles.nodeItem}>
-        {clickable}
-        {hasChildren && expanded && <ul className={styles.children}>{node.children.map(renderNode)}</ul>}
-      </li>
-    );
+    if (!matches(node)) return null;
+    const branch = node.kind === "UNIT" || node.kind === "GROUP" || node.kind === "LAB_BUCKET";
+    const selected = node.kind === "UNIT" ? selectedUnitId === node.id : selectedGroupId === node.id;
+    const content = <div className={`min-w-0 rounded-lg border p-3 ${selected ? "border-sky-400 bg-sky-50" : "bg-white"}`}>
+      <div className="flex flex-wrap items-center gap-2"><span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-xs">{node.code || node.kind}</span><span className="break-words text-sm font-semibold">{node.label}</span>{node.status && <span className="text-xs text-muted-foreground">{statusLabel(node.status)}</span>}</div>
+      {node.caption && <p className="mt-1 break-words text-xs text-muted-foreground">{node.caption}</p>}
+    </div>;
+    if (!branch) return <div key={node.id}>{content}</div>;
+    return <details key={`${year}-${node.id}-${Boolean(search)}`} open={search ? true : undefined} className="min-w-0" onToggle={(event) => {
+      if (!event.currentTarget.open) return;
+      if (node.kind === "UNIT") onSelectUnit(node.id);
+      if (node.kind === "GROUP" && !expandedGroups.includes(node.id)) toggleGroup(node.data);
+      if (node.kind === "LAB_BUCKET" && !expandedLabBuckets.includes(node.id)) toggleLabBucket(node.id);
+    }}>
+      <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden"><div className="flex items-start gap-2"><span className="pt-3 text-sky-700" aria-hidden>?</span><div className="min-w-0 flex-1">{content}</div></div></summary>
+      <div className="ml-2 mt-2 space-y-2 border-l-2 border-slate-200 pl-3 sm:ml-4 sm:pl-4">{node.children.length ? node.children.map(renderNode) : <p className="p-2 text-xs text-muted-foreground">Belum ada rincian pada cabang ini.</p>}</div>
+    </details>;
   };
-
-  return (
-    <div className={styles.viewport}>
-      {chartRoots.length ? <div className={styles.tree}><ul><li className={styles.nodeItem}>
-        <div className={`${styles.nodeCard} ${styles.nodeROOT}`}><div className={styles.nodeTitle}>{treeRoot.label}</div><div className={styles.nodeCaption}>{treeRoot.caption}</div></div>
-        <ul className={styles.children}>{treeRoot.children.map(renderNode)}</ul>
-      </li></ul></div> : <div className={styles.empty}>Belum ada unit pada periode {year}.</div>}
-    </div>
-  );
+  return <div className="min-w-0 space-y-3 rounded-xl border bg-slate-50 p-3 sm:p-4">
+    <div className="flex flex-wrap items-center gap-3"><input aria-label="Cari unit, kode, atau pimpinan" placeholder="Cari kode, unit, atau pimpinan?" value={search} onChange={(e) => setSearch(e.target.value)} className="h-10 min-w-0 flex-1 rounded-lg border bg-white px-3 text-sm"/><span className="text-xs text-muted-foreground">Klik cabang untuk membuka rincian</span></div>
+    <div className="max-h-[60dvh] space-y-2 overflow-y-auto overscroll-contain pr-1">{chartRoots.length ? chartRoots.map(renderNode) : <p className="p-6 text-center text-sm">Belum ada unit pada periode {year}.</p>}</div>
+  </div>;
 }

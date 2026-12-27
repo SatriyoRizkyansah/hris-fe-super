@@ -160,11 +160,19 @@ const sections: SidebarSection[] = [
   {
     title: "Master Data",
     icon: Settings,
+    groups: [{ title: "Master Referensi Pengujian", items: [
+      { href: "/dashboard/master-pengujian/kelompok", label: "Kelompok Pengujian", icon: FlaskConical, roles: ["superadmin"] },
+      { href: "/dashboard/master-pengujian/laboratorium", label: "Laboratorium", icon: FlaskConical, roles: ["superadmin"] },
+      { href: "/dashboard/master-pengujian/perconto", label: "Jenis Perconto", icon: FlaskConical, roles: ["superadmin"] },
+      { href: "/dashboard/master-pengujian/metode-uji", label: "Metode Uji", icon: FlaskConical, roles: ["superadmin"] },
+      { href: "/dashboard/master-pengujian/tarif", label: "Tarif Layanan", icon: FlaskConical, roles: ["superadmin"] },
+      { href: "/dashboard/master-pengujian/dasar-tarif", label: "Dasar Tarif / PP", icon: FlaskConical, roles: ["superadmin"] },
+      { href: "/dashboard/master-pengujian/mapping", label: "Mapping Pengujian", icon: FlaskConical, roles: ["superadmin"] },
+    ] }],
     items: [
       { href: "/dashboard/unit-kerja", label: "Unit Kerja", icon: Building2, roles: coordinators },
       { href: "/dashboard/client", label: "Master Client", icon: UsersRound, roles: clientReaders },
       { href: "/dashboard/mak", label: "MAK", icon: FileText, roles: finance },
-      { href: "/dashboard/master-pengujian", label: "Master Referensi Pengujian", icon: FlaskConical, roles: ["superadmin"] },
       { href: "/dashboard/katalog-analisis", label: "Katalog Layanan & Tarif", icon: FlaskConical, roles: ["superadmin"] },
       { href: "/dashboard/penyewaan/master", label: "Layanan Penyewaan", icon: Building2, roles: ["superadmin"] },
     ],
