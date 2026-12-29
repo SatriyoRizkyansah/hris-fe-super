@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { DataTable } from "@/components/table";
 import PengujianWorkPage from "../../PengujianWorkPage";
+import { SubmitLhsDraftButton } from "@/components/pengujian/SubmitLhsDraftButton";
 import { apiErrorMessage, requestHrisApi } from "@/lib/hris/api";
 import { useCurrentUser } from "@/lib/api/hooks";
 import { inferJobOutput, jobOutputLabel } from "@/lib/pengujian/job-workflow";
@@ -391,6 +392,7 @@ export default function ReportRegistryPage({ kind }: { kind: ReportPageKind }) {
               { key: "pengajuan", header: "Pengajuan", render: ({ evidence }) => <div><p>{dateText(evidence.diunggah_pada ?? evidence.tanggal_laporan)}</p><p className="mt-1 text-xs text-muted-foreground">{evidence.pengunggah?.nama || "Pengaju belum tercatat"}</p></div> },
               { key: "status", header: "Status", render: ({ evidence }) => <StatusPill status={evidence.status} /> },
               { key: "aksi", header: "Aksi", className: "w-52 whitespace-nowrap text-right", render: ({ job, evidence }) => <div className="flex items-center justify-end gap-2 whitespace-nowrap">
+                {kind === "lhs" && evidence.status === "DRAFT" && canCreateCurrent && <SubmitLhsDraftButton source={job.sumber} jobId={job.id} report={evidence as any} />}
                 {kind === "lhu" && evidence.status === "DRAFT" && canCreateCurrent && <Link className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-2.5 text-xs font-medium text-primary-foreground hover:bg-primary/90" href={jobDetailHref({ job, stage: "laporan", title: titleOf(job), description: "Lanjutkan pengajuan draft LHU", scope: evidence.retail_job_alokasi_id ?? job.retail_scope_id ?? null }, registryPath("lhu"))}>Ajukan LHU <ArrowUpRight className="size-3.5" /></Link>}
                 <Link className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-xs font-medium hover:bg-muted" href={`/dashboard/pengujian/laporan/${String(job.sumber).toLowerCase()}/${job.id}/${evidence.id}?kembali=${encodeURIComponent(registryPath(kind))}`}>Detail <ArrowUpRight className="size-3.5" /></Link>
                 {canReviewReport(evidence.status, role) && (role === "superadmin" || !user.data?.id || !evidence.diunggah_oleh_id || String(evidence.diunggah_oleh_id) !== String(user.data.id)) && <Button size="sm" className="h-8 gap-1.5 px-2.5 text-xs" onClick={() => openReview({ job, evidence, kind: "report" })}>Verifikasi <Check className="size-3.5" /></Button>}

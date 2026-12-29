@@ -30,7 +30,6 @@ type Props = {
   setForm: Dispatch<SetStateAction<ProjectForm>>;
   contractDatesRequired: boolean;
   editingDraftId: string | null;
-  nomorOrderPreview?: string;
   identity: { role: string | null };
   currentUnit?: { kode_unit?: string; nama_unit?: string };
   unitComboboxOptions: Option[];
@@ -88,7 +87,7 @@ function Field({ label, value, onChange, type = "text", required = false }: { la
 
 export function ProjectApplicationModal(props: Props) {
   const {
-    open, closeModal, form, setForm, contractDatesRequired, editingDraftId, nomorOrderPreview,
+    open, closeModal, form, setForm, contractDatesRequired, editingDraftId,
     mode = "create", piltInitiation = false, revisionNote, currentSk, currentRab,
     identity, currentUnit, unitComboboxOptions, unitPengusulId, changeLeadUnit,
     availableCollaboratorOptions, addCollaborator, unitKolaborasiIds,
@@ -156,18 +155,18 @@ export function ProjectApplicationModal(props: Props) {
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div className="min-w-0">
                 <h2 className="text-sm font-semibold">Informasi order</h2>
-                <p className="mt-1 max-w-3xl text-xs leading-5 text-muted-foreground">Nomor order disiapkan saat form dibuka. DPM utama melengkapi data proyek dan alokasi setelah draft dibuat.</p>
+                <p className="mt-1 max-w-3xl text-xs leading-5 text-muted-foreground">Nomor order dibuat server saat Anda menekan Buat Draft. Menutup form atau menyimpan draft lokal tidak mengambil nomor.</p>
               </div>
               <Link href="/dashboard/client" target="_blank" rel="noreferrer" className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 self-start rounded-md border px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
                 Master klien <ExternalLink size={13} aria-hidden="true" />
               </Link>
             </div>
             <div className="grid items-start gap-x-5 gap-y-4 sm:grid-cols-2">
-              <label className="grid gap-1.5 text-sm font-medium">
-                <span>Nomor Order</span>
-                <Input value={nomorOrderPreview ?? ""} readOnly className="bg-muted/30 font-mono" placeholder="Menyiapkan preview nomor order..." />
-                <span className="text-xs font-normal text-muted-foreground">Format tahunan YYYYNNNN. Nomor dikunci saat draft dibuat.</span>
-              </label>
+              <div className="grid content-start gap-1.5 text-sm">
+                <span className="font-medium">Nomor Order</span>
+                <div className="flex h-10 items-center rounded-md border border-dashed bg-muted/20 px-3 text-sm text-muted-foreground">Dibuat saat Buat Draft</div>
+                <span className="text-xs text-muted-foreground">Format tahunan YYYYNNNN; draft lokal tidak memakai nomor.</span>
+              </div>
               <ProjectClientField
                 clientId={form.client_id}
                 name={form.nama_client}
@@ -311,7 +310,7 @@ export function ProjectApplicationModal(props: Props) {
                 <div className="space-y-4 p-4">
                   <label className="grid min-w-0 gap-1.5 text-sm font-medium">
                     <span>Nomor Job</span>
-                    <Input aria-label="Nomor Job" readOnly value={job.nomor_job ?? "Menyiapkan nomor..."} className="max-w-xl cursor-not-allowed bg-muted/40 font-mono" />
+                    <Input aria-label="Nomor Job" readOnly value={job.nomor_job ?? "Dibuat saat disimpan"} className="max-w-xl cursor-not-allowed bg-muted/40 font-mono" />
                     <span className="text-xs font-normal text-muted-foreground">Dibuat otomatis saat form dibuka dan tidak dapat diubah.</span>
                   </label>
                   <div className="grid gap-4 sm:grid-cols-3">

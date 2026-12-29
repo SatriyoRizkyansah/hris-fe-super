@@ -369,14 +369,14 @@ export default function UnitKerjaPage() {
 
   return (
     <section className="hris-page space-y-5" aria-labelledby="unit-title">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 id="unit-title" className="text-2xl font-bold">
+      <header className="flex flex-wrap items-end justify-between gap-5 rounded-2xl border bg-gradient-to-r from-white via-white to-amber-50/70 px-6 py-5 shadow-sm">
+        <div className="min-w-0 flex-1">
+          <h1 id="unit-title" className="text-2xl font-bold tracking-tight">
             Struktur Organisasi
           </h1>
-          <p className="mt-1 text-sm text-muted-foreground">Lihat hubungan pimpinan unit, Koordinator, Subkoordinator, kelompok pengujian, laboratorium, dan personel. Daftar unit tetap tersedia di bawah bagan.</p>
+          <p className="mt-1 max-w-4xl text-sm leading-6 text-muted-foreground">Kelola susunan unit, pimpinan, kelompok pengujian, laboratorium, dan personel. Lihat daftar unit atau bagan organisasi.</p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
           {pageTab === "daftar" && view !== "riwayat" && <Button variant="outline" onClick={() => {
             const latestYear = activeYears.at(-1) ?? new Date().getFullYear();
             setCloneSource(String(latestYear));
@@ -398,27 +398,31 @@ export default function UnitKerjaPage() {
           </Button>}
         </div>
       </header>
-      <div className="space-y-5">
-        <div role="tablist" aria-label="Tampilan unit kerja" className="inline-flex flex-wrap gap-1 rounded-xl bg-muted p-1">
-          <button type="button" role="tab" aria-selected={pageTab === "daftar"} onClick={() => setPageTab("daftar")} className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${pageTab === "daftar" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>Daftar unit</button>
-          <button type="button" role="tab" aria-selected={pageTab === "bagan"} onClick={() => setPageTab("bagan")} className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${pageTab === "bagan" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>Bagan organisasi</button>
+      <div className="space-y-4">
+        <div role="tablist" aria-label="Tampilan unit kerja" className="inline-flex flex-wrap gap-1 rounded-xl border bg-slate-100/80 p-1">
+          <button type="button" role="tab" aria-selected={pageTab === "daftar"} onClick={() => setPageTab("daftar")} className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${pageTab === "daftar" ? "bg-white text-slate-950 shadow-sm ring-1 ring-slate-200" : "text-slate-600 hover:text-slate-950"}`}>Daftar unit</button>
+          <button type="button" role="tab" aria-selected={pageTab === "bagan"} onClick={() => setPageTab("bagan")} className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${pageTab === "bagan" ? "bg-white text-slate-950 shadow-sm ring-1 ring-slate-200" : "text-slate-600 hover:text-slate-950"}`}>Bagan organisasi</button>
         </div>
         {pageTab === "bagan" && <Card>
-          <CardContent className="space-y-4 p-5">
-            <div className="flex flex-wrap items-end justify-between gap-4">
-              <div>
+          <CardContent className="space-y-4 !pt-5 md:!pt-6">
+            <div className="flex flex-wrap items-start justify-between gap-4 border-b pb-4">
+              <div className="min-w-0 flex-1">
                 <p className="text-xs font-semibold uppercase tracking-[0.14em] text-sky-800">Bagan silsilah unit</p>
-                <h2 className="mt-1 text-xl font-semibold">Struktur organisasi - {structureYear}</h2>
-                <p className="mt-1 max-w-3xl text-sm text-muted-foreground">Bagan menampilkan koordinator dan subkoordinator. Klik unit untuk melihat kelompok dari Master Kelompok Pengujian yang dipetakan ke unit tersebut.</p>
+                <h2 className="mt-1 text-xl font-semibold tracking-tight">Struktur organisasi <span className="text-slate-500">· {structureYear}</span></h2>
+                <p className="mt-1 max-w-3xl text-sm leading-5 text-muted-foreground">Bagan menampilkan koordinator dan subkoordinator. Pilih unit untuk melihat kelompok pengujian yang dipetakan.</p>
               </div>
-              <label className="grid gap-1 text-sm font-medium">Lihat tahun organisasi
-                <select className="h-10 min-w-48 rounded-md border bg-background px-3" value={String(structureYear)} onChange={(e) => { setStructurePeriod(e.target.value); setSelectedStructureUnitId(""); setSelectedStructureGroupId(""); }}>
+              <label className="grid min-w-52 gap-1.5 text-xs font-semibold text-slate-600">TAHUN ORGANISASI
+                <select className="h-10 w-full rounded-lg border bg-white px-3 text-sm font-medium text-slate-900 shadow-sm outline-none transition focus:border-sky-400 focus:ring-2 focus:ring-sky-100" value={String(structureYear)} onChange={(e) => { setStructurePeriod(e.target.value); setSelectedStructureUnitId(""); setSelectedStructureGroupId(""); }}>
                   {availableYears.map((year) => <option key={year} value={String(year)}>{year}{activeYears.includes(year) ? " - berlaku" : " - arsip/persiapan"}</option>)}
                   {availableYears.length === 0 && <option value={String(structureYear)}>{structureYear}</option>}
                 </select>
               </label>
             </div>
-            <p className="text-xs text-muted-foreground">{structureUnits.filter(u => !u.is_kelompok_pengujian).length} unit induk + {structureGroups.length} kelompok = {structureUnits.length} unit organisasi / {structureLabs.length} laboratorium</p>
+            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+              <span className="rounded-full border bg-slate-50 px-3 py-1.5"><strong className="text-slate-900">{structureUnits.filter(u => !u.is_kelompok_pengujian).length}</strong> unit induk</span>
+              <span className="rounded-full border bg-slate-50 px-3 py-1.5"><strong className="text-slate-900">{structureGroups.length}</strong> kelompok</span>
+              <span className="rounded-full border bg-slate-50 px-3 py-1.5"><strong className="text-slate-900">{structureLabs.length}</strong> laboratorium</span>
+            </div>
             {(unitLookup.isLoading || structureGroupsQuery.isLoading || structureLabsQuery.isLoading)
               ? <p className="rounded-lg border bg-slate-50 p-8 text-center text-sm text-muted-foreground">Memuat bagan organisasi...</p>
               : <OrganizationChart
@@ -435,7 +439,7 @@ export default function UnitKerjaPage() {
           </CardContent>
         </Card>}
         {pageTab === "daftar" && <Card>
-        <CardContent className="space-y-4">
+        <CardContent className="space-y-4 !pt-5 md:!pt-6">
           {list.isLoading ? (
             <p role="status">Memuat unit kerja…</p>
           ) : list.isError ? (
@@ -449,15 +453,25 @@ export default function UnitKerjaPage() {
             />
           ) : (
             <>
-            <section className="rounded-lg border border-sky-200 bg-sky-50 p-4" aria-label="Panduan pengelolaan unit kerja">
-              <h2 className="font-semibold text-slate-900">Cara menyiapkan data organisasi</h2>
-              <div className="mt-3 grid gap-4 text-sm md:grid-cols-2 xl:grid-cols-4">
-                <div><p className="font-medium">1. Siapkan periode</p><p className="mt-1 text-muted-foreground">Salin unit aktif menjadi Draft. Transaksi lama tetap memakai ID versi sebelumnya.</p></div>
-                <div><p className="font-medium">2. Tinjau struktur</p><p className="mt-1 text-muted-foreground">Periksa nama, kode, induk, dan identitas unit yang berlanjut.</p></div>
-                <div><p className="font-medium">3. Lengkapi penugasan</p><p className="mt-1 text-muted-foreground">Tetapkan pimpinan yang berlaku 1 Januari dan periksa pemetaan kelompok serta laboratorium.</p></div>
-                <div><p className="font-medium">4. Jadwalkan</p><p className="mt-1 text-muted-foreground">Draft dikunci setelah dijadwalkan. Sistem mengaktifkannya otomatis pada 1 Januari; periode berjalan tetap dipakai sampai 31 Desember.</p></div>
+            <section className="border-b pb-4" aria-label="Panduan pengelolaan unit kerja">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h2 className="font-semibold tracking-tight text-slate-900">Persiapan periode organisasi</h2>
+                <p className="text-xs text-muted-foreground">Empat langkah sebelum struktur baru diberlakukan.</p>
               </div>
-              <div className="mt-3 flex flex-wrap gap-3 border-t border-sky-200 pt-3 text-sm">
+              <div className="mt-3 grid gap-y-4 sm:grid-cols-2 xl:grid-cols-4 xl:gap-0">
+                {[
+                  ["01", "Siapkan periode", "Salin unit aktif menjadi Draft. Transaksi lama tetap memakai versi sebelumnya."],
+                  ["02", "Tinjau struktur", "Periksa nama, kode, induk, dan identitas unit yang berlanjut."],
+                  ["03", "Lengkapi penugasan", "Tetapkan pimpinan dan periksa pemetaan kelompok serta laboratorium."],
+                  ["04", "Jadwalkan", "Periode baru aktif 1 Januari setelah dijadwalkan; periode lama tetap untuk transaksi historis."],
+                ].map(([number, title, description]) => (
+                  <div key={number} className="flex gap-2.5 sm:pr-4 xl:px-4 xl:first:pl-0 xl:last:pr-0">
+                    <span className="grid size-6 shrink-0 place-items-center rounded-full bg-sky-100 text-[11px] font-bold text-sky-800">{number}</span>
+                    <div className="min-w-0"><p className="text-sm font-semibold leading-5 text-slate-900">{title}</p><p className="mt-1 text-xs leading-5 text-slate-600">{description}</p></div>
+                  </div>
+                ))}
+              </div>
+              <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
                 <Link className="font-medium text-sky-800 underline underline-offset-4" href="/dashboard/pegawai">Atur unit pegawai</Link>
                 <Link className="font-medium text-sky-800 underline underline-offset-4" href="/dashboard/pengguna">Atur role dan akun pengguna</Link>
                 <Link className="font-medium text-sky-800 underline underline-offset-4" href="/dashboard/master-pengujian">Tinjau pemetaan pengujian</Link>

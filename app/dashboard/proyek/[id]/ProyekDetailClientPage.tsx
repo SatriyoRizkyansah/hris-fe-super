@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, FileClock, FilePlus2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -102,7 +102,6 @@ export default function ProyekDetailClientPage({ id, returnTo }: { id: string; r
   const [revisionOpen, setRevisionOpen] = useState(false);
   const [revisionForm, setRevisionForm] = useState<ProjectForm>(blankProjectForm);
   const [revisionJobs, setRevisionJobs] = useState<JobDraft[]>([initialRevisionJob()]);
-  const reservationRequests = useRef(new Set<string>());
   const [revisionLeadUnitId, setRevisionLeadUnitId] = useState("");
   const [revisionCollaboratorIds, setRevisionCollaboratorIds] = useState<string[]>([]);
   const [revisionTerms, setRevisionTerms] = useState<TerminDraft[]>([initialRevisionTerm()]);
@@ -249,8 +248,6 @@ export default function ProyekDetailClientPage({ id, returnTo }: { id: string; r
         jobWorkflowIsComplete(job.kategori_job, job.ada_sampel, job.jenis_bukti_hasil) &&
         Boolean(job.unit_pemilik_id) &&
         revisionProjectUnitIds.some((unitId) => normalizeUnitId(unitId) === normalizeUnitId(job.unit_pemilik_id)) &&
-        job.nomor_job &&
-        (job.id || job.nomor_job_reservasi_id) &&
         job.ros.length > 0 &&
         job.ros.every(
           (row) =>
@@ -266,29 +263,6 @@ export default function ProyekDetailClientPage({ id, returnTo }: { id: string; r
   const isUmum = ["superadmin", "kepala_bagian_umum"].includes(identity.role ?? "");
   const isSubmitter = identity.role === "superadmin" || (["koordinator", "subkoor"].includes(identity.role ?? "") && identity.userId === String(project?.diajukan_oleh_id ?? ""));
 
-  async function reserveRevisionJobNumber(jobKey: string, unitId?: string) {
-    if (!unitId) return;
-    if (reservationRequests.current.has(jobKey)) return;
-    reservationRequests.current.add(jobKey);
-    try {
-      setBrowserToken();
-      const response = await requestHrisApi("/api/proyek/job-number/reserve", { method: "POST", body: JSON.stringify({ unit_pemilik_id: unitId }) });
-      const reservation = unwrapEnvelope<{ id: string; nomor_job: string }>(response).data;
-      if (!reservation?.id || !reservation.nomor_job) throw new Error("Nomor Job tidak diterima dari server.");
-      setRevisionJobs((current) => current.map((job) => (job.key === jobKey && !job.id ? { ...job, nomor_job: reservation.nomor_job, nomor_job_reservasi_id: reservation.id } : job)));
-    } catch (error) {
-      setRevisionError(apiErrorMessage(error, "Nomor Job belum dapat disiapkan. Tutup lalu buka kembali form untuk mencoba lagi."));
-    } finally {
-      reservationRequests.current.delete(jobKey);
-    }
-  }
-
-  useEffect(() => {
-    if (!revisionOpen) return;
-    for (const job of revisionJobs) {
-      if (!job.id && !job.nomor_job_reservasi_id) void reserveRevisionJobNumber(job.key, job.unit_pemilik_id);
-    }
-  }, [revisionOpen, revisionJobs]);
   const invalidate = async (): Promise<void> => {
     await Promise.all([
       detail.refetch(),
@@ -429,7 +403,6 @@ export default function ProyekDetailClientPage({ id, returnTo }: { id: string; r
           unit_kolaborasi_ids: revisionCollaboratorIds,
           job_list: revisionJobs.map((job) => ({
             ...(job.id ? { id: job.id } : {}),
-            ...(!job.id && job.nomor_job_reservasi_id ? { nomor_job_reservasi_id: job.nomor_job_reservasi_id } : {}),
             nama_job: job.nama_job.trim(),
             kategori_job: job.kategori_job as KategoriJob,
             unit_pemilik_id: job.unit_pemilik_id,

@@ -49,12 +49,6 @@ function listRows(value: unknown): Row[] {
   return [];
 }
 
-function payload(value: unknown): Row {
-  let current: any = value;
-  for (let index = 0; index < 5 && current && typeof current === "object" && current.data && typeof current.data === "object"; index += 1) current = current.data;
-  return current && typeof current === "object" ? current : {};
-}
-
 type RetailOrderIntakeModalProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -63,8 +57,6 @@ type RetailOrderIntakeModalProps = {
 
 /** Shared KJL intake form that can be opened from the central Proyek & RO workspace. */
 export function RetailOrderIntakeModal({ open, onOpenChange, onCreated }: RetailOrderIntakeModalProps) {
-  const [orderReservation, setOrderReservation] = useState<{ id: string; nomor_order: string } | null>(null);
-  const [orderReservationLoading, setOrderReservationLoading] = useState(false);
   const [orderForm, setOrderForm] = useState<OrderForm>(blankOrder);
   const [error, setError] = useState("");
 
@@ -88,7 +80,6 @@ export function RetailOrderIntakeModal({ open, onOpenChange, onCreated }: Retail
       method: "POST",
       body: JSON.stringify({
         ...form,
-        nomor_order_reservasi_id: orderReservation?.id,
         client_id: String(form.client_id),
         unit_pelaksana_id: String(form.unit_pelaksana_id),
       }),
@@ -96,7 +87,6 @@ export function RetailOrderIntakeModal({ open, onOpenChange, onCreated }: Retail
     onSuccess: () => {
       onOpenChange(false);
       setOrderForm(blankOrder());
-      setOrderReservation(null);
       setError("");
       onCreated?.();
     },
@@ -105,28 +95,11 @@ export function RetailOrderIntakeModal({ open, onOpenChange, onCreated }: Retail
 
   useEffect(() => {
     if (!open) return;
-    let cancelled = false;
     setOrderForm(blankOrder());
-    setOrderReservation(null);
     setError("");
-    setOrderReservationLoading(true);
-    void requestHrisApi("/api/proyek/order-number/reserve", { method: "POST" })
-      .then((response) => {
-        const reservation = payload(response) as { id?: string; nomor_order?: string };
-        if (!reservation.id || !reservation.nomor_order) throw new Error("Nomor order belum diterima dari server.");
-        if (!cancelled) setOrderReservation({ id: reservation.id, nomor_order: reservation.nomor_order });
-      })
-      .catch((cause) => {
-        if (!cancelled) setError(apiErrorMessage(cause, "Nomor order belum dapat disiapkan. Tutup form lalu coba lagi."));
-      })
-      .finally(() => {
-        if (!cancelled) setOrderReservationLoading(false);
-      });
-    return () => { cancelled = true; };
   }, [open]);
 
   async function saveOrder() {
-    if (!orderReservation?.id) return setError("Nomor order belum siap. Tutup form lalu coba lagi.");
     if (!orderForm.unit_pelaksana_id || !orderForm.client_id || !orderForm.tanggal_permohonan) {
       return setError("DPM tujuan, klien dari Master Client, dan tanggal permohonan wajib dipilih.");
     }
@@ -148,14 +121,14 @@ export function RetailOrderIntakeModal({ open, onOpenChange, onCreated }: Retail
       bodyClassName="space-y-4"
       footer={<>
         <Button variant="outline" disabled={createOrderMutation.isPending} onClick={() => onOpenChange(false)}>Batal</Button>
-        <Button disabled={createOrderMutation.isPending || orderReservationLoading || !orderReservation || unitsQuery.isError || !units.length || !orderForm.unit_pelaksana_id || !orderForm.client_id || !jobWorkflowIsComplete(orderForm.kategori_job, orderForm.ada_sampel, orderForm.jenis_bukti_hasil)} onClick={() => void saveOrder()}>
-          {createOrderMutation.isPending || orderReservationLoading ? <LoaderCircle className="animate-spin" size={16} /> : <Plus size={15} />} Catat permohonan
+        <Button disabled={createOrderMutation.isPending || unitsQuery.isError || !units.length || !orderForm.unit_pelaksana_id || !orderForm.client_id || !jobWorkflowIsComplete(orderForm.kategori_job, orderForm.ada_sampel, orderForm.jenis_bukti_hasil)} onClick={() => void saveOrder()}>
+          {createOrderMutation.isPending ? <LoaderCircle className="animate-spin" size={16} /> : <Plus size={15} />} Catat permohonan
         </Button>
       </>}
     >
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm">
         <span className="text-sky-950">Nomor order otomatis</span>
-        <strong className="tabular-nums text-sky-900">{orderReservationLoading ? "Menyiapkan…" : orderReservation?.nomor_order ?? "Belum tersedia"}</strong>
+        <strong className="text-right text-sky-900">Dibuat saat permohonan disimpan</strong>
       </div>
       <section className="space-y-4 rounded-xl border bg-card p-4 sm:p-5">
         <div>

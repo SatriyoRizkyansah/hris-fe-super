@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { LoaderCircle, Plus } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/Button";
@@ -11,7 +11,7 @@ import { browserApi } from "@/lib/api/browser-client";
 import { setBrowserToken } from "@/lib/api/hooks";
 import { use_mutation } from "@/lib/api/use_mutation";
 import { use_query } from "@/lib/api/use_query";
-import { apiErrorMessage, envelopeData, envelopeRows, requestHrisApi, unwrapEnvelope } from "@/lib/hris/api";
+import { apiErrorMessage, envelopeData, envelopeRows } from "@/lib/hris/api";
 import { formatDate } from "@/lib/hris/format";
 import type { CreateRoDto, ProyekItemDto } from "@/lib/api/generated/api-generated";
 import { JobWorkflowFields } from "@/components/pengujian/JobWorkflowFields";
@@ -30,8 +30,6 @@ type Form = {
   kategori_job: string;
   ada_sampel: boolean | null;
   jenis_bukti_hasil: string | null;
-  nomor_job: string;
-  nomor_job_reservasi_id: string;
   pj: string;
 };
 const blank = (): Form => ({
@@ -46,8 +44,6 @@ const blank = (): Form => ({
   kategori_job: "",
   ada_sampel: null,
   jenis_bukti_hasil: null,
-  nomor_job: "",
-  nomor_job_reservasi_id: "",
   pj: "",
 });
 
@@ -56,7 +52,6 @@ export function CreateRoDialog({ open, onOpenChange, onCreated }: { open: boolea
   const [collaboratorIds, setCollaboratorIds] = useState<string[]>([]);
   const [collaboratorCandidate, setCollaboratorCandidate] = useState("");
   const [error, setError] = useState("");
-  const reservationRequests = useRef(new Set<string>());
   const mak = use_query({
     tag: "masterMak",
     method: "options",
@@ -120,28 +115,6 @@ export function CreateRoDialog({ open, onOpenChange, onCreated }: { open: boolea
     : [];
   const selectedJob = projectJobs.find((job) => String(job.id) === form.job_proyek_id);
   const creatingJob = form.job_proyek_id === "__new__" || (!form.job_proyek_id && !projectJobs.length);
-  useEffect(() => {
-    if (!open || !form.id_proyek || !creatingJob || projectDetail.isFetching || form.nomor_job_reservasi_id) return;
-    const projectId = form.id_proyek;
-    const jobId = form.job_proyek_id;
-    const requestKey = `${projectId}:${jobId || "new"}`;
-    if (reservationRequests.current.has(requestKey)) return;
-    reservationRequests.current.add(requestKey);
-    void (async () => {
-      try {
-        const response = await requestHrisApi("/api/proyek/job-number/reserve", { method: "POST", body: JSON.stringify({ unit_pemilik_id: form.id_unit_koordinator }) });
-        const reservation = unwrapEnvelope<{ id: string; nomor_job: string }>(response).data;
-        if (!reservation?.id || !reservation.nomor_job) throw new Error("Nomor Job tidak diterima dari server.");
-        setForm((current) => current.id_proyek === projectId && current.job_proyek_id === jobId
-          ? { ...current, nomor_job: reservation.nomor_job, nomor_job_reservasi_id: reservation.id }
-          : current);
-      } catch (cause) {
-        setError(apiErrorMessage(cause, "Nomor Job belum dapat disiapkan. Pilih ulang proyek untuk mencoba lagi."));
-      } finally {
-        reservationRequests.current.delete(requestKey);
-      }
-    })();
-  }, [open, form.id_proyek, form.job_proyek_id, form.nomor_job_reservasi_id, creatingJob, projectDetail.isFetching]);
   const projectUnits = units.filter((row) => !row.status_aktif || row.status_aktif === "AKTIF");
   const collaboratorOptions = projectUnits
     .filter((row) => String(row.id) !== form.id_unit_koordinator && !collaboratorIds.includes(String(row.id)))
@@ -150,7 +123,6 @@ export function CreateRoDialog({ open, onOpenChange, onCreated }: { open: boolea
     setForm((state) => ({
       ...state,
       [key]: value,
-      ...(key === "job_proyek_id" && value !== "__new__" ? { nomor_job: "", nomor_job_reservasi_id: "" } : {}),
       ...(key === "kategori_job" ? {
         ada_sampel: jobNeedsSampleAnswer(value) ? (state.kategori_job === value ? state.ada_sampel : null) : null,
         jenis_bukti_hasil: inferJobOutput(value, jobNeedsSampleAnswer(value) && state.kategori_job === value ? state.ada_sampel : null),
@@ -159,7 +131,7 @@ export function CreateRoDialog({ open, onOpenChange, onCreated }: { open: boolea
     if (key === "id_unit_koordinator") setCollaboratorIds((ids) => ids.filter((id) => id !== value));
   };
   async function submit() {
-    if (!form.id_mak || !form.id_proyek || !form.id_unit_koordinator || !form.tahun_fiscal || Number(form.total_plafon) <= 0 || (creatingJob && (!form.nama_job.trim() || !form.kategori_job || !form.nomor_job_reservasi_id || !jobWorkflowIsComplete(form.kategori_job, form.ada_sampel, form.jenis_bukti_hasil))) || (!creatingJob && !form.job_proyek_id)) {
+    if (!form.id_mak || !form.id_proyek || !form.id_unit_koordinator || !form.tahun_fiscal || Number(form.total_plafon) <= 0 || (creatingJob && (!form.nama_job.trim() || !form.kategori_job || !jobWorkflowIsComplete(form.kategori_job, form.ada_sampel, form.jenis_bukti_hasil))) || (!creatingJob && !form.job_proyek_id)) {
       setError("Lengkapi MAK, proyek, unit pemilik, tahun fiskal, Job, dan plafon.");
       return;
     }
@@ -177,7 +149,6 @@ export function CreateRoDialog({ open, onOpenChange, onCreated }: { open: boolea
           kategori_job: form.kategori_job as CreateRoDto["kategori_job"],
           ada_sampel: form.ada_sampel,
           jenis_bukti_hasil: form.jenis_bukti_hasil as CreateRoDto["jenis_bukti_hasil"],
-          nomor_job_reservasi_id: form.nomor_job_reservasi_id,
         } : { job_proyek_id: form.job_proyek_id }),
         unit_kolaborasi_ids: collaboratorIds,
         pj: form.pj || undefined,
@@ -232,8 +203,6 @@ export function CreateRoDialog({ open, onOpenChange, onCreated }: { open: boolea
               job_proyek_id: "",
               nama_job: "",
               kategori_job: "",
-              nomor_job: "",
-              nomor_job_reservasi_id: "",
               id_unit_koordinator: nextParticipantIds.includes(state.id_unit_koordinator)
                 ? state.id_unit_koordinator
                 : nextParticipantIds[0] ?? "",
@@ -283,7 +252,7 @@ export function CreateRoDialog({ open, onOpenChange, onCreated }: { open: boolea
               />
             </div>
             <label className="grid gap-1 text-sm">Nomor Job
-              <Input readOnly value={form.nomor_job || "Menyiapkan nomor..."} className="bg-muted/40 font-mono" />
+              <Input readOnly value="Dibuat saat disimpan" className="bg-muted/40 font-mono" />
             </label>
             <p className="text-xs text-muted-foreground sm:col-span-2">Nomor Job dibuat otomatis dan tidak dapat diubah.</p>
           </>

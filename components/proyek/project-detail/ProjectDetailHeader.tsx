@@ -57,7 +57,7 @@ export function ProjectDetailHeader({
         {clientNpwp && <ProjectMeta label="NPWP">{clientNpwp}</ProjectMeta>}
         {clientAddress && <ProjectMeta label="Alamat klien" className="sm:col-span-2 lg:col-span-3">{clientAddress}</ProjectMeta>}
         {project.nomor_order_pilt && <ProjectMeta label="Nomor order">{project.nomor_order_pilt}</ProjectMeta>}
-        {project.no_kontrak && <ProjectMeta label="Nomor kontrak">{String(project.no_kontrak)}</ProjectMeta>}
+        {(project.no_kontrak_sistem || project.no_kontrak) && <ProjectMeta label="No. Kontrak">{String(project.no_kontrak_sistem || project.no_kontrak)}</ProjectMeta>}
         {contractPeriod && <ProjectMeta label="Periode kontrak" className="sm:col-span-2">{contractPeriod}</ProjectMeta>}
       </dl>
 

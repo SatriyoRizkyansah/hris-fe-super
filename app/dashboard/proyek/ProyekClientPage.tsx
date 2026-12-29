@@ -32,7 +32,7 @@ type LookupRow = { id: string; [key: string]: unknown };
 type UnitOption = LookupRow & { kode_unit?: string; nama_unit?: string; status_aktif?: string };
 type MakOption = LookupRow & { kode_mak?: string; nama_mak?: string; tipe_akun?: string; status_aktif?: string };
 type LegacyRoDraft = RoDraft & { nomor_job?: string };
-type ProjectLocalDraft = { id: string; savedAt: string; form: ProjectForm; jobs?: JobDraft[]; ros?: LegacyRoDraft[]; terms: TerminDraft[]; unitPengusulId?: string; unitKolaborasiIds?: string[]; orderReservation?: { id: string; nomor_order: string } };
+type ProjectLocalDraft = { id: string; savedAt: string; form: ProjectForm; jobs?: JobDraft[]; ros?: LegacyRoDraft[]; terms: TerminDraft[]; unitPengusulId?: string; unitKolaborasiIds?: string[] };
 type UnifiedOrderRow = {
   id: string;
   source: "PROYEK" | "RETAIL";
@@ -318,55 +318,14 @@ export default function ProyekClientPage() {
   const [jobs, setJobs] = useState<JobDraft[]>([initialJob()]);
   const [unitPengusulId, setUnitPengusulId] = useState("");
   const [unitKolaborasiIds, setUnitKolaborasiIds] = useState<string[]>([]);
-  const [orderReservation, setOrderReservation] = useState<{ id: string; nomor_order: string } | null>(null);
   const [terms, setTerms] = useState<TerminDraft[]>([initialTerm()]);
   const [sk, setSk] = useState<File | null>(null);
   const [rab, setRab] = useState<File | null>(null);
   const [formError, setFormError] = useState("");
-  const jobNumberRequests = useRef(new Set<string>());
-  const orderNumberRequest = useRef(false);
   const autoOpenInitiationHandled = useRef(false);
   const initialSourceFilterHandled = useRef(false);
   const [localDrafts, setLocalDrafts] = useState<ProjectLocalDraft[]>([]);
   const [editingDraftId, setEditingDraftId] = useState<string | null>(null);
-
-  async function reserveJobNumber(jobKey: string, unitId: string) {
-    if (!unitId) {
-      setFormError("Pilih unit pemilik Job sebelum nomor disiapkan.");
-      return;
-    }
-    if (jobNumberRequests.current.has(jobKey)) return;
-    jobNumberRequests.current.add(jobKey);
-    try {
-      setBrowserToken();
-      const response = await requestHrisApi("/api/proyek/job-number/reserve", { method: "POST", body: JSON.stringify({ unit_pemilik_id: unitId }) });
-      const reservationResult = unwrapEnvelope<{ id: string; nomor_job: string }>(response);
-      const reservation = (reservationResult.data ?? reservationResult) as { id?: string; nomor_job?: string };
-      if (!reservation?.id || !reservation.nomor_job) throw new Error("Nomor Job tidak diterima dari server.");
-      setJobs((current) => current.map((job) => (job.key === jobKey && !job.id ? { ...job, nomor_job: reservation.nomor_job, nomor_job_reservasi_id: reservation.id } : job)));
-    } catch (error) {
-      setFormError(apiErrorMessage(error, "Nomor Job belum dapat disiapkan. Tutup lalu buka kembali form untuk mencoba lagi."));
-    } finally {
-      jobNumberRequests.current.delete(jobKey);
-    }
-  }
-
-  async function reserveOrderNumber() {
-    if (orderNumberRequest.current) return;
-    orderNumberRequest.current = true;
-    setFormError("");
-    try {
-      setBrowserToken();
-      const response = await requestHrisApi("/api/proyek/order-number/reserve", { method: "POST" });
-      const reservation = bodyData<{ id: string; nomor_order: string }>(response);
-      if (!reservation?.id || !reservation.nomor_order) throw new Error("Preview nomor order tidak diterima dari server.");
-      setOrderReservation(reservation);
-    } catch (error) {
-      setFormError(apiErrorMessage(error, "Preview nomor order belum dapat disiapkan."));
-    } finally {
-      orderNumberRequest.current = false;
-    }
-  }
 
   useEffect(() => {
     setMounted(true);
@@ -611,8 +570,6 @@ export default function ProyekClientPage() {
         jobWorkflowIsComplete(job.kategori_job, job.ada_sampel, job.jenis_bukti_hasil) &&
         Boolean(job.unit_pemilik_id) &&
         projectUnitIds.some((unitId) => normalizeUnitId(unitId) === normalizeUnitId(job.unit_pemilik_id)) &&
-        job.nomor_job &&
-        (job.id || job.nomor_job_reservasi_id) &&
         job.ros.length > 0 &&
         job.ros.every(
           (row) =>
@@ -623,7 +580,7 @@ export default function ProyekClientPage() {
     );
   const contractDatesRequired = roRows.some((row) => row.detailMode === "detail");
   const contractDateRangeValid = (!form.mulai_kontrak && !form.berakhir_kontrak && !contractDatesRequired) || Boolean(form.mulai_kontrak && form.berakhir_kontrak && form.berakhir_kontrak >= form.mulai_kontrak);
-  const valid = Boolean(form.client_id && form.nama_client.trim() && unitPengusulId && orderReservation?.id);
+  const valid = Boolean(form.client_id && form.nama_client.trim() && unitPengusulId);
 
   function resetForm() {
     const initialJob = blankJob("");
@@ -631,7 +588,6 @@ export default function ProyekClientPage() {
     setJobs([initialJob]);
     setUnitPengusulId("");
     setUnitKolaborasiIds([]);
-    setOrderReservation(null);
     setTerms([blankTermin("100")]);
     setSk(null);
     setRab(null);
@@ -642,7 +598,6 @@ export default function ProyekClientPage() {
   function openNewApplication() {
     resetForm();
     setOpen(true);
-    void reserveOrderNumber();
   }
   function persistDrafts(drafts: ProjectLocalDraft[]) {
     setLocalDrafts(drafts);
@@ -673,7 +628,7 @@ export default function ProyekClientPage() {
   }
   function saveCurrentDraft() {
     if (!hasDraftContent()) return;
-    const draft: ProjectLocalDraft = { id: editingDraftId ?? createClientId(), savedAt: new Date().toISOString(), form, jobs, terms, unitPengusulId, unitKolaborasiIds, orderReservation: orderReservation ?? undefined };
+    const draft: ProjectLocalDraft = { id: editingDraftId ?? createClientId(), savedAt: new Date().toISOString(), form, jobs, terms, unitPengusulId, unitKolaborasiIds };
     persistDrafts([draft, ...localDrafts.filter((item) => item.id !== draft.id)]);
     setEditingDraftId(draft.id);
     setFormError("");
@@ -699,7 +654,6 @@ export default function ProyekClientPage() {
     const savedLeadId = draft.unitPengusulId ?? identity.unitKerjaId;
     setUnitPengusulId(savedLeadId);
     setUnitKolaborasiIds(draft.unitKolaborasiIds ?? []);
-    setOrderReservation(draft.orderReservation ?? null);
     setJobs(restoreJobDrafts(draft, savedLeadId));
     setTerms(draft.terms);
     setEditingDraftId(draft.id);
@@ -707,7 +661,6 @@ export default function ProyekClientPage() {
     setSk(null);
     setRab(null);
     setOpen(true);
-    if (!draft.orderReservation) void reserveOrderNumber();
   }
   function deleteDraft(id: string) {
     persistDrafts(localDrafts.filter((draft) => draft.id !== id));
@@ -788,7 +741,7 @@ export default function ProyekClientPage() {
             ? "Pilih atau tambahkan klien dari master klien."
             : !unitPengusulId
               ? "Pilih DPM utama proyek."
-              : "Nomor order sedang disiapkan. Tunggu sebentar lalu coba lagi.",
+              : "Lengkapi data order terlebih dahulu.",
       );
       return;
     }
@@ -798,7 +751,6 @@ export default function ProyekClientPage() {
         client_id: form.client_id,
         nama_client: form.nama_client.trim(),
         unit_pengusul_id: normalizeUnitId(unitPengusulId),
-        nomor_order_reservasi_id: orderReservation!.id,
       };
       const response = await create.mutateAsync(payload);
       const project = bodyData<ProyekItemDto>(response);
@@ -1034,7 +986,6 @@ export default function ProyekClientPage() {
         open={open}
         closeModal={closeApplicationModal}
         piltInitiation
-        nomorOrderPreview={orderReservation?.nomor_order}
         form={form}
         setForm={setForm}
         contractDatesRequired={contractDatesRequired}

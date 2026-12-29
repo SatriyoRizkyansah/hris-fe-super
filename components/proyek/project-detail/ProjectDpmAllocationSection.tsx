@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { ChevronDown, Clock3, LoaderCircle, Plus, Save, Send, Trash2 } from "lucide-react";
 import { Modal } from "@/components/modal/Modal";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -30,7 +30,7 @@ type Lookup = {
   tipe_akun?: string;
 };
 type AllocationRo = { key: string; mak_id: string; plafon: string };
-type AllocationJob = { key: string; job_proyek_id: string; nomor_job?: string; nomor_job_reservasi_id?: string; unit_pemilik_id: string; nilai_alokasi: string; termin_alokasi: Record<string, string>; ada_sampel: boolean | null; jenis_bukti_hasil: string | null; nama_job: string; kategori_job: string; ros: AllocationRo[] };
+type AllocationJob = { key: string; job_proyek_id: string; nomor_job?: string; unit_pemilik_id: string; nilai_alokasi: string; termin_alokasi: Record<string, string>; ada_sampel: boolean | null; jenis_bukti_hasil: string | null; nama_job: string; kategori_job: string; ros: AllocationRo[] };
 type ProjectInfoForm = {
   nama_proyek: string;
   jenis_kontrak: string;
@@ -78,7 +78,7 @@ function newJob(ownerUnitId = "", terms: Array<{ key: string }> = []): Allocatio
 }
 
 function projectInfoFrom(project: ProjectDetail): ProjectInfoForm {
-  const existingTerms = project.termin_list ?? [];
+  const existingTerms = [...(project.termin_list ?? [])].sort((left, right) => left.nomor_termin - right.nomor_termin);
   const mataUang = project.mata_uang_kontrak === "USD" ? "USD" : "IDR";
   return {
     nama_proyek: String(project.nama_proyek ?? ""),
@@ -139,7 +139,6 @@ export function ProjectDpmAllocationSection({
   const [closePromptOpen, setClosePromptOpen] = useState(false);
   const [rabFile, setRabFile] = useState<File | null>(null);
   const [error, setError] = useState("");
-  const reservationRequests = useRef(new Set<string>());
   const participants = project.unit_terlibat ?? [];
 
   useEffect(() => {
@@ -182,14 +181,14 @@ export function ProjectDpmAllocationSection({
     ? jobs.reduce((sum, job) => sum + (Number(job.nilai_alokasi) || 0), 0)
     : existingJobs.reduce((sum, job) => sum + Number(job.nilai_alokasi ?? 0), 0);
   const remainingContractAllocation = contractValue - totalJobAllocation;
-  let calculatedTermAmount = 0;
-  const termTargets = projectInfo.termin_list.map((term, index) => {
-    const value = index === projectInfo.termin_list.length - 1
-      ? contractValue - calculatedTermAmount
-      : Math.round((contractValue * (Number(term.persentase) || 0)) / 100);
-    calculatedTermAmount += value;
-    return { ...term, nomor_termin: index + 1, nilai_termin: value };
-  });
+  const termTargets = [...(project.termin_list ?? [])]
+    .sort((left, right) => left.nomor_termin - right.nomor_termin)
+    .map((term) => ({
+      key: `project-info-term-${term.nomor_termin}`,
+      persentase: String(term.persentase),
+      nomor_termin: term.nomor_termin,
+      nilai_termin: Number(term.nilai_termin),
+    }));
   const allocatedPerTerm = new Map(termTargets.map((term) => [term.key, jobs.reduce((sum, job) => sum + (Number(job.termin_alokasi?.[term.key]) || 0), 0)]));
   const jobTermAllocationsValid = jobs.every((job) =>
     termTargets.reduce((sum, term) => sum + (Number(job.termin_alokasi?.[term.key]) || 0), 0) === (Number(job.nilai_alokasi) || 0),
@@ -205,6 +204,7 @@ export function ProjectDpmAllocationSection({
   const directCostBarWidth = Math.min(100, Math.max(0, directCostOfProjectPercent ?? 0));
   const marginBarWidth = Math.min(100 - directCostBarWidth, Math.max(0, marginOfProjectPercent ?? 0));
   const persistedContractValue = Number(project.nilai_kontrak ?? 0);
+  const contractReadyForAllocation = Boolean(project.id_kontrak && project.no_kontrak && persistedContractValue > 0);
   const persistedDirectCost = Number(project.total_direct_cost ?? 0);
   const persistedMargin = Number(project.total_margin ?? 0);
   const persistedTermsTotal = (project.termin_list ?? []).reduce((sum, term) => sum + Number(term.persentase ?? 0), 0);
@@ -224,8 +224,7 @@ export function ProjectDpmAllocationSection({
     && jobs.every((job) => {
       const ownerIsParticipant = participantIds.has(job.unit_pemilik_id);
       const isOwnedHere = job.unit_pemilik_id === targetUnitId;
-      const jobIdentityValid = Boolean(job.job_proyek_id || job.nomor_job_reservasi_id)
-        && (!isLeadUnit || (ownerIsParticipant && Number(job.nilai_alokasi) > 0));
+      const jobIdentityValid = (!isLeadUnit || (ownerIsParticipant && Number(job.nilai_alokasi) > 0));
       const detailsValid = !isOwnedHere || (Boolean(job.nama_job.trim() && job.kategori_job) && job.ros.length > 0 && jobWorkflowIsComplete(job.kategori_job, job.ada_sampel, job.jenis_bukti_hasil));
       return jobIdentityValid
         && detailsValid
@@ -242,7 +241,6 @@ export function ProjectDpmAllocationSection({
       const jobLabel = `Job ${String(index + 1).padStart(2, "0")}`;
       const ownerIsParticipant = participantIds.has(job.unit_pemilik_id);
       const isOwnedHere = job.unit_pemilik_id === targetUnitId;
-      if (!job.job_proyek_id && !job.nomor_job_reservasi_id) issues.push(`${jobLabel}: nomor Job masih disiapkan oleh server.`);
       if (!job.unit_pemilik_id) issues.push(`${jobLabel}: pilih DPM pemilik.`);
       else if (!ownerIsParticipant) issues.push(`${jobLabel}: DPM pemilik belum ditambahkan sebagai unit terlibat.`);
       if (isLeadUnit && ownerIsParticipant && Number(job.nilai_alokasi) <= 0) issues.push(`${jobLabel}: isi nilai alokasi Job lebih dari Rp 0.`);
@@ -297,26 +295,6 @@ export function ProjectDpmAllocationSection({
   })();
   const readyToSubmit = allSubmitted && persistedProjectInfoReady && savedTotalsMatch;
   const pendingUnits = participants.filter((unit) => !unit.alokasi_dikirim_pada);
-  async function reserveJobNumber(key: string, unitId?: string) {
-    if (reservationRequests.current.has(key)) return;
-    if (!unitId) {
-      setError("Pilih DPM pemilik Job sebelum nomor Job disiapkan.");
-      return;
-    }
-    reservationRequests.current.add(key);
-    try {
-      setBrowserToken();
-      const response = await requestHrisApi<{ data?: { id: string; nomor_job: string } }>("/api/proyek/job-number/reserve", { method: "POST", body: JSON.stringify({ unit_pemilik_id: unitId }) });
-      const reservation = bodyData<{ id: string; nomor_job: string }>(response);
-      if (!reservation?.id || !reservation.nomor_job) throw new Error("Nomor Job tidak diterima dari server.");
-      setJobs((current) => current.map((job) => job.key === key && !job.job_proyek_id ? { ...job, nomor_job: reservation.nomor_job, nomor_job_reservasi_id: reservation.id } : job));
-    } catch (cause) {
-      setError(apiErrorMessage(cause, "Nomor Job belum dapat disiapkan."));
-    } finally {
-      reservationRequests.current.delete(key);
-    }
-  }
-
   function loadUnitAllocation(unitId: string) {
     setTargetUnitId(unitId);
     setAddedCollaboratorIds([]);
@@ -370,7 +348,6 @@ export function ProjectDpmAllocationSection({
     setProjectInfo(nextProjectInfo);
     setJobs(nextJobs);
     setError("");
-    for (const job of nextJobs) if (!job.job_proyek_id && !job.nomor_job_reservasi_id) void reserveJobNumber(job.key, job.unit_pemilik_id);
   }
 
   function requestCloseAllocation() {
@@ -429,7 +406,6 @@ export function ProjectDpmAllocationSection({
 
   useEffect(() => {
     if (!open || !targetUnitId) return;
-    for (const job of jobs) if (!job.job_proyek_id && !job.nomor_job_reservasi_id) void reserveJobNumber(job.key, job.unit_pemilik_id);
   }, [open, targetUnitId, jobs]);
 
   const saveAllocation = use_mutation({
@@ -438,7 +414,7 @@ export function ProjectDpmAllocationSection({
     mutationFn: async () => {
       setBrowserToken();
       const job_list = jobs.map((job) => ({
-        ...(job.job_proyek_id ? { job_proyek_id: job.job_proyek_id } : { nomor_job_reservasi_id: job.nomor_job_reservasi_id }),
+        ...(job.job_proyek_id ? { job_proyek_id: job.job_proyek_id } : {}),
         ...(isLeadUnit ? { unit_pemilik_id: job.unit_pemilik_id, nilai_alokasi: Number(job.nilai_alokasi) } : {}),
         ...(isLeadUnit ? { termin_alokasi_list: projectInfo.termin_list.map((term, index) => ({ nomor_termin: index + 1, nilai_alokasi: Number(job.termin_alokasi?.[term.key] || 0) })) } : {}),
         ...(job.unit_pemilik_id === targetUnitId ? { nama_job: job.nama_job.trim(), kategori_job: job.kategori_job, ada_sampel: job.ada_sampel, jenis_bukti_hasil: job.jenis_bukti_hasil } : {}),
@@ -508,7 +484,6 @@ export function ProjectDpmAllocationSection({
 
   function changeJobOwner(key: string, unitId: string) {
     setJobs((current) => current.map((job) => job.key === key ? { ...job, unit_pemilik_id: unitId } : job));
-    if (!jobs.find((job) => job.key === key)?.job_proyek_id) void reserveJobNumber(key, unitId);
   }
 
   function updateRo(jobKey: string, roKey: string, field: "mak_id" | "plafon", value: string) {
@@ -518,7 +493,6 @@ export function ProjectDpmAllocationSection({
   function addJob() {
     const job = newJob(targetUnitId, projectInfo.termin_list);
     setJobs((current) => [...current, job]);
-    void reserveJobNumber(job.key, targetUnitId);
   }
 
   function updateJobTermAllocation(jobKey: string, termKey: string, value: string) {
@@ -544,7 +518,6 @@ export function ProjectDpmAllocationSection({
     setError("");
     if (!targetUnitId || !jobs.length) return setError("Pilih unit DPM dan tambahkan minimal satu Job.");
     if (jobs.some((job) => job.unit_pemilik_id === targetUnitId && (!job.ros.length || job.ros.some((ro) => !ro.mak_id || Number(ro.plafon) <= 0)))) return setError("Setiap RO pada Job DPM ini harus memiliki MAK dan plafon lebih dari nol.");
-    if (jobs.some((job) => !job.job_proyek_id && !job.nomor_job_reservasi_id)) return setError("Tunggu sampai nomor Job otomatis selesai disiapkan.");
     if (jobs.some((job) => !job.unit_pemilik_id || !participantIds.has(job.unit_pemilik_id))) return setError("Pilih DPM pemilik untuk setiap Job.");
     if (jobs.some((job) => job.unit_pemilik_id === targetUnitId && (!job.nama_job.trim() || !job.kategori_job || !job.ros.length))) return setError("Lengkapi nama, kategori, dan minimal satu RO untuk setiap Job milik unit ini.");
     if (isLeadUnit && jobs.some((job) => Number(job.nilai_alokasi) <= 0)) return setError("Isi alokasi nilai kontrak untuk setiap Job.");
@@ -568,6 +541,11 @@ export function ProjectDpmAllocationSection({
         <StatusBadge status="warn">Draft menunggu alokasi</StatusBadge>
       </div>
 
+      {!contractReadyForAllocation && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+        <p>Nilai kontrak belum tercatat. Alokasi Job/RO belum bisa diisi karena nilai alokasi harus bersumber dari kontrak.</p>
+        <a href="/dashboard/kontrak/proyek" target="_blank" rel="noreferrer" className="shrink-0 font-semibold underline underline-offset-2">Catat kontrak Proyek</a>
+      </div>}
+
       <div className="grid gap-2">
         {participants.map((unit) => {
           const submitted = Boolean(unit.alokasi_dikirim_pada);
@@ -590,7 +568,7 @@ export function ProjectDpmAllocationSection({
                 <div className="flex flex-wrap items-center gap-2">
                   {submitted && <p className="text-xs text-muted-foreground">Dikirim {formatDate(unit.alokasi_dikirim_pada)}</p>}
                   {(isAdmin || (mayEdit && isCurrentUnit)) && (
-                    <Button type="button" variant={localDraft ? "default" : "outline"} size="sm" onClick={() => { loadUnitAllocation(unit.id); setOpen(true); }}>
+                    <Button type="button" variant={localDraft ? "default" : "outline"} size="sm" disabled={!contractReadyForAllocation} title={!contractReadyForAllocation ? "Catat kontrak dan nilai kontrak terlebih dahulu" : undefined} onClick={() => { loadUnitAllocation(unit.id); setOpen(true); }}>
                       {localDraft ? <><Save size={14} /> Lanjutkan draft</> : submitted ? "Perbarui alokasi" : "Isi alokasi Job/RO"}
                     </Button>
                   )}
@@ -887,7 +865,7 @@ export function ProjectDpmAllocationSection({
             <JobRoSplitEditor
               key={job.key}
               title={`Job ${String(index + 1).padStart(2, "0")}`}
-              number={selectedExisting?.nomor_job ?? job.nomor_job ?? (job.nomor_job_reservasi_id ? "Nomor Job disiapkan" : undefined)}
+              number={selectedExisting?.nomor_job ?? job.nomor_job ?? (job.job_proyek_id ? undefined : "Dibuat saat disimpan")}
               ownerId={job.unit_pemilik_id}
               ownerLabel={owner?.label ?? selectedExisting?.unit_pemilik?.nama_unit}
               ownerOptions={participantsAsOptions}
@@ -941,7 +919,7 @@ export function ProjectDpmAllocationSection({
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h3 className="text-sm font-semibold">Pembagian tagihan Job per termin</h3>
-              <p className="mt-1 max-w-3xl text-xs text-muted-foreground">Isi nominal pada perpotongan Job dan termin. Setiap baris harus sama dengan nilai Job; setiap kolom harus memenuhi target termin. Tombol “Isi sisa” mengisi nilai terbesar yang masih muat di kedua batas tersebut.</p>
+              <p className="mt-1 max-w-3xl text-xs text-muted-foreground">Termin dan nilainya mengikuti kontrak yang tersimpan. Bagikan nilai setiap Job ke termin tersebut; satu Job boleh ditagihkan dalam beberapa termin. Total per Job harus sama dengan nilai Job, dan total per termin harus sama dengan nilai termin kontrak.</p>
             </div>
             <span className="rounded-full border bg-background px-3 py-1 text-xs font-medium text-muted-foreground">
               {jobs.filter((job) => Number(job.nilai_alokasi) > 0 && termTargets.reduce((sum, term) => sum + (Number(job.termin_alokasi?.[term.key]) || 0), 0) === Number(job.nilai_alokasi)).length}/{jobs.length} Job seimbang · {termTargets.filter((term) => (allocatedPerTerm.get(term.key) ?? 0) === term.nilai_termin).length}/{termTargets.length} termin terpenuhi
@@ -955,7 +933,7 @@ export function ProjectDpmAllocationSection({
                   <th className="sticky left-0 z-10 min-w-52 bg-muted/40 px-3 py-3 font-semibold">Job</th>
                   <th className="min-w-36 px-3 py-3 text-right font-semibold">Nilai Job</th>
                   {termTargets.map((term) => <th key={term.key} className="min-w-48 px-3 py-3 font-semibold">
-                    <span className="block">Termin {String(term.nomor_termin).padStart(2, "0")}</span>
+                    <span className="block">Termin {String(term.nomor_termin).padStart(2, "0")} · {term.persentase}%</span>
                     <span className="mt-0.5 block text-xs font-normal text-muted-foreground">Target {formatRupiah(term.nilai_termin)}</span>
                   </th>)}
                   <th className="min-w-40 px-3 py-3 font-semibold">Total Job</th>

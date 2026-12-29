@@ -45,7 +45,7 @@ function displayDate(value: unknown) {
 
 function roleLabel(role: string) {
   return ({
-    superadmin: "Superadmin Â· semua tahap",
+    superadmin: "Superadmin · semua tahap",
     ro_verifikator_teknis: "Verifikator RO Teknis",
     kepala_bagian_umum: "Kepala Bagian Umum",
     pimpinan: "Pimpinan",
@@ -126,19 +126,19 @@ export default function ProyekRoValidationPage() {
       className: "min-w-[18rem]",
       render: (row: Row) => <div>
         <div className="flex flex-wrap items-center gap-2">
-          <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${row.sumber === "RETAIL" ? "bg-cyan-50 text-cyan-800" : "bg-violet-50 text-violet-800"}`}>{row.sumber === "RETAIL" ? "Retail Â· KJL" : "Proyek"}</span>
-          <span className="text-xs text-muted-foreground">Order Â· {row.nomor_referensi}</span>
+          <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${row.sumber === "RETAIL" ? "bg-cyan-50 text-cyan-800" : "bg-violet-50 text-violet-800"}`}>{row.sumber === "RETAIL" ? "Retail · KJL" : "Proyek"}</span>
+          <span className="text-xs text-muted-foreground">No. order · {row.nomor_referensi || "belum dicatat"}</span>
         </div>
         <p className="mt-1 font-semibold">{row.nama}</p>
-        {row.sumber === "RETAIL" && row.nomor_job_order ? <p className="mt-1 text-xs text-muted-foreground">Nomor Job Retail Â· {row.nomor_job_order}</p> : null}
-        <p className="mt-1 text-xs text-muted-foreground">{row.klien ?? "Klien belum dicatat"} Â· Kontrak {row.kontrak?.nomor_kontrak ?? row.kontrak?.id_kontrak ?? "belum dicatat"}</p>
+        {row.sumber === "RETAIL" && row.nomor_job_order ? <p className="mt-1 text-xs text-muted-foreground">Nomor Job Retail · {row.nomor_job_order}</p> : null}
+        <p className="mt-1 text-xs text-muted-foreground">{row.klien ?? "Klien belum dicatat"} · Kontrak {row.kontrak?.nomor_kontrak ?? row.kontrak?.id_kontrak ?? "belum dicatat"}</p>
       </div>,
     },
     {
       key: "allocation",
       header: "PEMBAGIAN JOB / RO",
       className: "min-w-[12rem]",
-      render: (row: Row) => <div><p className="font-medium">{row.jumlah_job} Job Â· {row.jumlah_dpm} DPM</p><p className="mt-1 text-xs text-muted-foreground">{row.jumlah_ro} RO direncanakan</p><p className="mt-1 text-xs font-medium tabular-nums">Pagu RO {formatRupiah(row.total_pagu_ro)}</p></div>,
+      render: (row: Row) => <div><p className="font-medium">{row.jumlah_job} Job · {row.jumlah_dpm} DPM</p><p className="mt-1 text-xs text-muted-foreground">{row.jumlah_ro} RO direncanakan</p><p className="mt-1 text-xs font-medium tabular-nums">Pagu RO {formatRupiah(row.total_pagu_ro)}</p></div>,
     },
     {
       key: "margin",
@@ -164,7 +164,7 @@ export default function ProyekRoValidationPage() {
     <header className="rounded-2xl border bg-gradient-to-r from-white via-white to-sky-50 p-5 shadow-sm sm:p-7">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="max-w-3xl">
-          <div className="flex items-center gap-2 text-sm font-semibold text-sky-800"><ShieldCheck size={17} /> Operasional Â· Proyek &amp; RO</div>
+          <div className="flex items-center gap-2 text-sm font-semibold text-sky-800"><ShieldCheck size={17} /> Operasional · Proyek &amp; RO</div>
           <h1 className="mt-2 text-2xl font-semibold tracking-tight">Validasi rencana RO</h1>
           <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Satu baris mewakili satu proyek atau satu order KJL. Validasi Retail mencakup seluruh split Job dan RO/MAK pada order tersebut, bukan per RO.</p>
         </div>
@@ -209,7 +209,7 @@ export default function ProyekRoValidationPage() {
       </CardContent>
     </Card>
 
-    <Modal open={Boolean(detail)} onClose={() => setDetail(null)} title={`Rincian rencana RO Â· ${detail?.nomor_referensi ?? ""}`} description="Ringkasan kontrak, pembagian Job, DPM, MAK, dan pagu RO." size="xl" bodyClassName="space-y-4">
+    <Modal open={Boolean(detail)} onClose={() => setDetail(null)} title={`Rincian rencana RO · ${detail?.nomor_referensi || "nomor order belum dicatat"}`} description="Ringkasan kontrak, pembagian Job, DPM, MAK, dan pagu RO." size="xl" bodyClassName="space-y-4">
       {detail ? <>
         <ModalSection title={detail.sumber === "RETAIL" ? "Permohonan/KJL dan kontrak Retail" : "Proyek dan kontrak"}>
           <ModalDetailGrid>
@@ -226,9 +226,9 @@ export default function ProyekRoValidationPage() {
         </ModalSection>
         <ModalSection title="Pembagian Job, DPM, MAK, dan RO">
           {detail.jobs?.length ? <div className="space-y-3">{detail.jobs.map((job: Row) => <article key={job.id} className="rounded-xl border p-4">
-            <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="font-semibold">{job.nomor_job} Â· {job.nama_job}</p><p className="mt-1 text-sm text-muted-foreground">{job.unit?.kode_dpm ?? "DPM"} Â· {job.unit?.nama_unit ?? "Unit belum dipetakan"} Â· Nilai Job {formatRupiah(job.nilai_alokasi)}</p></div><span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium">{job.ro_list?.length ?? 0} RO</span></div>
+            <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="font-semibold">{job.nomor_job} · {job.nama_job}</p><p className="mt-1 text-sm text-muted-foreground">{job.unit?.kode_dpm ?? "DPM"} · {job.unit?.nama_unit ?? "Unit belum dipetakan"} · Nilai Job {formatRupiah(job.nilai_alokasi)}</p></div><span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium">{job.ro_list?.length ?? 0} RO</span></div>
             {job.rincian_layanan?.length ? <p className="mt-2 text-xs text-muted-foreground">Lingkup: {job.rincian_layanan.map((item: Row) => item.nama_layanan).join(", ")}</p> : null}
-            {job.ro_list?.length ? <div className="mt-3 divide-y rounded-lg border">{job.ro_list.map((ro: Row) => <div key={ro.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm"><span>{ro.kode_ro} Â· {ro.mak?.kode_mak ?? "MAK belum dipilih"} {ro.mak?.nama_mak ? `Â· ${ro.mak.nama_mak}` : ""}</span><strong className="tabular-nums">{formatRupiah(ro.total_plafon ?? ro.nilai_rencana)}</strong></div>)}</div> : <p className="mt-3 text-sm text-amber-700">Belum ada RO yang tercatat pada Job ini.</p>}
+            {job.ro_list?.length ? <div className="mt-3 divide-y rounded-lg border">{job.ro_list.map((ro: Row) => <div key={ro.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm"><span>{ro.kode_ro} · {ro.mak?.kode_mak ?? "MAK belum dipilih"} {ro.mak?.nama_mak ? `· ${ro.mak.nama_mak}` : ""}</span><strong className="tabular-nums">{formatRupiah(ro.total_plafon ?? ro.nilai_rencana)}</strong></div>)}</div> : <p className="mt-3 text-sm text-amber-700">Belum ada RO yang tercatat pada Job ini.</p>}
           </article>)}</div> : <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">Rincian Job belum tersedia.</p>}
         </ModalSection>
         <div className="flex justify-end"><Button onClick={() => { setValidationTarget(detail); setDetail(null); }}><ClipboardCheck size={15} /> Validasi</Button></div>

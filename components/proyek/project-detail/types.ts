@@ -115,6 +115,7 @@ export type ActiveRoRevisionDetailRow = {
   };
 };
 export type ProjectDetail = Omit<ProyekItemDto, "nama_client" | "client_id" | "client" | "job_list" | "ro_list" | "riwayat_revisi" | "status_proyek" | "unit_terlibat"> & {
+  no_kontrak_sistem?: string | null;
   status_proyek: string;
   jenis_kontrak?: "KONTRAK" | "SO" | "WO" | "PO" | "LAIN_LAIN";
   id_kontrak?: string | null;

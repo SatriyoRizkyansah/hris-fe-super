@@ -34,7 +34,6 @@ export type JobDraft = {
   unit_pemilik_id?: string;
   /** Existing number is displayed read-only; new numbers are issued by the backend. */
   nomor_job?: string;
-  nomor_job_reservasi_id?: string;
   nama_job: string;
   kategori_job: KategoriJob | "";
   ada_sampel: boolean | null;

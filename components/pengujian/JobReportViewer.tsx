@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Download, FileText, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { SubmitLhsDraftButton } from "@/components/pengujian/SubmitLhsDraftButton";
+import { useCurrentUser } from "@/lib/api/hooks";
 import { apiErrorMessage, requestHrisApi } from "@/lib/hris/api";
 import { inferJobOutput, jobOutputLabel, type JenisBuktiHasilJob } from "@/lib/pengujian/job-workflow";
 
@@ -42,6 +44,7 @@ function statusLabel(value?: string | null) {
 }
 
 export function JobReportViewer({ source, jobId, reportId, returnTo }: { source: string; jobId: string; reportId: string; returnTo?: string }) {
+  const user = useCurrentUser();
   const sourceKey = source.toUpperCase();
   const jobQuery = useQuery({
     queryKey: ["pengujian", "job-report", sourceKey, jobId, reportId],
@@ -122,6 +125,7 @@ export function JobReportViewer({ source, jobId, reportId, returnTo }: { source:
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link href={backHref} className="inline-flex h-10 items-center gap-2 rounded-lg border bg-white px-3 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50"><ArrowLeft className="h-4 w-4" />{backLabel}</Link>
         <div className="flex flex-wrap gap-2">
+          {report.jenis_laporan === "LHS" && report.status === "DRAFT" && ["superadmin", "ketua_kelompok"].includes(String(user.data?.role ?? "").toLowerCase()) && <SubmitLhsDraftButton source={sourceKey} jobId={jobId} report={report as any} />}
           {report.file_path && !mismatch && <a href={pdfUrl} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center gap-2 rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800"><FileText className="h-4 w-4" />Lihat Laporan</a>}
           <Button type="button" variant="outline" onClick={() => void jobQuery.refetch()} disabled={jobQuery.isFetching}><RefreshCw className={`mr-2 h-4 w-4 ${jobQuery.isFetching ? "animate-spin" : ""}`} />Muat ulang</Button>
         </div>

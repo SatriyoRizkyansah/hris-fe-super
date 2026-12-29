@@ -160,8 +160,6 @@ export default function RetailClientPage() {
   const [unitFilter, setUnitFilter] = useState("__all");
   const [fiscalYearFilter, setFiscalYearFilter] = useState("__all");
   const [orderOpen, setOrderOpen] = useState(false);
-  const [orderReservation, setOrderReservation] = useState<{ id: string; nomor_order: string } | null>(null);
-  const [orderReservationLoading, setOrderReservationLoading] = useState(false);
   const [orderForm, setOrderForm] = useState<OrderForm>(blankOrder);
   const [error, setError] = useState("");
   const initiationQueryHandled = useRef(false);
@@ -272,22 +270,10 @@ export default function RetailClientPage() {
     window.requestAnimationFrame(() => document.getElementById("retail-order-list")?.scrollIntoView({ behavior: "smooth", block: "start" }));
   }
 
-  async function openOrderForm() {
+  function openOrderForm() {
     setOrderForm(blankOrder());
     setOrderOpen(true);
     setError("");
-    setOrderReservation(null);
-    setOrderReservationLoading(true);
-    try {
-      const response = await requestHrisApi("/api/proyek/order-number/reserve", { method: "POST" });
-      const reservation = payload(response) as { id?: string; nomor_order?: string };
-      if (!reservation.id || !reservation.nomor_order) throw new Error("Nomor order belum diterima dari server.");
-      setOrderReservation({ id: reservation.id, nomor_order: reservation.nomor_order });
-    } catch (cause) {
-      setError(apiErrorMessage(cause, "Nomor order belum dapat disiapkan. Tutup form lalu coba lagi."));
-    } finally {
-      setOrderReservationLoading(false);
-    }
   }
   useEffect(() => {
     if (user.isLoading || !canCreateOrder || initiationQueryHandled.current || typeof window === "undefined") return;
@@ -319,22 +305,17 @@ export default function RetailClientPage() {
     invalidateKeys: invalidate,
     mutationFn: async (form) => requestHrisApi("/api/retail/jobs", {
       method: "POST",
-      body: JSON.stringify({ ...form, nomor_order_reservasi_id: orderReservation?.id, client_id: String(form.client_id), unit_pelaksana_id: String(form.unit_pelaksana_id) }),
+      body: JSON.stringify({ ...form, client_id: String(form.client_id), unit_pelaksana_id: String(form.unit_pelaksana_id) }),
     }),
     onSuccess: () => {
       setOrderOpen(false);
       setOrderForm(blankOrder());
-      setOrderReservation(null);
       setError("");
     },
     onError: (cause) => setError(apiErrorMessage(cause)),
   });
 
   async function saveOrder() {
-    if (!orderReservation?.id) {
-      setError("Nomor order belum siap. Tutup form lalu coba lagi.");
-      return;
-    }
     if (!orderForm.unit_pelaksana_id || !orderForm.client_id || !orderForm.tanggal_permohonan) {
       setError("DPM tujuan, klien dari Master Client, dan tanggal permohonan wajib dipilih.");
       return;
@@ -453,16 +434,16 @@ export default function RetailClientPage() {
 
     <Modal
       open={orderOpen}
-      onClose={() => { setOrderOpen(false); setError(""); setOrderReservation(null); }}
+      onClose={() => { setOrderOpen(false); setError(""); }}
       title="Inisiasi Permohonan & KJL"
       description="Nomor order dibuat otomatis. PILT mencatat data klien dan permohonan; PILT CS memilih layanan dan tarif sebelum Pemtek melengkapi rencana teknis."
       size="lg"
       bodyClassName="space-y-4"
-      footer={<><Button variant="outline" onClick={() => setOrderOpen(false)}>Batal</Button><Button disabled={createOrderMutation.isPending || orderReservationLoading || !orderReservation || unitsQuery.isError || !units.length || !orderForm.unit_pelaksana_id || !orderForm.client_id || !jobWorkflowIsComplete(orderForm.kategori_job, orderForm.ada_sampel, orderForm.jenis_bukti_hasil)} onClick={saveOrder}>{createOrderMutation.isPending || orderReservationLoading ? <LoaderCircle className="animate-spin" size={16} /> : <Plus size={15} />} Catat permohonan</Button></>}
+      footer={<><Button variant="outline" onClick={() => setOrderOpen(false)}>Batal</Button><Button disabled={createOrderMutation.isPending || unitsQuery.isError || !units.length || !orderForm.unit_pelaksana_id || !orderForm.client_id || !jobWorkflowIsComplete(orderForm.kategori_job, orderForm.ada_sampel, orderForm.jenis_bukti_hasil)} onClick={saveOrder}>{createOrderMutation.isPending ? <LoaderCircle className="animate-spin" size={16} /> : <Plus size={15} />} Catat permohonan</Button></>}
     >
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm">
         <span className="text-sky-950">Nomor order otomatis</span>
-        <strong className="tabular-nums text-sky-900">{orderReservationLoading ? "Menyiapkan…" : orderReservation?.nomor_order ?? "Belum tersedia"}</strong>
+        <strong className="text-right text-sky-900">Ditentukan saat disimpan</strong>
       </div>
       <section className="space-y-4 rounded-xl border bg-card p-4 sm:p-5">
         <div>
