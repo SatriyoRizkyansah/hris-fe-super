@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { formatDate } from "@/lib/hris/format";
 import { jobOutputLabel } from "@/lib/pengujian/job-workflow";
 import type { ProjectDetail } from "./types";
+import { projectKjlStatusLabels } from "@/components/proyek/ProjectKjlQueue";
 
 type Job = NonNullable<ProjectDetail["job_list"]>[number];
 type Evidence = NonNullable<Job["bukti_hasil_list"]>[number];
@@ -100,6 +101,13 @@ export function ProjectJobEvidenceSection({ project }: { project: ProjectDetail;
                     </Button>}
                   </div>
                 </div>
+                {(job.kjl_status || Boolean(job.kjl_layanan?.length)) && <div className="space-y-2 rounded-lg border border-sky-200 bg-sky-50/40 p-3">
+                  <p className="text-sm font-semibold">KJL / {job.nomor_job}</p>
+                  <p className="text-sm">{projectKjlStatusLabels[job.kjl_status ?? ""] ?? "Rincian layanan tercatat"}</p>
+                  {job.kjl_catatan && <p className="text-xs text-amber-800">Catatan: {job.kjl_catatan}</p>}
+                  {Boolean(job.kjl_layanan?.length) && <ul className="space-y-1 text-sm">{job.kjl_layanan!.map((line, index) => <li key={index}>{line.nama_layanan || "Layanan"} / {line.jumlah}</li>)}</ul>}
+                  {job.kjl_status === "DISETUJUI" ? <p className="text-xs text-muted-foreground">Lanjut ke proses teknis setelah persetujuan proyek dan syarat pembayaran terpenuhi.</p> : <p className="text-xs text-muted-foreground">PILT menyusun layanan dan metode melalui menu KJL. PJU Admin memantau progres dari halaman ini.</p>}
+                </div>}
                 {latest && <div className="rounded-lg bg-muted/30 px-3 py-2 text-sm">
                   <p className="font-medium">{latest.jenis_laporan} {latest.nomor_laporan} · tanggal {formatDate(latest.tanggal_laporan)}</p>
                   <p className="mt-1 text-xs text-muted-foreground">Versi {latest.versi} diperbarui {formatDate(latest.diunggah_pada)} oleh {latest.diunggah_oleh?.nama ?? "pengguna"}</p>

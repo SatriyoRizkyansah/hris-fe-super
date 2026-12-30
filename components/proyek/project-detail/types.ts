@@ -139,6 +139,9 @@ export type ProjectDetail = Omit<ProyekItemDto, "nama_client" | "client_id" | "c
   catatan_layanan?: string | null;
   divalidasi_layanan_pada?: string | null;
   job_list?: Array<{
+    kjl_layanan?: import("./ProjectKjlFields").ProjectKjlLine[];
+    kjl_status?: string | null;
+    kjl_catatan?: string | null;
     id: string;
     nomor_job: string;
     nama_job?: string | null;

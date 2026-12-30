@@ -448,6 +448,23 @@ export interface ProyekItemDto {
   updated_at?: string;
 }
 
+export interface ProyekKjlLayananDto {
+  metode_uji_id?: string;
+  tarif_retail_id: string;
+  /** @min 1 */
+  jumlah: number;
+}
+
+export interface SaveProyekKjlDto {
+  rincian: ProyekKjlLayananDto[];
+  kirim: boolean;
+}
+
+export interface ReviewProyekKjlDto {
+  keputusan: "SETUJUI" | "REVISI";
+  catatan?: string;
+}
+
 export interface CreateProyekDraftDto {
   /**
    * Nama klien legacy; sistem akan menghubungkannya ke master client
@@ -458,8 +475,8 @@ export interface CreateProyekDraftDto {
   client_id?: string;
   /** DPM utama yang akan mengisi data proyek dan alokasi RO */
   unit_pengusul_id: string;
-  /** ID reservasi preview nomor order yang disiapkan server */
-  nomor_order_reservasi_id: string;
+  /** ID reservasi nomor order lama (opsional; nomor baru dibuat atomik saat draft disimpan) */
+  nomor_order_reservasi_id?: string;
 }
 
 export interface RoInputDto {
@@ -527,7 +544,7 @@ export interface UpdateProyekDto {
   client_id?: object | null;
   /** @example 2026 */
   tahun_fiscal?: number;
-  /** Reservasi ID Kontrak JLT yang disiapkan otomatis. */
+  /** Reservasi No. Kontrak dari sistem (opsional; nomor baru dapat dibuat saat submit). */
   no_kontrak_reservasi_id?: string;
   /**
    * Tanggal mulai kontrak proyek
@@ -3019,7 +3036,7 @@ export class Api<
      *
      * @tags Master - Proyek
      * @name ProyekGetDataControllerGetData
-     * @summary Get daftar proyek (Superadmin, Koordinator, Subkoordinator, PILT - Customer Service, Manager Operasional PILT, Keuangan - Billing, Keuangan - Penguji, Verifikator RO Teknis, Kepala Bagian Umum, Pimpinan, Laboratorium, Ketua Kelompok Pengujian)
+     * @summary Get daftar proyek (Superadmin, Koordinator, Subkoordinator, PILT - Customer Service, Manager Operasional PILT, Keuangan - Billing, Keuangan - Penguji, Verifikator RO Teknis, Kepala Bagian Umum, Pimpinan, Laboratorium, Ketua Kelompok Pengujian, Admin Pembagian Job (PJU))
      * @request GET:/api/proyek
      * @secure
      */
@@ -3128,7 +3145,7 @@ export class Api<
      *
      * @tags Master - Proyek
      * @name ProyekGetDetailControllerGetDetail
-     * @summary Get detail proyek (Superadmin, Koordinator, Subkoordinator, Keuangan - Penguji, Keuangan - Penguji, Pimpinan, Laboratorium, Ketua Kelompok Pengujian)
+     * @summary Get detail proyek (Superadmin, Koordinator, Subkoordinator, Admin Pembagian Job (PJU), Keuangan - Penguji, Keuangan - Penguji, Pimpinan, Laboratorium, Ketua Kelompok Pengujian)
      * @request GET:/api/proyek/{id}
      * @secure
      */
@@ -3371,7 +3388,7 @@ export class Api<
      *
      * @tags Master - Proyek
      * @name ProyekSaveUnitAllocationControllerSave
-     * @summary Kirim alokasi Job dan RO unit DPM (Superadmin, Koordinator, Subkoordinator)
+     * @summary Kirim alokasi Job dan RO unit DPM (Superadmin, Koordinator, Subkoordinator, Admin Pembagian Job (PJU))
      * @request PUT:/api/proyek/{id}/alokasi-unit
      * @secure
      */
@@ -3909,6 +3926,77 @@ export class Api<
     ) =>
       this.request<void, any>({
         path: `/api/proyek/jobs/${jobId}/bukti-hasil/${evidenceId}/verifikasi`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        ...params,
+      }),
+  };
+  proyekKjl = {
+    /**
+     * No description
+     *
+     * @tags Proyek KJL
+     * @name ProyekKjlControllerQueue
+     * @summary Antrean KJL Non Retail sesuai tahap dan role (Superadmin, PILT - Customer Service, Pemtek (PILT), Ketua Kelompok Pengujian)
+     * @request GET:/api/proyek-kjl
+     * @secure
+     */
+    proyekKjlControllerQueue: (
+      query: {
+        tahap: string;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/proyek-kjl`,
+        method: "GET",
+        query: query,
+        secure: true,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Proyek KJL
+     * @name ProyekKjlControllerSave
+     * @summary Susun KJL Non Retail melalui PILT (Superadmin, PILT - Customer Service, Pemtek (PILT))
+     * @request POST:/api/proyek-kjl/{jobId}/{tahap}
+     * @secure
+     */
+    proyekKjlControllerSave: (
+      jobId: string,
+      tahap: string,
+      data: SaveProyekKjlDto,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/proyek-kjl/${jobId}/${tahap}`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Proyek KJL
+     * @name ProyekKjlControllerReview
+     * @summary Validasi KJL Non Retail oleh Ketua Kelompok (Superadmin, Ketua Kelompok Pengujian)
+     * @request POST:/api/proyek-kjl/{jobId}/validasi/ketua
+     * @secure
+     */
+    proyekKjlControllerReview: (
+      jobId: string,
+      data: ReviewProyekKjlDto,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/api/proyek-kjl/${jobId}/validasi/ketua`,
         method: "POST",
         body: data,
         secure: true,

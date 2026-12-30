@@ -25,6 +25,7 @@ import { RetailKjlSummary, RetailLabHandoff, RetailLhuEditor, RetailSampleList, 
 type View = "dashboard" | "sampel" | "pembagian" | "serah-lab" | "lab-perconto" | "analis" | "laboratorium" | "distribusi" | "laporan" | "verifikasi" | "detail";
 type AnyRow = Record<string, any>;
 type Job = {
+  kjl_status?: string | null;
   id: string;
   sumber: "PROYEK" | "RETAIL";
   nomor_job: string;
@@ -420,6 +421,7 @@ function reportStatus(job: Job) {
 }
 
 function isInTechnicalStage(job: Job) {
+  if (job.sumber === "PROYEK" && job.kjl_status && job.kjl_status !== "DISETUJUI") return false;
   return job.sumber === "PROYEK" ? job.status_pelaksanaan === "DALAM_PENGUJIAN" : ["PERMOHONAN_DITERIMA", "PERCONTO_DITERIMA", "PENGUJIAN"].includes(job.status_pelaksanaan);
 }
 
@@ -1907,6 +1909,7 @@ function JobCard({
 
   return (
     <article className={detailMode ? "space-y-4" : "rounded-2xl border bg-white p-5 shadow-sm"}>
+      {job.sumber === "PROYEK" && job.kjl_status && job.kjl_status !== "DISETUJUI" && <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">Job menunggu penyusunan dan persetujuan KJL. Status: {job.kjl_status.replaceAll("_", " ")}. PILT menyusun layanan, Pemtek melengkapi teknis, lalu Ketua Kelompok memvalidasi.</div>}
       {!detailMode && <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2">
@@ -4382,7 +4385,7 @@ function JobDetail({ job }: { job: Job }) {
 
   return (
     <section className="space-y-5">
-      {job.sumber === "RETAIL" && Boolean(job.nama_layanan_list?.length) && (
+      {Boolean(job.nama_layanan_list?.length) && (
         <section className="rounded-xl border p-4">
           <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
             <div>

@@ -20,6 +20,7 @@ import { JobRoSplitEditor } from "./JobRoSplitEditor";
 import { inferJobOutput, jobNeedsSampleAnswer, jobWorkflowIsComplete, sampleForJobOutput, kategoriJobOptions } from "@/lib/pengujian/job-workflow";
 import type { ProjectDetail } from "./types";
 
+
 type Option = { value: string; label: string };
 type Lookup = {
   id: string;
@@ -147,7 +148,7 @@ export function ProjectDpmAllocationSection({
   const isAdmin = identity.role === "superadmin";
   const isSubmitter = isAdmin || identity.userId === String(project.diajukan_oleh_id ?? "");
   const currentParticipant = participants.find((unit) => unit.id === (unitAkunProyekId || identity.unitKerjaId));
-  const mayEdit = isAdmin || (["koordinator", "subkoor"].includes(identity.role ?? "") && Boolean(currentParticipant));
+  const mayEdit = isAdmin || (["koordinator", "subkoor", "pju_admin"].includes(identity.role ?? "") && Boolean(currentParticipant));
   const selectedUnit = participants.find((unit) => unit.id === targetUnitId);
   const isLeadUnit = selectedUnit?.peran?.toUpperCase() === "PENGUSUL";
   const selectedUnitLabel = selectedUnit ? [selectedUnit.kode_unit, selectedUnit.nama_unit].filter(Boolean).join(" — ") : "Unit belum tersedia";
@@ -900,6 +901,7 @@ export function ProjectDpmAllocationSection({
                   <span className={!job.kategori_job ? "text-rose-800" : undefined}>Kategori Job *</span>
                   <FilterCombobox options={categoryOptions} value={job.kategori_job} onValueChange={(value) => updateJob(job.key, "kategori_job", value)} label="Pilih kategori" invalid={!job.kategori_job} />
                 </label>
+                <p className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-xs text-sky-950 sm:col-span-2">Setelah alokasi dikirim, Job dengan keluaran LHU, LHS, atau sertifikat kalibrasi otomatis masuk antrean KJL PILT. Layanan dan metode disusun PILT lalu divalidasi Ketua Kelompok.</p>
                 <JobWorkflowFields
                   category={job.kategori_job}
                   sample={job.ada_sampel}
