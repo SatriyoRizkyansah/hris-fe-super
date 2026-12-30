@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, X } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 
@@ -8,14 +8,18 @@ type SuccessAlert = { id: number; message: string; closing?: boolean };
 
 export function ApiSuccessAlerts() {
   const [alerts, setAlerts] = useState<SuccessAlert[]>([]);
+  const lastMessage = useRef<{ value: string; at: number } | null>(null);
 
   useEffect(() => {
     const showAlert = (event: Event) => {
       const message = (event as CustomEvent<{ message?: unknown }>).detail?.message;
       if (typeof message !== "string" || !message.trim()) return;
+      const value = message.trim();
+      if (lastMessage.current?.value === value && Date.now() - lastMessage.current.at < 1000) return;
+      lastMessage.current = { value, at: Date.now() };
 
       const id = Date.now() + Math.random();
-      setAlerts((current) => [...current.slice(-2), { id, message: message.trim() }]);
+      setAlerts((current) => [...current.slice(-2), { id, message: value }]);
       window.setTimeout(() => {
         setAlerts((current) => current.map((alert) => (alert.id === id ? { ...alert, closing: true } : alert)));
         window.setTimeout(() => {

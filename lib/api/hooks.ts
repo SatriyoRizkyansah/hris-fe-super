@@ -11,7 +11,7 @@ export type LoginResponse = {
   id_pegawai: string;
   nama: string;
   foto?: string;
-  akses: Array<{ token: string; akses: string }>;
+  akses: Array<{ token: string; akses: string; role?: string }>;
 };
 
 export type CurrentUser = {
@@ -20,9 +20,12 @@ export type CurrentUser = {
   nama: string;
   role: string;
   unitKerja?: string;
+  unitKerjaKode?: string | null;
+  canManageRetail?: boolean;
+  canViewRetail?: boolean;
 };
 
-export function setBrowserToken() {
+export function getBrowserToken(): string | null {
   const cookie =
     typeof document === "undefined"
       ? undefined
@@ -31,7 +34,11 @@ export function setBrowserToken() {
           .map((item) => item.trim())
           .find((item) => item.startsWith(`${SESSION_COOKIE}=`))
           ?.slice(SESSION_COOKIE.length + 1);
-  browserApi.setSecurityData(readSession(cookie)?.token ?? null);
+  return readSession(cookie)?.token ?? null;
+}
+
+export function setBrowserToken() {
+  browserApi.setSecurityData(getBrowserToken());
 }
 
 export async function apiData<T>(request: Promise<{ data: T }>): Promise<T> {
@@ -55,7 +62,12 @@ function parseLoginResponse(value: unknown): LoginResponse {
   if (!payload || typeof payload !== "object" || !Array.isArray(payload.akses)) {
     throw new Error("Server tidak mengirim profil login yang valid. Periksa response POST /api/auth/login.");
   }
-  const akses = payload.akses.filter((item): item is { token: string; akses: string } => Boolean(item && typeof item.token === "string" && item.token && typeof item.akses === "string"));
+  const akses = payload.akses.flatMap((item) => {
+    if (!item || typeof item !== "object") return [];
+    const access = item as { token?: unknown; akses?: unknown; role?: unknown };
+    if (typeof access.token !== "string" || !access.token || typeof access.akses !== "string") return [];
+    return [{ token: access.token, akses: access.akses, ...(typeof access.role === "string" ? { role: access.role } : {}) }];
+  });
   if (!akses.length) throw new Error("Server login tidak mengirim token akses. Periksa response POST /api/auth/login.");
   return { id_pegawai: payload.id_pegawai ?? "", nama: payload.nama ?? "Pengguna", foto: payload.foto, akses };
 }
@@ -109,7 +121,7 @@ export function useDashboardStats(enabled = true) {
     params: {},
     queryFn: async (params) => {
       setBrowserToken();
-      return apiData(browserApi.dashboard.dashboardGetControllerGetStats({ ...params, format: "json" }) as unknown as Promise<{ data: DashboardStats }>);
+      return apiData(browserApi.dashboard.dashboardGetSuperadminDashboardControllerGetSuperadminDashboard(undefined, { ...params, format: "json" }) as unknown as Promise<{ data: DashboardStats }>);
     },
     enabled,
   });

@@ -11,6 +11,7 @@ import { DataTable } from "@/components/table/DataTable";
 import { Modal } from "@/components/modal/Modal";
 import { ConfirmDialog } from "@/components/modal/ConfirmDialog";
 import { LoadingState } from "@/components/loading/LoadingState";
+import { EmptyData } from "@/components/loading/EmptyData";
 import { getApiErrorMessage } from "@/lib/api/errors";
 import { Button } from "@/components/ui/Button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -100,11 +101,13 @@ function unwrapList(value: unknown): ListPayload {
 }
 
 export default function MasterDataPage({ kind, formColumns = 1, modalSize = "md" }: { kind: keyof typeof config; formColumns?: 1 | 2; modalSize?: "sm" | "md" }) {
+  const [mounted, setMounted] = useState(false);
   const cfg = config[kind];
   const currentUser = useCurrentUser();
   const role = currentUser.data?.role.toLowerCase();
-  const canEdit = kind === "kategori" ? role === "admin" : role === "admin" || role === "operator";
-  const canDelete = role === "admin";
+  useEffect(() => setMounted(true), []);
+  const canEdit = mounted && (kind === "kategori" ? role === "admin" : role === "admin" || role === "operator");
+  const canDelete = mounted && role === "admin";
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<Entity | null>(null);
@@ -138,7 +141,8 @@ export default function MasterDataPage({ kind, formColumns = 1, modalSize = "md"
     params,
     queryFn: async (request) => {
       setBrowserToken();
-      const group = cfg.tag === "kategori" ? browserApi.kategoriPengadaan : browserApi[cfg.tag as "vendor" | "barang"];
+      const api = browserApi as any;
+      const group = cfg.tag === "kategori" ? api.kategoriPengadaan : api[cfg.tag as "vendor" | "barang"];
       const fn = (group as any)[cfg.method];
       return unwrapList(await apiData(fn(request, { format: "json" }) as Promise<{ data: unknown }>));
     },
@@ -150,10 +154,10 @@ export default function MasterDataPage({ kind, formColumns = 1, modalSize = "md"
     enabled: kind === "barang",
     queryFn: async (request) => {
       setBrowserToken();
-      const firstPage = unwrapList(await apiData(browserApi.kategoriPengadaan.kategoriGetControllerFindAll(request, { format: "json" }) as Promise<{ data: unknown }>));
+      const firstPage = unwrapList(await apiData((browserApi as any).kategoriPengadaan.kategoriGetControllerFindAll(request, { format: "json" }) as Promise<{ data: unknown }>));
       if (firstPage.totalPages <= 1) return firstPage;
       const remainingPages = await Promise.all(
-        Array.from({ length: firstPage.totalPages - 1 }, (_, index) => apiData(browserApi.kategoriPengadaan.kategoriGetControllerFindAll({ ...request, page: index + 2 }, { format: "json" }) as Promise<{ data: unknown }>)),
+        Array.from({ length: firstPage.totalPages - 1 }, (_, index) => apiData((browserApi as any).kategoriPengadaan.kategoriGetControllerFindAll({ ...request, page: index + 2 }, { format: "json" }) as Promise<{ data: unknown }>)),
       );
       return { ...firstPage, items: [...firstPage.items, ...remainingPages.flatMap((pageData) => unwrapList(pageData).items)] };
     },
@@ -165,7 +169,8 @@ export default function MasterDataPage({ kind, formColumns = 1, modalSize = "md"
     invalidateKeys: invalidate,
     mutationFn: async (body) => {
       setBrowserToken();
-      const group = cfg.tag === "kategori" ? browserApi.kategoriPengadaan : browserApi[cfg.tag as "vendor" | "barang"];
+      const api = browserApi as any;
+      const group = cfg.tag === "kategori" ? api.kategoriPengadaan : api[cfg.tag as "vendor" | "barang"];
       return apiData((group as any)[cfg.createMethod](body, { format: "json" }) as Promise<{ data: unknown }>);
     },
     onSuccess: () => setOpen(false),
@@ -176,7 +181,8 @@ export default function MasterDataPage({ kind, formColumns = 1, modalSize = "md"
     invalidateKeys: invalidate,
     mutationFn: async ({ id, body }) => {
       setBrowserToken();
-      const group = cfg.tag === "kategori" ? browserApi.kategoriPengadaan : browserApi[cfg.tag as "vendor" | "barang"];
+      const api = browserApi as any;
+      const group = cfg.tag === "kategori" ? api.kategoriPengadaan : api[cfg.tag as "vendor" | "barang"];
       return apiData((group as any)[cfg.updateMethod](id, body, { format: "json" }) as Promise<{ data: unknown }>);
     },
     onSuccess: () => setOpen(false),
@@ -187,7 +193,8 @@ export default function MasterDataPage({ kind, formColumns = 1, modalSize = "md"
     invalidateKeys: invalidate,
     mutationFn: async (id) => {
       setBrowserToken();
-      const group = cfg.tag === "kategori" ? browserApi.kategoriPengadaan : browserApi[cfg.tag as "vendor" | "barang"];
+      const api = browserApi as any;
+      const group = cfg.tag === "kategori" ? api.kategoriPengadaan : api[cfg.tag as "vendor" | "barang"];
       return apiData((group as any)[cfg.deleteMethod](id, { format: "json" }) as Promise<{ data: unknown }>);
     },
     onSuccess: () => setRemoving(null),
@@ -282,14 +289,7 @@ export default function MasterDataPage({ kind, formColumns = 1, modalSize = "md"
       {query.isPending ? (
         <LoadingState />
       ) : query.isError ? (
-        <Alert variant="destructive">
-          <AlertDescription className="flex flex-wrap items-center gap-2">
-            {getApiErrorMessage(query.error)}{" "}
-            <Button type="button" variant="link" size="sm" onClick={() => void query.refetch()}>
-              Coba lagi
-            </Button>
-          </AlertDescription>
-        </Alert>
+        <EmptyData label={`Data ${cfg.title.toLowerCase()} belum dapat dimuat.`} action={<Button type="button" variant="outline" size="sm" onClick={() => void query.refetch()}>Coba lagi</Button>} />
       ) : (
         <DataTable
           columns={columns}
