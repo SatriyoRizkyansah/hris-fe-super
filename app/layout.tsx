@@ -16,6 +16,7 @@ export const viewport: Viewport = {
   themeColor: "#f7c600",
 };
 
+// Layout akar menyediakan struktur halaman bersama untuk seluruh aplikasi.
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="id">

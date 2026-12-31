@@ -1,5 +1,7 @@
 # LEMIGAS Super Apps — Template Login & Dashboard
 
+<!-- Panduan ini menjelaskan pengaturan dan cara menjalankan frontend. -->
+
 Next.js 14 (App Router) + TypeScript, tanpa library UI tambahan (CSS biasa, token di `app/globals.css`).
 
 ## Menjalankan

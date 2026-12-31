@@ -1,5 +1,6 @@
 import { Api } from "./generated/api-generated";
 
+// Event permintaan API digunakan komponen antarmuka untuk menampilkan umpan balik.
 const notifyingFetch: typeof fetch = async (input, init) => {
   const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
   const isMutation = ["POST", "PUT", "PATCH", "DELETE"].includes(method);
